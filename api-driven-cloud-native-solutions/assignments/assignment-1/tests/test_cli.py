@@ -31,7 +31,7 @@ def test_doctor_says_set_but_never_prints_the_key(monkeypatch):
 
 @pytest.mark.parametrize(
     ("command", "phase"),
-    [("serve", 3), ("api-report", 4)],
+    [("api-report", 4)],
 )
 def test_unbuilt_commands_say_which_phase_builds_them(command, phase):
     result = runner.invoke(cli.app, [command])
@@ -65,7 +65,7 @@ def test_run_once_writes_a_run_folder(local_cfg):
 
     from churnops.runs import count_runs, finished_runs
 
-    result = runner.invoke(cli.app, ["run-once"])
+    result = runner.invoke(cli.app, ["run-once", "--local"])
     assert result.exit_code == 0, result.output
     assert "preprocess: 300 -> 300 rows" in result.output
     assert "'total': 2" in result.output  # the two planted missing values were imputed
@@ -86,7 +86,7 @@ def test_run_once_stops_on_a_broken_data_contract(local_cfg):
     import pandas as pd
 
     pd.read_csv(local_cfg.raw_path).drop(columns=["bill"]).to_csv(local_cfg.raw_path, index=False)
-    result = runner.invoke(cli.app, ["run-once"])
+    result = runner.invoke(cli.app, ["run-once", "--local"])
     assert result.exit_code == 1
     assert "run: FAILED" in result.output and "bill" in result.output
     assert "Traceback" not in result.output

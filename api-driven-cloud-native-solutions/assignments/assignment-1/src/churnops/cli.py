@@ -68,78 +68,44 @@ def fetch_data() -> None:
 
 
 @app.command("run-once")
-def run_once() -> None:
-    """Run the whole pipeline one time, locally (no Prefect). Writes one run folder."""
-    from churnops.charts import all_charts
-    from churnops.eda import run_eda
-    from churnops.ingest import DatasetError, ingest
-    from churnops.preprocess import run_preprocess
-    from churnops.quality import DataContractError, check_quality
-    from churnops.runs import RunContext, new_run_id
-    from churnops.train import train_model
+def run_once(
+    local: bool = typer.Option(False, "--local", help="Run without Prefect (no dashboard entry)."),
+) -> None:
+    """Run the whole pipeline one time. By default as a Prefect flow run (shows on the dashboard)."""
+    from churnops.ingest import DatasetError
+    from churnops.quality import DataContractError
 
     cfg = _load_config_or_exit()
-    run_index = count_runs(cfg.artifacts_dir)
-    try:
-        df, ingest_result = ingest(cfg, run_index=run_index)
-        quality = check_quality(df, cfg)
-    except (DatasetError, DataContractError) as error:
-        typer.echo(f"run: FAILED - {error}", err=True)
-        raise typer.Exit(code=1) from error
-    clean, _scaled, prep = run_preprocess(df, cfg)
-    eda = run_eda(clean, cfg)
-    bundle, trained = train_model(clean, cfg, prep)
+    if local:
+        from churnops.pipeline import run_local
 
-    run = RunContext(run_id=new_run_id(), root=cfg.artifacts_dir)
-    run.save_json("ingest", ingest_result)
-    run.save_json("quality", quality)
-    run.save_json("preprocess", prep)
-    run.save_json("eda", eda)
-    for name, figure in all_charts(clean, cfg, eda).items():
-        run.save_figure(name, figure)
-    run.save_json("model", trained)
-    if bundle is not None:
-        run.save_joblib("model", bundle)
-    run.write_manifest(
-        {
-            "run_index": run_index,
-            "rows_in": prep.rows_in,
-            "rows_out": prep.rows_out,
-            "quality_passed": quality.passed,
-            "model_trained": not trained.skipped,
-            "model_metrics": trained.metrics,
-        }
-    )
+        try:
+            result = run_local(cfg, say=typer.echo)
+        except (DatasetError, DataContractError) as error:
+            typer.echo(f"run: FAILED - {error}", err=True)
+            raise typer.Exit(code=1) from error
+        typer.echo(f"saved: {result.run.dir}")
+        return
 
-    typer.echo(f"run {run.run_id} (index {run_index}, batch {cfg.batch.mode})")
-    typer.echo(f"ingest: {ingest_result.rows} of {ingest_result.total_rows} rows, {ingest_result.columns} columns")
-    status = "passed" if quality.passed else f"{len(quality.failed)} failed: " + ", ".join(c.name for c in quality.failed)
-    typer.echo(f"quality: {status}")
-    filled = {c: m.count for c, m in prep.missing_before.items() if m.count and c in prep.fill_values}
-    capped = sum(o.capped for o in prep.outliers.values())
-    typer.echo(
-        f"preprocess: {prep.rows_in} -> {prep.rows_out} rows "
-        f"({prep.duplicates.exact_rows} duplicate rows, {prep.duplicates.repeated_ids} repeated ids removed); "
-        f"imputed {filled or 'nothing'}; {capped} outliers capped"
-    )
-    top = ", ".join(f"{s.name} {s.score:.3f}" for s in eda.feature_importance[:5]) or "n/a (one target class)"
-    typer.echo(f"eda: churn rate {eda.target_rate:.1%}; top features: {top}")
-    if trained.skipped:
-        typer.echo(f"model: skipped ({trained.reason})")
-    else:
-        m = trained.metrics
-        auc = f"{m['roc_auc']:.3f}" if m["roc_auc"] is not None else "n/a"
-        typer.echo(
-            f"model: {trained.algorithm} on {trained.rows_train} rows, tested on {trained.rows_test}: "
-            f"accuracy {m['accuracy']:.3f}, recall {m['recall']:.3f}, precision {m['precision']:.3f}, ROC-AUC {auc}"
-        )
-    typer.echo(f"saved: {run.dir}")
+    from churnops.flow import churn_pipeline
+
+    state = churn_pipeline(return_state=True)
+    if not state.is_completed():
+        typer.echo(f"run: FAILED - flow run ended {state.name}: {state.message}", err=True)
+        raise typer.Exit(code=1)
+    manifest = state.result()
+    typer.echo(f"run {manifest['run_id']} completed: {manifest['rows_in']} rows in, {len(manifest['files'])} files")
+    typer.echo(f"saved: {cfg.artifacts_dir / 'runs' / manifest['run_id']}")
 
 
 @app.command()
 def serve() -> None:
-    """Serve the flow so Prefect Cloud runs it on the configured interval."""
-    _not_built(3)
+    """Serve the flow so Prefect Cloud runs it every interval_seconds (Ctrl+C to stop)."""
+    from churnops.flow import serve_pipeline
+
+    cfg = _load_config_or_exit()
+    typer.echo(f"serving '{cfg.schedule.deployment_name}' every {cfg.schedule.interval_seconds}s; Ctrl+C to stop")
+    serve_pipeline(cfg)
 
 
 @app.command("api-report")
