@@ -29,7 +29,7 @@
 | 2 Insight + model | done | 2026-11-30 |
 | 3 DataOps | next | Prefect Cloud ready: workspace ravi-raj-ladha/default, .env filled, CLI logged in (2026-11-30) |
 | 4 API access | pending | 4.1/4.2 need Phase 3 running; 4.3 (FastAPI) does not |
-| 5 Submission | pending | needs group id, member names, due date, group GitHub repo |
+| 5 Submission | pending | Group 80: Ravi Raj Ladha, A Yamuna Shivani, Aditya Anand, Ankita Priya. Still needed: BITS IDs, due date, group GitHub repo |
 | 6 Beyond | optional | |
 
 ## Log
@@ -270,7 +270,7 @@
 
 ## Phase 5: Submission (a, b)
 
-Every group member uploads the **same** submission individually (the PDF's "one per group" was a mistake, said in class). The video is a Google Drive link inside the report.
+Every group member uploads the **same** report **and** the video link individually (the PDF's "one per group" was a mistake, said in class). The video is a Google Drive link inside the report. Report cover and README carry the group id (Group 80) and every member's name and BITS ID; the Prefect deployment is tagged `group-80` so dashboard screenshots identify the group.
 
 ### Task 5.1: GitHub repo and CI
 

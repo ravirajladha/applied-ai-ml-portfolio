@@ -65,7 +65,7 @@ schedule:
   interval_seconds: 120   # assignment 1.5: every 2 minutes
   flow_name: churn-pipeline
   deployment_name: churn-pipeline-every-2-min
-  tags: ["assignment-1", "churn"]
+  tags: ["assignment-1", "churn", "group-80"]
 
 paths:
   raw_dir: data/raw
