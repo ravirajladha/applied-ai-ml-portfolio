@@ -70,6 +70,8 @@ def fetch_data() -> None:
 @app.command("run-once")
 def run_once() -> None:
     """Run the whole pipeline one time, locally (no Prefect). Writes one run folder."""
+    from churnops.charts import all_charts
+    from churnops.eda import run_eda
     from churnops.ingest import DatasetError, ingest
     from churnops.preprocess import run_preprocess
     from churnops.quality import DataContractError, check_quality
@@ -84,11 +86,15 @@ def run_once() -> None:
         typer.echo(f"run: FAILED - {error}", err=True)
         raise typer.Exit(code=1) from error
     clean, _scaled, prep = run_preprocess(df, cfg)
+    eda = run_eda(clean, cfg)
 
     run = RunContext(run_id=new_run_id(), root=cfg.artifacts_dir)
     run.save_json("ingest", ingest_result)
     run.save_json("quality", quality)
     run.save_json("preprocess", prep)
+    run.save_json("eda", eda)
+    for name, figure in all_charts(clean, cfg, eda).items():
+        run.save_figure(name, figure)
     run.write_manifest(
         {
             "run_index": run_index,
@@ -109,6 +115,8 @@ def run_once() -> None:
         f"({prep.duplicates.exact_rows} duplicate rows, {prep.duplicates.repeated_ids} repeated ids removed); "
         f"imputed {filled or 'nothing'}; {capped} outliers capped"
     )
+    top = ", ".join(f"{s.name} {s.score:.3f}" for s in eda.feature_importance[:5]) or "n/a (one target class)"
+    typer.echo(f"eda: churn rate {eda.target_rate:.1%}; top features: {top}")
     typer.echo(f"saved: {run.dir}")
 
 

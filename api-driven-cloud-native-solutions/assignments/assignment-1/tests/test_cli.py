@@ -72,7 +72,9 @@ def test_run_once_writes_a_run_folder(local_cfg):
     assert count_runs(local_cfg.artifacts_dir) == 1
     run_dir = finished_runs(local_cfg.artifacts_dir)[0]
     manifest = json.loads((run_dir / "manifest.json").read_text())
-    assert manifest["files"] == ["ingest.json", "preprocess.json", "quality.json"]
+    assert {"ingest.json", "quality.json", "preprocess.json", "eda.json"} <= set(manifest["files"])
+    assert "correlation_heatmap.png" in manifest["files"] and "feature_importance.png" in manifest["files"]
+    assert "top features: plan_" in result.output
     prep = json.loads((run_dir / "preprocess.json").read_text())
     assert prep["missing_after"]["total"]["count"] == 0
 
