@@ -31,7 +31,7 @@ def test_doctor_says_set_but_never_prints_the_key(monkeypatch):
 
 @pytest.mark.parametrize(
     ("command", "phase"),
-    [("run-once", 1), ("serve", 3), ("api-report", 4)],
+    [("serve", 3), ("api-report", 4)],
 )
 def test_unbuilt_commands_say_which_phase_builds_them(command, phase):
     result = runner.invoke(cli.app, [command])
@@ -58,6 +58,33 @@ def test_fetch_data_prints_rows_columns_and_hash(local_cfg):
     assert result.exit_code == 0, result.output
     assert "rows: 300  columns: 7" in result.output
     assert "sha256: " in result.output
+
+
+def test_run_once_writes_a_run_folder(local_cfg):
+    import json
+
+    from churnops.runs import count_runs, finished_runs
+
+    result = runner.invoke(cli.app, ["run-once"])
+    assert result.exit_code == 0, result.output
+    assert "preprocess: 300 -> 300 rows" in result.output
+    assert "'total': 2" in result.output  # the two planted missing values were imputed
+    assert count_runs(local_cfg.artifacts_dir) == 1
+    run_dir = finished_runs(local_cfg.artifacts_dir)[0]
+    manifest = json.loads((run_dir / "manifest.json").read_text())
+    assert manifest["files"] == ["ingest.json", "preprocess.json", "quality.json"]
+    prep = json.loads((run_dir / "preprocess.json").read_text())
+    assert prep["missing_after"]["total"]["count"] == 0
+
+
+def test_run_once_stops_on_a_broken_data_contract(local_cfg):
+    import pandas as pd
+
+    pd.read_csv(local_cfg.raw_path).drop(columns=["bill"]).to_csv(local_cfg.raw_path, index=False)
+    result = runner.invoke(cli.app, ["run-once"])
+    assert result.exit_code == 1
+    assert "run: FAILED" in result.output and "bill" in result.output
+    assert "Traceback" not in result.output
 
 
 def test_fetch_data_reports_a_bad_file_in_one_line(local_cfg):

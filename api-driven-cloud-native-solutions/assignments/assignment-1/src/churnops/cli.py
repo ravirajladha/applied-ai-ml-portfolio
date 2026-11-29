@@ -69,8 +69,47 @@ def fetch_data() -> None:
 
 @app.command("run-once")
 def run_once() -> None:
-    """Run the whole pipeline one time, locally."""
-    _not_built(1)
+    """Run the whole pipeline one time, locally (no Prefect). Writes one run folder."""
+    from churnops.ingest import DatasetError, ingest
+    from churnops.preprocess import run_preprocess
+    from churnops.quality import DataContractError, check_quality
+    from churnops.runs import RunContext, new_run_id
+
+    cfg = _load_config_or_exit()
+    run_index = count_runs(cfg.artifacts_dir)
+    try:
+        df, ingest_result = ingest(cfg, run_index=run_index)
+        quality = check_quality(df, cfg)
+    except (DatasetError, DataContractError) as error:
+        typer.echo(f"run: FAILED - {error}", err=True)
+        raise typer.Exit(code=1) from error
+    clean, _scaled, prep = run_preprocess(df, cfg)
+
+    run = RunContext(run_id=new_run_id(), root=cfg.artifacts_dir)
+    run.save_json("ingest", ingest_result)
+    run.save_json("quality", quality)
+    run.save_json("preprocess", prep)
+    run.write_manifest(
+        {
+            "run_index": run_index,
+            "rows_in": prep.rows_in,
+            "rows_out": prep.rows_out,
+            "quality_passed": quality.passed,
+        }
+    )
+
+    typer.echo(f"run {run.run_id} (index {run_index}, batch {cfg.batch.mode})")
+    typer.echo(f"ingest: {ingest_result.rows} of {ingest_result.total_rows} rows, {ingest_result.columns} columns")
+    status = "passed" if quality.passed else f"{len(quality.failed)} failed: " + ", ".join(c.name for c in quality.failed)
+    typer.echo(f"quality: {status}")
+    filled = {c: m.count for c, m in prep.missing_before.items() if m.count and c in prep.fill_values}
+    capped = sum(o.capped for o in prep.outliers.values())
+    typer.echo(
+        f"preprocess: {prep.rows_in} -> {prep.rows_out} rows "
+        f"({prep.duplicates.exact_rows} duplicate rows, {prep.duplicates.repeated_ids} repeated ids removed); "
+        f"imputed {filled or 'nothing'}; {capped} outliers capped"
+    )
+    typer.echo(f"saved: {run.dir}")
 
 
 @app.command()

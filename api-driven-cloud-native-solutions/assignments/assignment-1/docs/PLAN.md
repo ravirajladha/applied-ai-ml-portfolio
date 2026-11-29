@@ -25,8 +25,8 @@
 | Phase | State | Notes |
 | --- | --- | --- |
 | 0 Foundation | done | 2026-11-26 |
-| 1 Data in | next | |
-| 2 Insight + model | pending | |
+| 1 Data in | done | 2026-11-30 |
+| 2 Insight + model | next | |
 | 3 DataOps | pending | needs a Prefect Cloud account + API key from the author |
 | 4 API access | pending | 4.1/4.2 need Phase 3 running; 4.3 (FastAPI) does not |
 | 5 Submission | pending | needs group id, member names, due date, group GitHub repo |
@@ -36,6 +36,7 @@
 
 | Date | What happened |
 | --- | --- |
+| 2026-11-30 | Phase 1 built: `docs/BUSINESS.md`, `ingest.py`, `quality.py`, `preprocess.py`, `fetch-data` and `run-once` (63 tests green). Real data: sha256 matches; full mode 7,043 -> 7,043 rows (0 duplicates, 0 repeated ids, 0 IQR outliers), 11 `TotalCharges` imputed with median 1,397.475; first growing run 1,000 rows, quality passed, 3 imputed. The report should say plainly that this dataset needed little cleaning; the checks are what make it safe when the data changes. Quality limits (50 % missing, 5 % minority class) are module constants in `quality.py`. |
 | 2026-11-30 | Plan updated from the session 5 class guidance: duplicates + outlier capping in pre-processing, churn model (Task 2.3), own FastAPI service (Task 4.3), GitHub repo + Actions CI (Task 5.1), report in the professor's layout. Old Phase 6.2 and 6.4 moved into scope. |
 | 2026-11-26 | Spec and plan written. Environment verified: Prefect 3.9.5 runs on this Windows-ARM laptop when installed with `--only-binary=:all:`. Dataset verified: 7,043 rows × 21 columns, 11 blank `TotalCharges`, churn 1,869 yes / 5,174 no. Phase 0 built. |
 
@@ -95,14 +96,14 @@
 
 ---
 
-## Phase 1: Data in (assignment 1.1, 1.2, 1.3)
+## Phase 1: Data in (assignment 1.1, 1.2, 1.3) (done)
 
 ### Task 1.1: Business understanding
 
 **Files:** Create `docs/BUSINESS.md`
 
-- [ ] Write one page: the business problem (which customers are likely to leave, and what drives it), who uses the answer (retention team), the decision it supports, the dataset (source, rows, columns, target, class balance from the Log), why 7,043 rows are enough, and three questions the EDA must answer. No code.
-- [ ] Commit.
+- [x] Write one page: the business problem (which customers are likely to leave, and what drives it), who uses the answer (retention team), the decision it supports, the dataset (source, rows, columns, target, class balance from the Log), why 7,043 rows are enough, and three questions the EDA must answer. No code.
+- [x] Commit.
 
 ### Task 1.2: Ingestion
 
@@ -110,14 +111,14 @@
 
 **Interfaces — Consumes:** `PipelineConfig`, `PROJECT_ROOT`. **Produces:** `ensure_dataset`, `load_raw`, `select_batch`, `IngestResult`, `DatasetError` (SPEC §4).
 
-- [ ] Tests (network-free; `ensure_dataset` takes an injectable `fetch: Callable[[str], bytes]`):
+- [x] Tests (network-free; `ensure_dataset` takes an injectable `fetch: Callable[[str], bytes]`):
   - `load_raw` on a CSV where a numeric column holds `" "` returns NaN there and a float dtype.
   - `ensure_dataset` does not call `fetch` when the file exists and the hash matches.
   - a hash mismatch raises `DatasetError` and leaves no partial file.
   - `select_batch` in `growing` mode with `base_rows=100, step_rows=50`: run 0 → 100 rows, run 2 → 200, run 10_000 → all rows; `full` mode → all rows regardless of run index.
-- [ ] Implement. `fetch-data` downloads and prints rows, columns, sha256.
-- [ ] Run `churnops fetch-data` for real once; confirm 7043 rows and the sha256 in `configs/pipeline.yaml`.
-- [ ] Commit.
+- [x] Implement. `fetch-data` downloads and prints rows, columns, sha256.
+- [x] Run `churnops fetch-data` for real once; confirm 7043 rows and the sha256 in `configs/pipeline.yaml`.
+- [x] Commit.
 
 ### Task 1.3: Quality checks (monitoring)
 
@@ -125,8 +126,8 @@
 
 **Interfaces — Produces:** `check_quality(df, cfg) -> QualityReport`, `Check`, `DataContractError`.
 
-- [ ] Tests: clean frame → `passed is True`; dropping a configured column → `DataContractError` whose message contains the column name; duplicate ids → a failed `duplicate_ids` check but no exception; a frame with only the negative class → a failed `target_balance` check but no exception; `min_rows` is not enforced when `batch.mode == "growing"`.
-- [ ] Implement, tests green, commit.
+- [x] Tests: clean frame → `passed is True`; dropping a configured column → `DataContractError` whose message contains the column name; duplicate ids → a failed `duplicate_ids` check but no exception; a frame with only the negative class → a failed `target_balance` check but no exception; `min_rows` is not enforced when `batch.mode == "growing"`.
+- [x] Implement, tests green, commit.
 
 ### Task 1.4: Pre-processing
 
@@ -134,7 +135,7 @@
 
 **Interfaces — Produces:** `summary_statistics`, `data_types`, `missing_values`, `drop_duplicates`, `impute_numeric`, `cap_outliers`, `normalise`, `run_preprocess`, `PreprocessResult`, `MissingInfo`, `DuplicateInfo`, `OutlierInfo`, `ScaleParams` (SPEC §4). Config gains `preprocess.outliers` and `preprocess.iqr_factor`.
 
-- [ ] Tests:
+- [x] Tests:
   - `missing_values` reports count and percent per column, and the 2 NaN planted in `tiny_df`.
   - `impute_numeric` with `median` fills with the median of the non-missing values, returns `{column: fill_value}`, leaves no NaN in numeric columns, and the input frame still has its NaN.
   - `normalise` `minmax` → every numeric column has min 0.0 and max 1.0; `zscore` → mean ≈ 0, std ≈ 1.
@@ -143,9 +144,9 @@
   - `cap_outliers` with `iqr_clip` clips a planted extreme value to `Q3 + 1.5 * IQR` and reports `capped == 1`; `none` changes nothing; a constant column is left alone.
   - `run_preprocess` returns `(clean, scaled, result)`: `clean` has no NaN in numeric columns and is in original units; `scaled` is normalised; `result.rows_in`/`rows_out` match the duplicates removed.
   - `run_preprocess(...)[2].to_dict()` passes `json.dumps(..., allow_nan=False)`.
-- [ ] Implement, tests green.
-- [ ] Wire `run-once` in `cli.py` to: ingest → quality → preprocess → write the run folder (`ingest.json`, `quality.json`, `preprocess.json`, manifest). Run it; open `artifacts/runs/<id>/preprocess.json` and check the 11 imputed `TotalCharges` and the rows in → rows out numbers.
-- [ ] Commit. Update Status and Log.
+- [x] Implement, tests green.
+- [x] Wire `run-once` in `cli.py` to: ingest → quality → preprocess → write the run folder (`ingest.json`, `quality.json`, `preprocess.json`, manifest). Run it; open `artifacts/runs/<id>/preprocess.json` and check the 11 imputed `TotalCharges` and the rows in → rows out numbers.
+- [x] Commit. Update Status and Log.
 
 ---
 

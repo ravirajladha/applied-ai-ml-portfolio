@@ -41,6 +41,8 @@ batch:
 preprocess:
   impute: median      # median | mean
   normalise: minmax   # minmax | zscore
+  outliers: iqr_clip  # iqr_clip | none: clip numeric values outside Q1 - k*IQR .. Q3 + k*IQR
+  iqr_factor: 1.5
 
 eda:
   top_k_features: 10

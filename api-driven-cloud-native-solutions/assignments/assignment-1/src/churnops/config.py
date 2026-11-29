@@ -70,6 +70,8 @@ class BatchConfig(_Model):
 class PreprocessConfig(_Model):
     impute: Literal["median", "mean"] = "median"
     normalise: Literal["minmax", "zscore"] = "minmax"
+    outliers: Literal["iqr_clip", "none"] = "iqr_clip"
+    iqr_factor: float = Field(default=1.5, gt=0)
 
 
 class BinSpec(_Model):
