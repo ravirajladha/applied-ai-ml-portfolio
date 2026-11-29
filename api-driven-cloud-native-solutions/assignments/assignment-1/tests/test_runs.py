@@ -94,3 +94,13 @@ def test_only_runs_with_a_manifest_are_counted(tmp_path):
 
     assert count_runs(tmp_path) == 1
     assert [p.name for p in finished_runs(tmp_path)] == ["20260101T000000Z-aaaa"]
+
+
+def test_save_joblib_round_trips_and_is_listed(tmp_path):
+    import joblib
+
+    run = RunContext(run_id="r1", root=tmp_path)
+    path = run.save_joblib("model", {"weights": [1, 2, 3]})
+    assert path.name == "model.joblib"
+    assert joblib.load(path) == {"weights": [1, 2, 3]}
+    assert "model.joblib" in run.files

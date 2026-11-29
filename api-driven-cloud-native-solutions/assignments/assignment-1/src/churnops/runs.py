@@ -89,6 +89,13 @@ class RunContext:
         plt.close(fig)
         return self._record(path)
 
+    def save_joblib(self, name: str, obj: Any) -> Path:
+        import joblib
+
+        path = self.dir / (name if name.endswith(".joblib") else f"{name}.joblib")
+        joblib.dump(obj, path)
+        return self._record(path)
+
     def write_manifest(self, extra: dict[str, Any] | None = None) -> Path:
         manifest = {
             "run_id": self.run_id,

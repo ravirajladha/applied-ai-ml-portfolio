@@ -75,6 +75,9 @@ def test_run_once_writes_a_run_folder(local_cfg):
     assert {"ingest.json", "quality.json", "preprocess.json", "eda.json"} <= set(manifest["files"])
     assert "correlation_heatmap.png" in manifest["files"] and "feature_importance.png" in manifest["files"]
     assert "top features: plan_" in result.output
+    assert {"model.json", "model.joblib"} <= set(manifest["files"])
+    assert manifest["model_trained"] is True
+    assert "model: logistic_regression" in result.output and "ROC-AUC" in result.output
     prep = json.loads((run_dir / "preprocess.json").read_text())
     assert prep["missing_after"]["total"]["count"] == 0
 

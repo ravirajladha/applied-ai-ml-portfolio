@@ -76,6 +76,7 @@ def run_once() -> None:
     from churnops.preprocess import run_preprocess
     from churnops.quality import DataContractError, check_quality
     from churnops.runs import RunContext, new_run_id
+    from churnops.train import train_model
 
     cfg = _load_config_or_exit()
     run_index = count_runs(cfg.artifacts_dir)
@@ -87,6 +88,7 @@ def run_once() -> None:
         raise typer.Exit(code=1) from error
     clean, _scaled, prep = run_preprocess(df, cfg)
     eda = run_eda(clean, cfg)
+    bundle, trained = train_model(clean, cfg, prep)
 
     run = RunContext(run_id=new_run_id(), root=cfg.artifacts_dir)
     run.save_json("ingest", ingest_result)
@@ -95,12 +97,17 @@ def run_once() -> None:
     run.save_json("eda", eda)
     for name, figure in all_charts(clean, cfg, eda).items():
         run.save_figure(name, figure)
+    run.save_json("model", trained)
+    if bundle is not None:
+        run.save_joblib("model", bundle)
     run.write_manifest(
         {
             "run_index": run_index,
             "rows_in": prep.rows_in,
             "rows_out": prep.rows_out,
             "quality_passed": quality.passed,
+            "model_trained": not trained.skipped,
+            "model_metrics": trained.metrics,
         }
     )
 
@@ -117,6 +124,15 @@ def run_once() -> None:
     )
     top = ", ".join(f"{s.name} {s.score:.3f}" for s in eda.feature_importance[:5]) or "n/a (one target class)"
     typer.echo(f"eda: churn rate {eda.target_rate:.1%}; top features: {top}")
+    if trained.skipped:
+        typer.echo(f"model: skipped ({trained.reason})")
+    else:
+        m = trained.metrics
+        auc = f"{m['roc_auc']:.3f}" if m["roc_auc"] is not None else "n/a"
+        typer.echo(
+            f"model: {trained.algorithm} on {trained.rows_train} rows, tested on {trained.rows_test}: "
+            f"accuracy {m['accuracy']:.3f}, recall {m['recall']:.3f}, precision {m['precision']:.3f}, ROC-AUC {auc}"
+        )
     typer.echo(f"saved: {run.dir}")
 
 
