@@ -94,6 +94,12 @@ class EdaConfig(_Model):
     random_state: int = 42
 
 
+class ModelConfig(_Model):
+    algorithm: Literal["logistic_regression", "random_forest"] = "logistic_regression"
+    test_size: float = Field(default=0.2, gt=0, lt=1)
+    random_state: int = 42
+
+
 class ScheduleConfig(_Model):
     interval_seconds: int = Field(default=120, ge=1)
     flow_name: str = "churn-pipeline"
@@ -111,6 +117,7 @@ class PipelineConfig(_Model):
     batch: BatchConfig = BatchConfig()
     preprocess: PreprocessConfig = PreprocessConfig()
     eda: EdaConfig = EdaConfig()
+    model: ModelConfig = ModelConfig()
     schedule: ScheduleConfig = ScheduleConfig()
     paths: PathsConfig = PathsConfig()
     # Not in the YAML: where relative paths are resolved from. Tests point it at a temp folder.

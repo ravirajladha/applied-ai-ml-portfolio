@@ -56,6 +56,11 @@ eda:
       edges: [0, 35, 70, 120]
       labels: ["low", "medium", "high"]
 
+model:
+  algorithm: logistic_regression   # logistic_regression | random_forest
+  test_size: 0.2                  # stratified hold-out share
+  random_state: 42
+
 schedule:
   interval_seconds: 120   # assignment 1.5: every 2 minutes
   flow_name: churn-pipeline
