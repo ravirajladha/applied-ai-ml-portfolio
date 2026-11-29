@@ -29,13 +29,14 @@
 | 2 Insight + model | done | 2026-11-30 |
 | 3 DataOps | done | 2026-11-30; dashboard screenshots by the author |
 | 4 API access | done | 2026-11-30; Postman screenshots by the author |
-| 5 Submission | next | Group 80: Ravi Raj Ladha, A Yamuna Shivani, Aditya Anand, Ankita Priya. Due 2026-12-08. Still needed: BITS IDs, group GitHub repo |
+| 5 Submission | in progress (group work left) | Group 80: Ravi Raj Ladha, A Yamuna Shivani, Aditya Anand, Ankita Priya. Due 2026-12-08. Still needed: BITS IDs, group GitHub repo |
 | 6 Beyond | optional | |
 
 ## Log
 
 | Date | What happened |
 | --- | --- |
+| 2026-11-30 | Phase 5 (agent part) done: `.github/workflows/ci.yaml`, README (Group 80), `docs/report/REPORT.md` (15 sections, professor's layout, verified numbers), `CONTRIBUTIONS.md`, `SCREENSHOTS.md` (how to capture each of the 25), `VIDEO_SCRIPT.md` (10 min, split by workstream), `export_docx.py` -> `Group80.docx` (4 of 25 screenshots embedded, red placeholders for the rest). Left for the group: screenshots, BITS IDs and workstreams, group GitHub repo + green Actions run, export, video, every member uploads by 2026-12-08. |
 | 2026-11-30 | Phase 4 built: `api/client.py` (every path checked live first, `docs/API.md`), `api/report.py` (6 details, console + HTML, call evidence table), `service.py` FastAPI (`/health`, `/runs`, `/runs/latest`, `/runs/{id}`, `/pipeline/status`, `POST /predict`; 404/409/422/502/503 paths), `api-report`, `api-serve`, Postman collection of 20 requests. 130 tests green. Live: api-report shows 7 runs, 100% success, mean 7.0 s, tags incl. group-80; the whole Postman collection replayed against Prefect Cloud and the service: 20/20 expected statuses (13 Prefect incl. 401/404/422, 7 service incl. 404/422). /predict: new month-to-month fibre customer 0.88, loyal two-year 0.04. |
 | 2026-11-30 | Phase 3 built: `pipeline.py` (shared summary lines, `run_local`), `flow.py` (7 tasks, ingest retried 2x, NO_CACHE, 4 artifacts per run), `run-once` runs the flow (`--local` skips Prefect), `serve`, `docs/RUNBOOK.md`. 90 tests. Served on Prefect Cloud: 5+ scheduled runs every 120 s, all Completed, ~7 s each. Deployment tagged group-80. Due date set: 2026-12-08. |
 | 2026-11-30 | Phase 2 built: `eda.py`, `charts.py` (11 PNGs per run), `train.py`, `model:` config, `RunContext.save_joblib`; `run-once` now writes eda.json, charts, model.json, model.joblib (87 tests green, a run takes about 5 s). Full data (7,043 rows, churn 26.5%): Cramer's V Contract 0.410 (highest), OnlineSecurity 0.347, TechSupport 0.343; point-biserial tenure -0.352, MonthlyCharges 0.193, TotalCharges -0.199. Churn by contract: month-to-month 42.7%, one year 11.3%, two year 2.8%; by tenure band: 0-1 yr 47.4%, 1-2 yr 28.7%, 2-4 yr 20.4%, 4-6 yr 9.5%. Random-forest importance top 5: TotalCharges 0.173, MonthlyCharges 0.150, tenure 0.145, Contract_Month-to-month 0.061, TechSupport_No 0.030 (impurity importance favours continuous columns; Cramer's V and the LR weights are the better story for the report). Logistic regression on full data (5,634 train / 1,409 test): accuracy 0.738, precision 0.504, recall 0.783, F1 0.614, ROC-AUC 0.841; random forest: accuracy 0.762, recall 0.738, ROC-AUC 0.836. Growing run 2 (1,500 rows): accuracy 0.757, recall 0.747, ROC-AUC 0.842. Deviations: categorical count plots and churn-rate bars are one grid figure each instead of one file per column; numeric charts are one file per column (histogram + box). |
@@ -279,7 +280,7 @@ Every group member uploads the **same** report **and** the video link individual
 **Files:** Create `.github/workflows/ci.yaml`.
 
 - [ ] **Author action:** create (or get access to) the group's GitHub repo. The agent does not create accounts or repos.
-- [ ] `ci.yaml`: on push and pull request; `ubuntu-latest`; `actions/checkout` and `actions/setup-python` pinned to a version; Python 3.12; `pip install -e ".[dev]"`; `pytest -q`. No secrets needed (tests are offline).
+- [x] `ci.yaml`: on push and pull request; `ubuntu-latest`; `actions/checkout` and `actions/setup-python` pinned to a version; Python 3.12; `pip install -e ".[dev]"`; `pytest -q`. No secrets needed (tests are offline).
 - [ ] Copy the project into the group repo (without `.env`, `data/`, `artifacts/`, `.venv`), push, confirm the Actions run is green, screenshot it.
 - [ ] Commit.
 
@@ -287,16 +288,16 @@ Every group member uploads the **same** report **and** the video link individual
 
 **Files:** Create `docs/report/REPORT.md`, `docs/report/CONTRIBUTIONS.md`, `docs/report/screenshots/`
 
-- [ ] Screenshot list (exact filenames): `01-dataset.png`, `02-summary-stats.png`, `03-missing-imputation.png`, `04-cleaning-numbers.png`, `05-normalisation.png`, `06-correlation-heatmap.png`, `07-univariate.png`, `08-bivariate.png`, `09-feature-importance.png`, `10-model-metrics.png`, `11-code-vscode.png`, `12-project-structure.png`, `13-deployment-schedule.png`, `14-flow-runs.png`, `15-task-states.png`, `16-task-logs.png`, `17-artifacts.png`, `18-api-report-html.png`, `19-swagger.png`, `20-predict-post.png`, `21-runs-get.png`, `22-postman-200.png`, `23-postman-401.png`, `24-postman-404.png`, `25-github-actions.png`.
-- [ ] `REPORT.md` in the layout the professor showed from last batch's best report: problem statement → objectives → architecture by layer (presentation, API, orchestration, artifacts, observability) → end-to-end flow diagram → code and project structure → Prefect screenshots (per-task state, scheduled run history) → cleaning numbers (rows in → rows out) → EDA → model → API evidence (JSON in browser, GET + POST, Postman). Then a mapping table back to assignment steps 1.1 … 1.5, 3.1 … 3.3 so the grader finds each one. Explanations in the group's own words.
-- [ ] `CONTRIBUTIONS.md`: a table of member → workstream → concrete pieces. Names and group id come from the author.
+- [x] Screenshot list (exact filenames): `01-dataset.png`, `02-summary-stats.png`, `03-missing-imputation.png`, `04-cleaning-numbers.png`, `05-normalisation.png`, `06-correlation-heatmap.png`, `07-univariate.png`, `08-bivariate.png`, `09-feature-importance.png`, `10-model-metrics.png`, `11-code-vscode.png`, `12-project-structure.png`, `13-deployment-schedule.png`, `14-flow-runs.png`, `15-task-states.png`, `16-task-logs.png`, `17-artifacts.png`, `18-api-report-html.png`, `19-swagger.png`, `20-predict-post.png`, `21-runs-get.png`, `22-postman-200.png`, `23-postman-401.png`, `24-postman-404.png`, `25-github-actions.png`.
+- [x] `REPORT.md` in the layout the professor showed from last batch's best report: problem statement → objectives → architecture by layer (presentation, API, orchestration, artifacts, observability) → end-to-end flow diagram → code and project structure → Prefect screenshots (per-task state, scheduled run history) → cleaning numbers (rows in → rows out) → EDA → model → API evidence (JSON in browser, GET + POST, Postman). Then a mapping table back to assignment steps 1.1 … 1.5, 3.1 … 3.3 so the grader finds each one. Explanations in the group's own words.
+- [x] `CONTRIBUTIONS.md`: a table of member → workstream → concrete pieces. Names and group id come from the author.
 - [ ] Export to `<groupid>.docx` or `<groupid>.pdf`. Each member uploads it; the agent does not.
 
 ### Task 5.3: Video
 
 **Files:** Create `docs/report/VIDEO_SCRIPT.md`
 
-- [ ] A timed shot list: problem (30 s), dataset and config, `run-once` and the run folder, `serve` and the dashboard filling up, logs and artifacts, `api-report`, Swagger GET + POST, Postman positive and negative calls, GitHub Actions run, wrap-up. Hide `.env` and the API key in every shot. Upload to Google Drive, put the link in the report.
+- [x] A timed shot list: problem (30 s), dataset and config, `run-once` and the run folder, `serve` and the dashboard filling up, logs and artifacts, `api-report`, Swagger GET + POST, Postman positive and negative calls, GitHub Actions run, wrap-up. Hide `.env` and the API key in every shot. Upload to Google Drive, put the link in the report.
 - [ ] Update Status and Log.
 
 ---
