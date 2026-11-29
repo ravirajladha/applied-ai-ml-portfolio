@@ -9,7 +9,7 @@
 | Aditya Anand | ________ |
 | Ankita Priya | ________ |
 
-Submitted: ________ · Demo video: ________ (Google Drive link) · Source code: ________ (GitHub link)
+Submitted: ________ · Demo video: ________ (Google Drive link) · Source code: https://github.com/ravirajladha/churnops-group80
 
 ---
 
