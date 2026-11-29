@@ -114,5 +114,34 @@ def api_report(html: str = typer.Option(None, "--html", help="Also write an HTML
     _not_built(4)
 
 
+def _prefect_client_factory():
+    """Build a Prefect Cloud REST client from .env, or None when it is not configured."""
+    try:
+        from churnops.api.client import PrefectCloudClient
+        from churnops.settings import Settings, SettingsError
+    except ImportError:
+        return None
+    settings = Settings()
+    try:
+        return PrefectCloudClient(settings.api_base_url, settings.api_key, timeout=30)
+    except SettingsError:
+        return None
+
+
+@app.command("api-serve")
+def api_serve(
+    port: int = typer.Option(8000, "--port", help="Port to listen on."),
+    host: str = typer.Option("127.0.0.1", "--host", help="Interface to bind (127.0.0.1 = this machine only)."),
+) -> None:
+    """Start our own REST API (FastAPI). Swagger UI at http://HOST:PORT/docs."""
+    import uvicorn
+
+    from churnops.service import create_app
+
+    cfg = _load_config_or_exit()
+    typer.echo(f"ChurnOps API on http://{host}:{port}  (Swagger UI: http://{host}:{port}/docs; Ctrl+C to stop)")
+    uvicorn.run(create_app(cfg, client_factory=_prefect_client_factory), host=host, port=port, log_level="info")
+
+
 if __name__ == "__main__":
     app()
