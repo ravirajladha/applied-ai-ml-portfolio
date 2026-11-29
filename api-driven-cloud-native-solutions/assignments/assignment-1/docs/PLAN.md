@@ -27,15 +27,17 @@
 | 0 Foundation | done | 2026-11-26 |
 | 1 Data in | done | 2026-11-30 |
 | 2 Insight + model | done | 2026-11-30 |
-| 3 DataOps | next | Prefect Cloud ready: workspace ravi-raj-ladha/default, .env filled, CLI logged in (2026-11-30) |
-| 4 API access | pending | 4.1/4.2 need Phase 3 running; 4.3 (FastAPI) does not |
-| 5 Submission | pending | Group 80: Ravi Raj Ladha, A Yamuna Shivani, Aditya Anand, Ankita Priya. Still needed: BITS IDs, due date, group GitHub repo |
+| 3 DataOps | done | 2026-11-30; dashboard screenshots by the author |
+| 4 API access | done | 2026-11-30; Postman screenshots by the author |
+| 5 Submission | next | Group 80: Ravi Raj Ladha, A Yamuna Shivani, Aditya Anand, Ankita Priya. Due 2026-12-08. Still needed: BITS IDs, group GitHub repo |
 | 6 Beyond | optional | |
 
 ## Log
 
 | Date | What happened |
 | --- | --- |
+| 2026-11-30 | Phase 4 built: `api/client.py` (every path checked live first, `docs/API.md`), `api/report.py` (6 details, console + HTML, call evidence table), `service.py` FastAPI (`/health`, `/runs`, `/runs/latest`, `/runs/{id}`, `/pipeline/status`, `POST /predict`; 404/409/422/502/503 paths), `api-report`, `api-serve`, Postman collection of 20 requests. 130 tests green. Live: api-report shows 7 runs, 100% success, mean 7.0 s, tags incl. group-80; the whole Postman collection replayed against Prefect Cloud and the service: 20/20 expected statuses (13 Prefect incl. 401/404/422, 7 service incl. 404/422). /predict: new month-to-month fibre customer 0.88, loyal two-year 0.04. |
+| 2026-11-30 | Phase 3 built: `pipeline.py` (shared summary lines, `run_local`), `flow.py` (7 tasks, ingest retried 2x, NO_CACHE, 4 artifacts per run), `run-once` runs the flow (`--local` skips Prefect), `serve`, `docs/RUNBOOK.md`. 90 tests. Served on Prefect Cloud: 5+ scheduled runs every 120 s, all Completed, ~7 s each. Deployment tagged group-80. Due date set: 2026-12-08. |
 | 2026-11-30 | Phase 2 built: `eda.py`, `charts.py` (11 PNGs per run), `train.py`, `model:` config, `RunContext.save_joblib`; `run-once` now writes eda.json, charts, model.json, model.joblib (87 tests green, a run takes about 5 s). Full data (7,043 rows, churn 26.5%): Cramer's V Contract 0.410 (highest), OnlineSecurity 0.347, TechSupport 0.343; point-biserial tenure -0.352, MonthlyCharges 0.193, TotalCharges -0.199. Churn by contract: month-to-month 42.7%, one year 11.3%, two year 2.8%; by tenure band: 0-1 yr 47.4%, 1-2 yr 28.7%, 2-4 yr 20.4%, 4-6 yr 9.5%. Random-forest importance top 5: TotalCharges 0.173, MonthlyCharges 0.150, tenure 0.145, Contract_Month-to-month 0.061, TechSupport_No 0.030 (impurity importance favours continuous columns; Cramer's V and the LR weights are the better story for the report). Logistic regression on full data (5,634 train / 1,409 test): accuracy 0.738, precision 0.504, recall 0.783, F1 0.614, ROC-AUC 0.841; random forest: accuracy 0.762, recall 0.738, ROC-AUC 0.836. Growing run 2 (1,500 rows): accuracy 0.757, recall 0.747, ROC-AUC 0.842. Deviations: categorical count plots and churn-rate bars are one grid figure each instead of one file per column; numeric charts are one file per column (histogram + box). |
 | 2026-11-30 | Phase 1 built: `docs/BUSINESS.md`, `ingest.py`, `quality.py`, `preprocess.py`, `fetch-data` and `run-once` (63 tests green). Real data: sha256 matches; full mode 7,043 -> 7,043 rows (0 duplicates, 0 repeated ids, 0 IQR outliers), 11 `TotalCharges` imputed with median 1,397.475; first growing run 1,000 rows, quality passed, 3 imputed. The report should say plainly that this dataset needed little cleaning; the checks are what make it safe when the data changes. Quality limits (50 % missing, 5 % minority class) are module constants in `quality.py`. |
 | 2026-11-30 | Plan updated from the session 5 class guidance: duplicates + outlier capping in pre-processing, churn model (Task 2.3), own FastAPI service (Task 4.3), GitHub repo + Actions CI (Task 5.1), report in the professor's layout. Old Phase 6.2 and 6.4 moved into scope. |
@@ -196,7 +198,7 @@
 
 ---
 
-## Phase 3: DataOps (assignment 1.5)
+## Phase 3: DataOps (assignment 1.5) (done except screenshots)
 
 **Author action first:** create a free Prefect Cloud account and workspace, create an API key, and put `PREFECT_API_KEY`, `PREFECT_ACCOUNT_ID`, `PREFECT_WORKSPACE_ID` in `.env`. Then `prefect cloud login -k <key>` in the venv. The agent never types the key.
 
@@ -206,24 +208,24 @@
 
 **Interfaces — Produces:** `churn_pipeline(config_path: str | None = None) -> dict` (returns the manifest dict), the seven tasks (`train_task` included), `serve_pipeline(cfg)`.
 
-- [ ] Tests (inside `prefect_test_harness`, dataset fetch monkeypatched to the synthetic CSV): the flow returns a manifest listing `preprocess.json`, `eda.json` and at least one PNG; a second call in `growing` mode ingests more rows than the first; a `DataContractError` makes the flow run fail (state `Failed`), not pass silently.
-- [ ] Implement. Each task logs: rows in, rows out, duplicates removed, missing counts, fill values, outliers capped, top 5 features, model metrics, files written. Task retries: `ingest_task` 2 retries, 5 s delay; others none.
-- [ ] `publish_task`: one markdown artifact (run summary incl. cleaning numbers and model metrics), one table artifact (top features), one table artifact (quality checks), and image/link artifacts for charts if the installed Prefect supports them; otherwise log the file paths. Check the installed API with `python -c "import prefect.artifacts as a; print(dir(a))"` before writing.
-- [ ] Commit.
+- [x] Tests (inside `prefect_test_harness`, dataset fetch monkeypatched to the synthetic CSV): the flow returns a manifest listing `preprocess.json`, `eda.json` and at least one PNG; a second call in `growing` mode ingests more rows than the first; a `DataContractError` makes the flow run fail (state `Failed`), not pass silently.
+- [x] Implement. Each task logs: rows in, rows out, duplicates removed, missing counts, fill values, outliers capped, top 5 features, model metrics, files written. Task retries: `ingest_task` 2 retries, 5 s delay; others none.
+- [x] `publish_task`: one markdown artifact (run summary incl. cleaning numbers and model metrics), one table artifact (top features), one table artifact (quality checks), and image/link artifacts for charts if the installed Prefect supports them; otherwise log the file paths. Check the installed API with `python -c "import prefect.artifacts as a; print(dir(a))"` before writing.
+- [x] Commit.
 
 ### Task 3.2: Schedule and cloud dashboard
 
 **Files:** Modify `src/churnops/cli.py` (`serve`, `run-once` now calls the flow). Create `docs/RUNBOOK.md`.
 
-- [ ] `churnops serve` calls `serve_pipeline`; interval comes from config (120).
-- [ ] Run it against Prefect Cloud for at least 10 minutes. Confirm on the dashboard: the deployment with a 2-minute interval schedule, five or more completed runs, task-level logs, artifacts.
-- [ ] `docs/RUNBOOK.md`: start, stop, what a healthy dashboard looks like, how to read a failed run, how to pause the schedule.
-- [ ] Capture screenshots into `docs/report/screenshots/` using the names listed in Task 5.1.
-- [ ] Commit. Update Status and Log.
+- [x] `churnops serve` calls `serve_pipeline`; interval comes from config (120).
+- [x] Run it against Prefect Cloud for at least 10 minutes. Confirm on the dashboard: the deployment with a 2-minute interval schedule, five or more completed runs, task-level logs, artifacts.
+- [x] `docs/RUNBOOK.md`: start, stop, what a healthy dashboard looks like, how to read a failed run, how to pause the schedule.
+- [ ] **Author:** Capture screenshots into `docs/report/screenshots/` using the names listed in Task 5.1.
+- [x] Commit. Update Status and Log.
 
 ---
 
-## Phase 4: API access (assignment 3.1, 3.2, 3.3, class guidance)
+## Phase 4: API access (assignment 3.1, 3.2, 3.3, class guidance) (done except screenshots)
 
 ### Task 4.1: REST client
 
@@ -231,9 +233,9 @@
 
 **Interfaces — Produces:** `PrefectCloudClient`, `ApiResponse`, `ApiError` (SPEC §4).
 
-- [ ] First: open `https://app.prefect.cloud/api/docs` and write the exact method + path + body for each of the nine client methods into a table in `docs/API.md`. Do not code from memory.
-- [ ] Tests with `httpx.MockTransport`: each method sends the documented method and path and `Authorization: Bearer <key>`; a 200 gives `ApiResponse.status_code == 200` and parsed `data`; 401, 404 and 429 raise `ApiError` with the right `status_code`; `repr(client)` and `str(ApiError)` never contain the key.
-- [ ] Implement, tests green, commit.
+- [x] First: open `https://app.prefect.cloud/api/docs` and write the exact method + path + body for each of the nine client methods into a table in `docs/API.md`. Do not code from memory.
+- [x] Tests with `httpx.MockTransport`: each method sends the documented method and path and `Authorization: Bearer <key>`; a 200 gives `ApiResponse.status_code == 200` and parsed `data`; 401, 404 and 429 raise `ApiError` with the right `status_code`; `repr(client)` and `str(ApiError)` never contain the key.
+- [x] Implement, tests green, commit.
 
 ### Task 4.2: Details report
 
@@ -241,9 +243,9 @@
 
 **Interfaces — Produces:** `collect_details(client) -> AppDetails`, `render_console`, `render_html`.
 
-- [ ] Tests (fake client returning canned payloads): `AppDetails` carries flow name, deployment name and schedule interval, at least 5 runs with state and duration, a success rate, log lines and artifact keys of the latest run; `render_html` writes a self-contained file (no external URLs) containing each of those; with zero runs it renders "no runs yet" instead of failing.
-- [ ] Implement. The HTML shows, for every call made, the method, path, status code and elapsed ms: that is the evidence for 3.3.
-- [ ] Commit.
+- [x] Tests (fake client returning canned payloads): `AppDetails` carries flow name, deployment name and schedule interval, at least 5 runs with state and duration, a success rate, log lines and artifact keys of the latest run; `render_html` writes a self-contained file (no external URLs) containing each of those; with zero runs it renders "no runs yet" instead of failing.
+- [x] Implement. The HTML shows, for every call made, the method, path, status code and elapsed ms: that is the evidence for 3.3.
+- [x] Commit.
 
 ### Task 4.3: Own REST service (FastAPI)
 
@@ -251,20 +253,20 @@
 
 **Interfaces — Consumes:** run folders, `predict`, `PrefectCloudClient`. **Produces:** `create_app(cfg, client_factory=None)` (SPEC §4).
 
-- [ ] Install with `--only-binary=:all:`; confirm `fastapi` and `uvicorn` import on this Windows-ARM laptop.
-- [ ] Tests with `fastapi.testclient.TestClient` over a temp artifacts folder: `/health` 200; `/runs` lists finished runs newest first; `/runs/latest` 404 with no runs, 200 after one; `/runs/{bad}` 404; `/pipeline/status` 503 without an API key and 200 with a fake client; `POST /predict` 409 before any model, 200 with probabilities after, 422 on a record with a wrong type.
-- [ ] Implement. Pydantic request/response models so Swagger at `/docs` shows real schemas and an example customer.
-- [ ] `churnops api-serve` runs uvicorn on `127.0.0.1:8000`. Open `/docs`, try GET and POST once.
-- [ ] Commit.
+- [x] Install with `--only-binary=:all:`; confirm `fastapi` and `uvicorn` import on this Windows-ARM laptop.
+- [x] Tests with `fastapi.testclient.TestClient` over a temp artifacts folder: `/health` 200; `/runs` lists finished runs newest first; `/runs/latest` 404 with no runs, 200 after one; `/runs/{bad}` 404; `/pipeline/status` 503 without an API key and 200 with a fake client; `POST /predict` 409 before any model, 200 with probabilities after, 422 on a record with a wrong type.
+- [x] Implement. Pydantic request/response models so Swagger at `/docs` shows real schemas and an example customer.
+- [x] `churnops api-serve` runs uvicorn on `127.0.0.1:8000`. Open `/docs`, try GET and POST once.
+- [x] Commit.
 
 ### Task 4.4: CLI and Postman
 
 **Files:** Modify `src/churnops/cli.py` (`api-report`). Create `postman/churnops.postman_collection.json`, `postman/churnops.postman_environment.example.json`.
 
-- [ ] `churnops api-report [--html PATH]`. On `ApiError` 401/403: print `Prefect Cloud rejected the API key (401)`, exit 1, no traceback. Test it with a fake client.
-- [ ] Postman collection, two folders: **Prefect Cloud** (one request per client method using `{{base_url}}` and `{{api_key}}`, plus bad key → 401, unknown flow id → 404) and **ChurnOps service** (`{{service_url}}`: health, runs, latest run, predict 200, predict 422). Each request has a status-code test script. The environment example has placeholders only.
-- [ ] Author runs the collection in Postman and saves screenshots (names in Task 5.1).
-- [ ] Commit. Update Status and Log.
+- [x] `churnops api-report [--html PATH]`. On `ApiError` 401/403: print `Prefect Cloud rejected the API key (401)`, exit 1, no traceback. Test it with a fake client.
+- [x] Postman collection, two folders: **Prefect Cloud** (one request per client method using `{{base_url}}` and `{{api_key}}`, plus bad key → 401, unknown flow id → 404) and **ChurnOps service** (`{{service_url}}`: health, runs, latest run, predict 200, predict 422). Each request has a status-code test script. The environment example has placeholders only.
+- [ ] **Author:** Author runs the collection in Postman and saves screenshots (names in Task 5.1).
+- [x] Commit. Update Status and Log.
 
 ---
 
