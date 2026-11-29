@@ -29,14 +29,32 @@ def test_doctor_says_set_but_never_prints_the_key(monkeypatch):
     assert KEY not in result.output
 
 
-@pytest.mark.parametrize(
-    ("command", "phase"),
-    [("api-report", 4)],
-)
-def test_unbuilt_commands_say_which_phase_builds_them(command, phase):
-    result = runner.invoke(cli.app, [command])
-    assert result.exit_code == 2
-    assert f"Phase {phase}" in result.output
+def test_api_report_prints_details_and_writes_html(monkeypatch, tmp_path):
+    from test_api_report import FakeClient, run
+
+    monkeypatch.setattr(cli, "_report_client", lambda: FakeClient([run(i) for i in range(5)]))
+    page = tmp_path / "details.html"
+    result = runner.invoke(cli.app, ["api-report", "--html", str(page)])
+    assert result.exit_code == 0, result.output
+    assert "churn-pipeline-every-2-min" in result.output and "Success rate: 100%" in result.output
+    assert page.is_file()
+
+
+@pytest.mark.parametrize("status", [401, 403])
+def test_api_report_rejected_key_is_one_line_exit_1(monkeypatch, status):
+    from churnops.api.client import ApiError
+
+    class Rejecting:
+        calls = []
+
+        def workspace_health(self):
+            raise ApiError(status, "GET", "/health", "Invalid authentication credentials")
+
+    monkeypatch.setattr(cli, "_report_client", lambda: Rejecting())
+    result = runner.invoke(cli.app, ["api-report"])
+    assert result.exit_code == 1
+    assert f"Prefect Cloud rejected the API key ({status})" in result.output
+    assert "Traceback" not in result.output
 
 
 @pytest.fixture

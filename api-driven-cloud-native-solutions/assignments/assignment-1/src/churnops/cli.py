@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import platform
 from importlib import metadata
+from pathlib import Path
 
 import typer
 
@@ -110,8 +111,39 @@ def serve() -> None:
 
 @app.command("api-report")
 def api_report(html: str = typer.Option(None, "--html", help="Also write an HTML page to this path.")) -> None:
-    """Read the application's details back through the Prefect Cloud REST API."""
-    _not_built(4)
+    """Read the application's details back through the Prefect Cloud REST API (assignment 3.1, 3.2)."""
+    from churnops.api.client import ApiError
+    from churnops.api.report import collect_details, render_console, render_html
+    from churnops.settings import SettingsError
+
+    try:
+        client = _report_client()
+    except SettingsError as error:
+        typer.echo(f"api-report: {error}", err=True)
+        raise typer.Exit(code=1) from error
+    try:
+        details = collect_details(client)
+    except ApiError as error:
+        if error.status_code in (401, 403):
+            typer.echo(f"Prefect Cloud rejected the API key ({error.status_code}). Check PREFECT_API_KEY in .env.", err=True)
+        else:
+            typer.echo(f"api-report: {error.method} {error.path} failed with {error.status_code}: {error.detail}", err=True)
+        raise typer.Exit(code=1) from None
+    finally:
+        close = getattr(client, "close", None)
+        if close:
+            close()
+    typer.echo(render_console(details))
+    if html:
+        typer.echo(f"\nHTML page: {render_html(details, Path(html))}")
+
+
+def _report_client():
+    """The real client from .env. Tests replace this function."""
+    from churnops.api.client import PrefectCloudClient
+    from churnops.settings import Settings
+
+    return PrefectCloudClient.from_settings(Settings())
 
 
 def _prefect_client_factory():
