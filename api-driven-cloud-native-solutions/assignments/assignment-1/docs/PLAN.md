@@ -27,7 +27,7 @@
 | 0 Foundation | done | 2026-11-26 |
 | 1 Data in | done | 2026-11-30 |
 | 2 Insight + model | next | |
-| 3 DataOps | pending | needs a Prefect Cloud account + API key from the author |
+| 3 DataOps | pending | Prefect Cloud ready: workspace ravi-raj-ladha/default, .env filled, CLI logged in (2026-11-30) |
 | 4 API access | pending | 4.1/4.2 need Phase 3 running; 4.3 (FastAPI) does not |
 | 5 Submission | pending | needs group id, member names, due date, group GitHub repo |
 | 6 Beyond | optional | |
