@@ -1,15 +1,27 @@
 # ChurnOps
 
-Assignment I for AIMLCZG549 (API-driven Cloud Native Solutions): a telecom-churn data pipeline that
-runs every 2 minutes on Prefect Cloud, and a REST client that reads the pipeline's own details back.
+Assignment I for AIMLCZG549 (API-driven Cloud Native Solutions), **Group 80**: a telecom-churn data
+pipeline that cleans the data, explores it and trains a churn model every 2 minutes on Prefect Cloud,
+our own FastAPI service for predictions and pipeline status, and a client that reads the pipeline's
+details back through the Prefect Cloud REST API.
+
+| Member | BITS ID |
+| --- | --- |
+| Ravi Raj Ladha | |
+| A Yamuna Shivani | |
+| Aditya Anand | |
+| Ankita Priya | |
 
 | Read this | For |
 | --- | --- |
+| `docs/JOURNEY.html` | Interactive guide to the whole assignment (open in a browser) |
+| `docs/report/REPORT.md` | The submission report |
 | `docs/SPEC.md` | The design: decisions, architecture, module contracts |
-| `docs/PLAN.md` | The phased task list, current status and how to resume |
-| `../Assignment 1.pdf` | The assignment text (not in git) |
+| `docs/PLAN.md` | The phased task list, status and log |
+| `docs/RUNBOOK.md` | Running and monitoring the schedule on Prefect Cloud |
+| `docs/API.md` | The Prefect Cloud REST calls we use, checked live |
 
-## Setup (Windows)
+## Setup
 
 ```powershell
 python -m venv .venv
@@ -19,30 +31,35 @@ python -m venv .venv
 ```
 
 `--only-binary=:all:` matters on a Windows-on-ARM laptop: without it pip tries to compile
-`cryptography` from source and fails.
+`cryptography` from source and fails. On Linux/macOS use `.venv/bin/...` and plain `pip install -e ".[dev]"`.
 
 ## Commands
 
-| Command | What it does | Built in |
+| Command | What it does | Assignment step |
 | --- | --- | --- |
-| `churnops doctor` | Checks versions, config, dataset file and whether secrets are set | Phase 0 |
-| `churnops fetch-data` | Downloads and verifies the dataset | Phase 1 |
-| `churnops run-once` | Runs the whole pipeline once, locally | Phase 1 to 2 |
-| `churnops serve` | Serves the flow; Prefect Cloud triggers it every 2 minutes | Phase 3 |
-| `churnops api-report` | Reads flow, deployment, runs, logs through the REST API | Phase 4 |
+| `churnops doctor` | Checks versions, config, dataset file and whether secrets are set (never prints them) | setup |
+| `churnops fetch-data` | Downloads and verifies the dataset | 1.2 |
+| `churnops run-once` | Runs the whole pipeline once as a Prefect flow run (`--local` skips Prefect) | 1.3, 1.4 |
+| `churnops serve` | Serves the flow; Prefect Cloud triggers it every 2 minutes | 1.5 |
+| `churnops api-report [--html PATH]` | Reads flow, deployment, runs, logs, artifacts through the Prefect REST API | 3.1, 3.2 |
+| `churnops api-serve [--port 8000]` | Starts our FastAPI service; Swagger UI at `http://127.0.0.1:8000/docs` | own REST API |
+
+Postman: import `postman/churnops.postman_collection.json` and a copy of
+`postman/churnops.postman_environment.example.json` with your values (3.3).
 
 ## Layout
 
 ```
-configs/pipeline.yaml   dataset contract, steps, schedule (the only place column names live)
-src/churnops/           the package (see SPEC section 3 for the layers)
-tests/                  unit tests; no network, no cloud
-docs/                   SPEC, PLAN, business note, runbook, report
-postman/                API collection (Phase 4)
+configs/pipeline.yaml   dataset contract, batch, schedule, model (the only place column names live)
+src/churnops/           the package: ingest, quality, preprocess, eda, charts, train, flow, api/, service, cli
+tests/                  unit and integration tests; no network, no cloud
+docs/                   guide, report, spec, plan, runbook, API notes
+postman/                API collection and environment template
+.github/workflows/      CI: tests on every push and pull request
 data/, artifacts/       downloaded data and per-run outputs (git-ignored)
 ```
 
 ## Secrets
 
 Copy `.env.example` to `.env` and fill it in. `.env` is git-ignored. Keep the API key out of
-screenshots and the demo video.
+screenshots and the demo video. CI needs no secrets: the tests never call Prefect Cloud.
