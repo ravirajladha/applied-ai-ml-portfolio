@@ -19,6 +19,14 @@ def _not_built(phase: int) -> None:
     raise typer.Exit(code=2)
 
 
+def _load_config_or_exit():
+    try:
+        return load_config()
+    except ConfigError as error:
+        typer.echo(f"config: INVALID - {error}", err=True)
+        raise typer.Exit(code=1) from error
+
+
 @app.command()
 def doctor() -> None:
     """Check the environment: versions, config, data, secrets (presence only, never values)."""
@@ -45,7 +53,18 @@ def doctor() -> None:
 @app.command("fetch-data")
 def fetch_data() -> None:
     """Download the dataset once and verify it."""
-    _not_built(1)
+    from churnops.ingest import DatasetError, ensure_dataset, load_raw, sha256_of
+
+    cfg = _load_config_or_exit()
+    try:
+        path = ensure_dataset(cfg)
+        df = load_raw(path, cfg)
+    except DatasetError as error:
+        typer.echo(f"dataset: FAILED - {error}", err=True)
+        raise typer.Exit(code=1) from error
+    typer.echo(f"dataset: {path}")
+    typer.echo(f"rows: {len(df)}  columns: {df.shape[1]}")
+    typer.echo(f"sha256: {sha256_of(path)}")
 
 
 @app.command("run-once")
