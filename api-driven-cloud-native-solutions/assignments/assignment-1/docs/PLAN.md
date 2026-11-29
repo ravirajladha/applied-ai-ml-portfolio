@@ -2,11 +2,13 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** A telecom-churn data pipeline that runs every 2 minutes on Prefect Cloud, plus a REST client that reads the pipeline's own details back, with the report and video that Assignment I asks for.
+**Goal:** A telecom-churn data pipeline (clean, explore, train a model) that runs every 2 minutes on Prefect Cloud, our own FastAPI service for predictions and pipeline status, and a REST client that reads the pipeline's own details back from Prefect Cloud, with the report and video that Assignment I asks for.
+
+**Class guidance (session 5, 28-Nov-2026):** the professor expects ingest, pre-process (duplicates, missing, outliers, scaling, encoding, with before/after row counts), EDA, **a trained model**, artifacts + logs, **an own REST API layer (GET/POST, Swagger/Postman)**, Prefect dashboard screenshots, code on **GitHub**. The plan below was updated for this on 2026-11-30.
 
 **Architecture:** Pure pandas functions (ingest, quality, preprocess, EDA, charts) driven by one YAML config, wrapped by a thin Prefect flow that is served from our machine and scheduled by Prefect Cloud. A separate `httpx` client reads flows, deployments, runs, logs and artifacts from the Prefect Cloud REST API and renders them.
 
-**Tech Stack:** Python 3.12, pandas 3, scikit-learn, scipy, matplotlib, seaborn, Prefect 3.9, httpx, pydantic 2, pydantic-settings, PyYAML, Typer, pytest.
+**Tech Stack:** Python 3.12, pandas 3, scikit-learn, scipy, matplotlib, seaborn, Prefect 3.9, httpx, FastAPI + uvicorn (Phase 4), pydantic 2, pydantic-settings, PyYAML, Typer, pytest, GitHub Actions.
 
 **Spec:** `docs/SPEC.md` (same folder). Module contracts in SPEC §4 are binding: names and signatures there are what the tasks below implement.
 
@@ -24,16 +26,17 @@
 | --- | --- | --- |
 | 0 Foundation | done | 2026-11-26 |
 | 1 Data in | next | |
-| 2 Insight | pending | |
+| 2 Insight + model | pending | |
 | 3 DataOps | pending | needs a Prefect Cloud account + API key from the author |
-| 4 API access | pending | needs Phase 3 running |
-| 5 Submission | pending | needs group id, member names, due date |
+| 4 API access | pending | 4.1/4.2 need Phase 3 running; 4.3 (FastAPI) does not |
+| 5 Submission | pending | needs group id, member names, due date, group GitHub repo |
 | 6 Beyond | optional | |
 
 ## Log
 
 | Date | What happened |
 | --- | --- |
+| 2026-11-30 | Plan updated from the session 5 class guidance: duplicates + outlier capping in pre-processing, churn model (Task 2.3), own FastAPI service (Task 4.3), GitHub repo + Actions CI (Task 5.1), report in the professor's layout. Old Phase 6.2 and 6.4 moved into scope. |
 | 2026-11-26 | Spec and plan written. Environment verified: Prefect 3.9.5 runs on this Windows-ARM laptop when installed with `--only-binary=:all:`. Dataset verified: 7,043 rows × 21 columns, 11 blank `TotalCharges`, churn 1,869 yes / 5,174 no. Phase 0 built. |
 
 ## Global Constraints
@@ -47,6 +50,7 @@
 - Tests never use the network or Prefect Cloud.
 - Schedule interval is exactly 120 seconds (assignment 1.5).
 - At least four application details displayed (assignment 3.2); we show six.
+- `service.py` never imports `prefect`; it reads run folders and uses `api/client.py` for Prefect data.
 - No mention of any AI assistant in files or commit messages; no co-author trailers.
 - Commit after each task on `api-driven/assignment-1`. Do not push until the author says so.
 
@@ -128,27 +132,30 @@
 
 **Files:** Create `src/churnops/preprocess.py`, `tests/test_preprocess.py`
 
-**Interfaces — Produces:** `summary_statistics`, `data_types`, `missing_values`, `impute_numeric`, `normalise`, `run_preprocess`, `PreprocessResult`, `MissingInfo`, `ScaleParams` (SPEC §4).
+**Interfaces — Produces:** `summary_statistics`, `data_types`, `missing_values`, `drop_duplicates`, `impute_numeric`, `cap_outliers`, `normalise`, `run_preprocess`, `PreprocessResult`, `MissingInfo`, `DuplicateInfo`, `OutlierInfo`, `ScaleParams` (SPEC §4). Config gains `preprocess.outliers` and `preprocess.iqr_factor`.
 
 - [ ] Tests:
   - `missing_values` reports count and percent per column, and the 2 NaN planted in `tiny_df`.
   - `impute_numeric` with `median` fills with the median of the non-missing values, returns `{column: fill_value}`, leaves no NaN in numeric columns, and the input frame still has its NaN.
   - `normalise` `minmax` → every numeric column has min 0.0 and max 1.0; `zscore` → mean ≈ 0, std ≈ 1.
   - a constant column normalises to all 0.0 with no warning raised.
-  - `run_preprocess(...)[1].to_dict()` passes `json.dumps(..., allow_nan=False)`.
+  - `drop_duplicates` removes an exact duplicate row and a repeated id (keeps the first), and reports both counts.
+  - `cap_outliers` with `iqr_clip` clips a planted extreme value to `Q3 + 1.5 * IQR` and reports `capped == 1`; `none` changes nothing; a constant column is left alone.
+  - `run_preprocess` returns `(clean, scaled, result)`: `clean` has no NaN in numeric columns and is in original units; `scaled` is normalised; `result.rows_in`/`rows_out` match the duplicates removed.
+  - `run_preprocess(...)[2].to_dict()` passes `json.dumps(..., allow_nan=False)`.
 - [ ] Implement, tests green.
-- [ ] Wire `run-once` in `cli.py` to: ingest → quality → preprocess → write the run folder. Run it; open `artifacts/runs/<id>/preprocess.json` and check the 11 imputed `TotalCharges`.
+- [ ] Wire `run-once` in `cli.py` to: ingest → quality → preprocess → write the run folder (`ingest.json`, `quality.json`, `preprocess.json`, manifest). Run it; open `artifacts/runs/<id>/preprocess.json` and check the 11 imputed `TotalCharges` and the rows in → rows out numbers.
 - [ ] Commit. Update Status and Log.
 
 ---
 
-## Phase 2: Insight (assignment 1.4)
+## Phase 2: Insight + model (assignment 1.4, class guidance)
 
 ### Task 2.1: EDA numbers
 
 **Files:** Create `src/churnops/eda.py`, `tests/test_eda.py`
 
-**Interfaces — Consumes:** the imputed (not normalised) frame from `run_preprocess`. **Produces:** every function in SPEC §4 `eda.py`, `EdaResult`, `FeatureScore(name, score)`.
+**Interfaces — Consumes:** the `clean` frame (imputed, capped, not normalised) from `run_preprocess`. **Produces:** every function in SPEC §4 `eda.py`, `EdaResult`, `FeatureScore(name, score)`.
 
 - [ ] Tests:
   - `numeric_correlations` is symmetric, diagonal 1.0; a constant column gives `None` in `to_dict()`, not NaN.
@@ -168,6 +175,21 @@
 - [ ] Tests: each function returns non-empty `dict[str, Figure]` / `Figure`; keys are filesystem-safe; `run_eda` and all chart functions succeed on a 30-row frame where one category value is absent and on a frame with a single target class (importance returns an empty list, charts still render).
 - [ ] Implement: histogram + box per numeric, count plot per categorical (univariate); numeric vs target box plots, churn rate per category bars, binned-feature churn rate (bivariate).
 - [ ] Run `churnops run-once`; look at every PNG in the run folder; fix anything unreadable.
+- [ ] Commit.
+
+### Task 2.3: Churn model
+
+**Files:** Create `src/churnops/train.py`, `tests/test_train.py`. Modify `configs/pipeline.yaml`, `src/churnops/config.py` (`model:` section), `src/churnops/cli.py` (`run-once` trains).
+
+**Interfaces — Consumes:** `clean` frame + `PreprocessResult`, `encode_features`. **Produces:** `train_model`, `ModelBundle`, `TrainResult`, `predict`, `Prediction(churn_probability, churn: bool)` (SPEC §4).
+
+- [ ] Tests:
+  - on seeded `tiny_df` (plan drives the target) recall on the positive class is above 0.6 and ROC-AUC above 0.7.
+  - metrics are plain floats in [0, 1]; the confusion matrix sums to the test-set size.
+  - one target class → `skipped=True` with a reason, no exception.
+  - `predict` on raw records (with a missing `total`, an unseen category value) returns one probability per record without raising; the bundle survives a `joblib` round trip.
+- [ ] Implement: `LogisticRegression(class_weight="balanced", max_iter=1000)`, stratified `train_test_split(test_size=cfg.model.test_size, random_state=...)`. Save `model.joblib` and `model.json` (metrics) in the run folder.
+- [ ] Run `churnops run-once`; note accuracy, recall and ROC-AUC on the full data in the Log.
 - [ ] Commit. Update Status and Log.
 
 ---
@@ -180,11 +202,11 @@
 
 **Files:** Create `src/churnops/flow.py`, `tests/test_flow.py`
 
-**Interfaces — Produces:** `churn_pipeline(config_path: str | None = None) -> dict` (returns the manifest dict), the six tasks, `serve_pipeline(cfg)`.
+**Interfaces — Produces:** `churn_pipeline(config_path: str | None = None) -> dict` (returns the manifest dict), the seven tasks (`train_task` included), `serve_pipeline(cfg)`.
 
 - [ ] Tests (inside `prefect_test_harness`, dataset fetch monkeypatched to the synthetic CSV): the flow returns a manifest listing `preprocess.json`, `eda.json` and at least one PNG; a second call in `growing` mode ingests more rows than the first; a `DataContractError` makes the flow run fail (state `Failed`), not pass silently.
-- [ ] Implement. Each task logs: rows in, rows out, missing counts, fill values, top 5 features, files written. Task retries: `ingest_task` 2 retries, 5 s delay; others none.
-- [ ] `publish_task`: one markdown artifact (run summary), one table artifact (top features), one table artifact (quality checks), and image/link artifacts for charts if the installed Prefect supports them; otherwise log the file paths. Check the installed API with `python -c "import prefect.artifacts as a; print(dir(a))"` before writing.
+- [ ] Implement. Each task logs: rows in, rows out, duplicates removed, missing counts, fill values, outliers capped, top 5 features, model metrics, files written. Task retries: `ingest_task` 2 retries, 5 s delay; others none.
+- [ ] `publish_task`: one markdown artifact (run summary incl. cleaning numbers and model metrics), one table artifact (top features), one table artifact (quality checks), and image/link artifacts for charts if the installed Prefect supports them; otherwise log the file paths. Check the installed API with `python -c "import prefect.artifacts as a; print(dir(a))"` before writing.
 - [ ] Commit.
 
 ### Task 3.2: Schedule and cloud dashboard
@@ -199,7 +221,7 @@
 
 ---
 
-## Phase 4: API access (assignment 3.1, 3.2, 3.3)
+## Phase 4: API access (assignment 3.1, 3.2, 3.3, class guidance)
 
 ### Task 4.1: REST client
 
@@ -221,12 +243,24 @@
 - [ ] Implement. The HTML shows, for every call made, the method, path, status code and elapsed ms: that is the evidence for 3.3.
 - [ ] Commit.
 
-### Task 4.3: CLI and Postman
+### Task 4.3: Own REST service (FastAPI)
+
+**Files:** Create `src/churnops/service.py`, `tests/test_service.py`. Modify `pyproject.toml` (add `fastapi`, `uvicorn`), `src/churnops/cli.py` (`api-serve`).
+
+**Interfaces — Consumes:** run folders, `predict`, `PrefectCloudClient`. **Produces:** `create_app(cfg, client_factory=None)` (SPEC §4).
+
+- [ ] Install with `--only-binary=:all:`; confirm `fastapi` and `uvicorn` import on this Windows-ARM laptop.
+- [ ] Tests with `fastapi.testclient.TestClient` over a temp artifacts folder: `/health` 200; `/runs` lists finished runs newest first; `/runs/latest` 404 with no runs, 200 after one; `/runs/{bad}` 404; `/pipeline/status` 503 without an API key and 200 with a fake client; `POST /predict` 409 before any model, 200 with probabilities after, 422 on a record with a wrong type.
+- [ ] Implement. Pydantic request/response models so Swagger at `/docs` shows real schemas and an example customer.
+- [ ] `churnops api-serve` runs uvicorn on `127.0.0.1:8000`. Open `/docs`, try GET and POST once.
+- [ ] Commit.
+
+### Task 4.4: CLI and Postman
 
 **Files:** Modify `src/churnops/cli.py` (`api-report`). Create `postman/churnops.postman_collection.json`, `postman/churnops.postman_environment.example.json`.
 
 - [ ] `churnops api-report [--html PATH]`. On `ApiError` 401/403: print `Prefect Cloud rejected the API key (401)`, exit 1, no traceback. Test it with a fake client.
-- [ ] Postman collection: one request per client method using `{{base_url}}` and `{{api_key}}` variables, plus two negative requests (bad key → 401, unknown flow id → 404), each with a status-code test script. The environment example has placeholders only.
+- [ ] Postman collection, two folders: **Prefect Cloud** (one request per client method using `{{base_url}}` and `{{api_key}}`, plus bad key → 401, unknown flow id → 404) and **ChurnOps service** (`{{service_url}}`: health, runs, latest run, predict 200, predict 422). Each request has a status-code test script. The environment example has placeholders only.
 - [ ] Author runs the collection in Postman and saves screenshots (names in Task 5.1).
 - [ ] Commit. Update Status and Log.
 
@@ -234,20 +268,31 @@
 
 ## Phase 5: Submission (a, b)
 
-### Task 5.1: Report
+Every group member uploads the **same** submission individually (the PDF's "one per group" was a mistake, said in class). The video is a Google Drive link inside the report.
+
+### Task 5.1: GitHub repo and CI
+
+**Files:** Create `.github/workflows/ci.yaml`.
+
+- [ ] **Author action:** create (or get access to) the group's GitHub repo. The agent does not create accounts or repos.
+- [ ] `ci.yaml`: on push and pull request; `ubuntu-latest`; `actions/checkout` and `actions/setup-python` pinned to a version; Python 3.12; `pip install -e ".[dev]"`; `pytest -q`. No secrets needed (tests are offline).
+- [ ] Copy the project into the group repo (without `.env`, `data/`, `artifacts/`, `.venv`), push, confirm the Actions run is green, screenshot it.
+- [ ] Commit.
+
+### Task 5.2: Report
 
 **Files:** Create `docs/report/REPORT.md`, `docs/report/CONTRIBUTIONS.md`, `docs/report/screenshots/`
 
-- [ ] Screenshot list (exact filenames): `01-dataset.png`, `02-summary-stats.png`, `03-missing-imputation.png`, `04-normalisation.png`, `05-correlation-heatmap.png`, `06-univariate.png`, `07-bivariate.png`, `08-feature-importance.png`, `09-deployment-schedule.png`, `10-flow-runs.png`, `11-task-logs.png`, `12-artifacts.png`, `13-api-report-html.png`, `14-postman-200.png`, `15-postman-401.png`, `16-postman-404.png`.
-- [ ] `REPORT.md`: one section per assignment step in order (1.1 … 1.5, 3.1 … 3.3), each with what was done, the screenshot, and two or three sentences of explanation in the group's own words.
+- [ ] Screenshot list (exact filenames): `01-dataset.png`, `02-summary-stats.png`, `03-missing-imputation.png`, `04-cleaning-numbers.png`, `05-normalisation.png`, `06-correlation-heatmap.png`, `07-univariate.png`, `08-bivariate.png`, `09-feature-importance.png`, `10-model-metrics.png`, `11-code-vscode.png`, `12-project-structure.png`, `13-deployment-schedule.png`, `14-flow-runs.png`, `15-task-states.png`, `16-task-logs.png`, `17-artifacts.png`, `18-api-report-html.png`, `19-swagger.png`, `20-predict-post.png`, `21-runs-get.png`, `22-postman-200.png`, `23-postman-401.png`, `24-postman-404.png`, `25-github-actions.png`.
+- [ ] `REPORT.md` in the layout the professor showed from last batch's best report: problem statement → objectives → architecture by layer (presentation, API, orchestration, artifacts, observability) → end-to-end flow diagram → code and project structure → Prefect screenshots (per-task state, scheduled run history) → cleaning numbers (rows in → rows out) → EDA → model → API evidence (JSON in browser, GET + POST, Postman). Then a mapping table back to assignment steps 1.1 … 1.5, 3.1 … 3.3 so the grader finds each one. Explanations in the group's own words.
 - [ ] `CONTRIBUTIONS.md`: a table of member → workstream → concrete pieces. Names and group id come from the author.
-- [ ] Export to `<groupid>.docx` or `<groupid>.pdf`. The author uploads; the agent does not.
+- [ ] Export to `<groupid>.docx` or `<groupid>.pdf`. Each member uploads it; the agent does not.
 
-### Task 5.2: Video
+### Task 5.3: Video
 
 **Files:** Create `docs/report/VIDEO_SCRIPT.md`
 
-- [ ] A timed shot list: problem (30 s), dataset and config, `run-once` and the run folder, `serve` and the dashboard filling up, logs and artifacts, `api-report`, Postman positive and negative calls, wrap-up. Hide `.env` and the API key in every shot.
+- [ ] A timed shot list: problem (30 s), dataset and config, `run-once` and the run folder, `serve` and the dashboard filling up, logs and artifacts, `api-report`, Swagger GET + POST, Postman positive and negative calls, GitHub Actions run, wrap-up. Hide `.env` and the API key in every shot. Upload to Google Drive, put the link in the report.
 - [ ] Update Status and Log.
 
 ---
@@ -257,7 +302,8 @@
 Each is independent; write a short plan for the chosen one before starting.
 
 - **6.1 Drift monitoring:** compare this run's `eda.json` with the previous run's; publish a "what changed" artifact; fail-soft warning when churn rate moves more than a configured threshold.
-- **6.2 Model + service:** a training task (logistic regression baseline), model saved per run, and a FastAPI service with `/health`, `/runs/latest`, `/predict`. This is the likely shape of Assignment II.
-- **6.3 Container:** Dockerfile for the served flow and for the API service; needs Docker installed.
-- **6.4 CI:** GitHub Actions running `pytest` on push.
-- **6.5 Unattended runs:** move `serve` to a small VM or a Prefect managed work pool.
+- **6.2 Container:** Dockerfile for the served flow and for the API service; needs Docker installed.
+- **6.3 Unattended runs:** move `serve` to a small VM or a Prefect managed work pool.
+- **6.4 CD:** a GitHub Actions step that logs in to Prefect Cloud with `secrets.PREFECT_API_KEY` and triggers the deployment (the course's `main.yaml` pattern).
+
+(The model, the FastAPI service and CI were here before 2026-11-30; they are now Tasks 2.3, 4.3 and 5.1.)
