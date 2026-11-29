@@ -26,8 +26,8 @@
 | --- | --- | --- |
 | 0 Foundation | done | 2026-11-26 |
 | 1 Data in | done | 2026-11-30 |
-| 2 Insight + model | next | |
-| 3 DataOps | pending | Prefect Cloud ready: workspace ravi-raj-ladha/default, .env filled, CLI logged in (2026-11-30) |
+| 2 Insight + model | done | 2026-11-30 |
+| 3 DataOps | next | Prefect Cloud ready: workspace ravi-raj-ladha/default, .env filled, CLI logged in (2026-11-30) |
 | 4 API access | pending | 4.1/4.2 need Phase 3 running; 4.3 (FastAPI) does not |
 | 5 Submission | pending | needs group id, member names, due date, group GitHub repo |
 | 6 Beyond | optional | |
@@ -36,6 +36,7 @@
 
 | Date | What happened |
 | --- | --- |
+| 2026-11-30 | Phase 2 built: `eda.py`, `charts.py` (11 PNGs per run), `train.py`, `model:` config, `RunContext.save_joblib`; `run-once` now writes eda.json, charts, model.json, model.joblib (87 tests green, a run takes about 5 s). Full data (7,043 rows, churn 26.5%): Cramer's V Contract 0.410 (highest), OnlineSecurity 0.347, TechSupport 0.343; point-biserial tenure -0.352, MonthlyCharges 0.193, TotalCharges -0.199. Churn by contract: month-to-month 42.7%, one year 11.3%, two year 2.8%; by tenure band: 0-1 yr 47.4%, 1-2 yr 28.7%, 2-4 yr 20.4%, 4-6 yr 9.5%. Random-forest importance top 5: TotalCharges 0.173, MonthlyCharges 0.150, tenure 0.145, Contract_Month-to-month 0.061, TechSupport_No 0.030 (impurity importance favours continuous columns; Cramer's V and the LR weights are the better story for the report). Logistic regression on full data (5,634 train / 1,409 test): accuracy 0.738, precision 0.504, recall 0.783, F1 0.614, ROC-AUC 0.841; random forest: accuracy 0.762, recall 0.738, ROC-AUC 0.836. Growing run 2 (1,500 rows): accuracy 0.757, recall 0.747, ROC-AUC 0.842. Deviations: categorical count plots and churn-rate bars are one grid figure each instead of one file per column; numeric charts are one file per column (histogram + box). |
 | 2026-11-30 | Phase 1 built: `docs/BUSINESS.md`, `ingest.py`, `quality.py`, `preprocess.py`, `fetch-data` and `run-once` (63 tests green). Real data: sha256 matches; full mode 7,043 -> 7,043 rows (0 duplicates, 0 repeated ids, 0 IQR outliers), 11 `TotalCharges` imputed with median 1,397.475; first growing run 1,000 rows, quality passed, 3 imputed. The report should say plainly that this dataset needed little cleaning; the checks are what make it safe when the data changes. Quality limits (50 % missing, 5 % minority class) are module constants in `quality.py`. |
 | 2026-11-30 | Plan updated from the session 5 class guidance: duplicates + outlier capping in pre-processing, churn model (Task 2.3), own FastAPI service (Task 4.3), GitHub repo + Actions CI (Task 5.1), report in the professor's layout. Old Phase 6.2 and 6.4 moved into scope. |
 | 2026-11-26 | Spec and plan written. Environment verified: Prefect 3.9.5 runs on this Windows-ARM laptop when installed with `--only-binary=:all:`. Dataset verified: 7,043 rows × 21 columns, 11 blank `TotalCharges`, churn 1,869 yes / 5,174 no. Phase 0 built. |
@@ -150,7 +151,7 @@
 
 ---
 
-## Phase 2: Insight + model (assignment 1.4, class guidance)
+## Phase 2: Insight + model (assignment 1.4, class guidance) (done)
 
 ### Task 2.1: EDA numbers
 
@@ -158,14 +159,14 @@
 
 **Interfaces — Consumes:** the `clean` frame (imputed, capped, not normalised) from `run_preprocess`. **Produces:** every function in SPEC §4 `eda.py`, `EdaResult`, `FeatureScore(name, score)`.
 
-- [ ] Tests:
+- [x] Tests:
   - `numeric_correlations` is symmetric, diagonal 1.0; a constant column gives `None` in `to_dict()`, not NaN.
   - `categorical_associations` returns Cramér's V in [0, 1]; a column identical to the target scores above 0.99; an independent one scores below 0.2 (seeded data).
   - `bin_features` adds `<col>_bin` with the configured labels; a value outside the edges falls in the last/first bin rather than NaN.
   - `encode_features` output is fully numeric, has no id column, target is 0/1 with `positive_label` → 1.
   - `feature_importance` returns `top_k_features` scores sorted descending, and on seeded data where one feature determines the target, that feature ranks first.
-- [ ] Implement. Cramér's V via `scipy.stats.chi2_contingency`; importance via `RandomForestClassifier(n_estimators=200, random_state=cfg.eda.random_state)` or `mutual_info_classif` per config.
-- [ ] Commit.
+- [x] Implement. Cramér's V via `scipy.stats.chi2_contingency`; importance via `RandomForestClassifier(n_estimators=200, random_state=cfg.eda.random_state)` or `mutual_info_classif` per config.
+- [x] Commit.
 
 ### Task 2.2: Charts and small-batch safety
 
@@ -173,10 +174,10 @@
 
 **Interfaces — Produces:** `univariate_charts`, `bivariate_charts`, `correlation_heatmap`, `importance_chart`.
 
-- [ ] Tests: each function returns non-empty `dict[str, Figure]` / `Figure`; keys are filesystem-safe; `run_eda` and all chart functions succeed on a 30-row frame where one category value is absent and on a frame with a single target class (importance returns an empty list, charts still render).
-- [ ] Implement: histogram + box per numeric, count plot per categorical (univariate); numeric vs target box plots, churn rate per category bars, binned-feature churn rate (bivariate).
-- [ ] Run `churnops run-once`; look at every PNG in the run folder; fix anything unreadable.
-- [ ] Commit.
+- [x] Tests: each function returns non-empty `dict[str, Figure]` / `Figure`; keys are filesystem-safe; `run_eda` and all chart functions succeed on a 30-row frame where one category value is absent and on a frame with a single target class (importance returns an empty list, charts still render).
+- [x] Implement: histogram + box per numeric, count plot per categorical (univariate); numeric vs target box plots, churn rate per category bars, binned-feature churn rate (bivariate).
+- [x] Run `churnops run-once`; look at every PNG in the run folder; fix anything unreadable.
+- [x] Commit.
 
 ### Task 2.3: Churn model
 
@@ -184,14 +185,14 @@
 
 **Interfaces — Consumes:** `clean` frame + `PreprocessResult`, `encode_features`. **Produces:** `train_model`, `ModelBundle`, `TrainResult`, `predict`, `Prediction(churn_probability, churn: bool)` (SPEC §4).
 
-- [ ] Tests:
+- [x] Tests:
   - on seeded `tiny_df` (plan drives the target) recall on the positive class is above 0.6 and ROC-AUC above 0.7.
   - metrics are plain floats in [0, 1]; the confusion matrix sums to the test-set size.
   - one target class → `skipped=True` with a reason, no exception.
   - `predict` on raw records (with a missing `total`, an unseen category value) returns one probability per record without raising; the bundle survives a `joblib` round trip.
-- [ ] Implement: `LogisticRegression(class_weight="balanced", max_iter=1000)`, stratified `train_test_split(test_size=cfg.model.test_size, random_state=...)`. Save `model.joblib` and `model.json` (metrics) in the run folder.
-- [ ] Run `churnops run-once`; note accuracy, recall and ROC-AUC on the full data in the Log.
-- [ ] Commit. Update Status and Log.
+- [x] Implement: `LogisticRegression(class_weight="balanced", max_iter=1000)`, stratified `train_test_split(test_size=cfg.model.test_size, random_state=...)`. Save `model.joblib` and `model.json` (metrics) in the run folder.
+- [x] Run `churnops run-once`; note accuracy, recall and ROC-AUC on the full data in the Log.
+- [x] Commit. Update Status and Log.
 
 ---
 
