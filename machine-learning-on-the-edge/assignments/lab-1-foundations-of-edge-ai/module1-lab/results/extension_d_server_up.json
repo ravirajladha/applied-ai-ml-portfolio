@@ -1,0 +1,76 @@
+{
+  "timeout_s": 0.5,
+  "retries": 2,
+  "results": [
+    {
+      "route": "cloud",
+      "attempts": 1,
+      "prediction": 7,
+      "confidence": 0.9999,
+      "latency_ms": 6.822911999961434
+    },
+    {
+      "route": "cloud",
+      "attempts": 1,
+      "prediction": 7,
+      "confidence": 0.9999,
+      "latency_ms": 3.334413000004588
+    },
+    {
+      "route": "cloud",
+      "attempts": 1,
+      "prediction": 7,
+      "confidence": 0.9999,
+      "latency_ms": 1.8612389999930201
+    },
+    {
+      "route": "cloud",
+      "attempts": 1,
+      "prediction": 7,
+      "confidence": 0.9999,
+      "latency_ms": 1.477973000021393
+    },
+    {
+      "route": "cloud",
+      "attempts": 1,
+      "prediction": 7,
+      "confidence": 0.9999,
+      "latency_ms": 1.536867999959668
+    },
+    {
+      "route": "cloud",
+      "attempts": 1,
+      "prediction": 7,
+      "confidence": 0.9999,
+      "latency_ms": 1.3826809999955003
+    },
+    {
+      "route": "cloud",
+      "attempts": 1,
+      "prediction": 7,
+      "confidence": 0.9999,
+      "latency_ms": 1.6561580000029608
+    },
+    {
+      "route": "cloud",
+      "attempts": 1,
+      "prediction": 7,
+      "confidence": 0.9999,
+      "latency_ms": 2.1590139999716484
+    },
+    {
+      "route": "cloud",
+      "attempts": 1,
+      "prediction": 7,
+      "confidence": 0.9999,
+      "latency_ms": 1.377681000008124
+    },
+    {
+      "route": "cloud",
+      "attempts": 1,
+      "prediction": 7,
+      "confidence": 0.9999,
+      "latency_ms": 1.4878720000410794
+    }
+  ]
+}

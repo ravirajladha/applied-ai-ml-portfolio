@@ -1,0 +1,76 @@
+{
+  "timeout_s": 0.5,
+  "retries": 2,
+  "results": [
+    {
+      "route": "edge-fallback",
+      "attempts": 2,
+      "prediction": 7,
+      "confidence": 0.9999325275421143,
+      "latency_ms": 3.9883940000038365
+    },
+    {
+      "route": "edge-fallback",
+      "attempts": 2,
+      "prediction": 7,
+      "confidence": 0.9999325275421143,
+      "latency_ms": 1.2517360000003919
+    },
+    {
+      "route": "edge-fallback",
+      "attempts": 2,
+      "prediction": 7,
+      "confidence": 0.9999325275421143,
+      "latency_ms": 0.8870509999923115
+    },
+    {
+      "route": "edge-fallback",
+      "attempts": 2,
+      "prediction": 7,
+      "confidence": 0.9999325275421143,
+      "latency_ms": 1.02117999999507
+    },
+    {
+      "route": "edge-fallback",
+      "attempts": 2,
+      "prediction": 7,
+      "confidence": 0.9999325275421143,
+      "latency_ms": 1.300153000002524
+    },
+    {
+      "route": "edge-fallback",
+      "attempts": 2,
+      "prediction": 7,
+      "confidence": 0.9999325275421143,
+      "latency_ms": 0.8167020000087177
+    },
+    {
+      "route": "edge-fallback",
+      "attempts": 2,
+      "prediction": 7,
+      "confidence": 0.9999325275421143,
+      "latency_ms": 0.8574350000003506
+    },
+    {
+      "route": "edge-fallback",
+      "attempts": 2,
+      "prediction": 7,
+      "confidence": 0.9999325275421143,
+      "latency_ms": 1.0374529999950255
+    },
+    {
+      "route": "edge-fallback",
+      "attempts": 2,
+      "prediction": 7,
+      "confidence": 0.9999325275421143,
+      "latency_ms": 0.7441280000080042
+    },
+    {
+      "route": "edge-fallback",
+      "attempts": 2,
+      "prediction": 7,
+      "confidence": 0.9999325275421143,
+      "latency_ms": 0.7304829999981166
+    }
+  ]
+}

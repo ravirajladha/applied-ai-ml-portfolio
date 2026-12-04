@@ -1,0 +1,125 @@
+{
+  "build": {
+    "tensorflow_version": "2.22.0",
+    "params_total": 50618,
+    "epochs": 5,
+    "test_loss": 0.07524197548627853,
+    "test_accuracy": 0.9761000275611877,
+    "test_sample_label": 7
+  },
+  "convert": {
+    "keras_kb": 622.7099609375,
+    "tflite_int8_kb": 54.625,
+    "tflite_fp32_kb": 201.1875,
+    "compression_keras_over_tflite": 11.399724685354691,
+    "compression_fp32_over_int8": 3.683066361556064
+  },
+  "compare": {
+    "n": 100,
+    "edge": {
+      "mean": 0.020703999999938105,
+      "median": 0.020300000002748675,
+      "p95": 0.021605000003432906,
+      "max": 0.0361000000026479,
+      "throughput": 48299.84544063899,
+      "prediction": 7
+    },
+    "cloud": {
+      "mean": 1.3215829999997197,
+      "median": 1.291599999998283,
+      "p95": 1.6364300000045517,
+      "max": 5.344000000000904,
+      "throughput": 756.6683288149228,
+      "prediction": 7,
+      "server_mean": 0.031790000000000006,
+      "server_p95": 0.056649999999999964
+    },
+    "payload_bytes": 5687,
+    "speedup": 63.83225463696245,
+    "edge_advantage_ms": 1.3008789999997816,
+    "bw_30fps_kbps": 166.611328125
+  },
+  "extension_a": {
+    "Dynamic-range (model.tflite)": {
+      "size_kb": 54.625,
+      "latency_ms": 0.02380949999952975,
+      "accuracy": 0.978,
+      "input_dtype": "float32"
+    },
+    "Full INT8 (model_int8.tflite)": {
+      "size_kb": 54.9453125,
+      "latency_ms": 0.011692099999933703,
+      "accuracy": 0.979,
+      "input_dtype": "uint8"
+    }
+  },
+  "extension_c": {
+    "FP32": {
+      "accuracy": 0.9761,
+      "latency_ms": 0.022851428728687083,
+      "size_kb": 201.1875
+    },
+    "INT8 dynamic": {
+      "accuracy": 0.9761,
+      "latency_ms": 0.01990158928940296,
+      "size_kb": 54.625
+    },
+    "INT8 full": {
+      "accuracy": 0.9763,
+      "latency_ms": 0.01139364724730564,
+      "size_kb": 54.9453125
+    }
+  },
+  "extension_b_lock": {
+    "baseline": {
+      "cameras": 1,
+      "requests": 200,
+      "ok": 200,
+      "failed": 0,
+      "error_example": null,
+      "wall_s": 0.4991058409999951,
+      "mean_ms": 2.49466340000005,
+      "median_ms": 1.870550000003135,
+      "p95_ms": 6.243636699996811,
+      "throughput_ok_rps": 400.7166087242845
+    },
+    "concurrent": {
+      "cameras": 4,
+      "requests": 200,
+      "ok": 200,
+      "failed": 0,
+      "error_example": null,
+      "wall_s": 0.2985278999999963,
+      "mean_ms": 5.89651379500026,
+      "median_ms": 5.710375000003154,
+      "p95_ms": 7.675923450003447,
+      "throughput_ok_rps": 669.954131590389
+    }
+  },
+  "extension_b_nolock": {
+    "baseline": {
+      "cameras": 1,
+      "requests": 200,
+      "ok": 200,
+      "failed": 0,
+      "error_example": null,
+      "wall_s": 0.4136021080000063,
+      "mean_ms": 2.0671158550000257,
+      "median_ms": 1.9139999999993051,
+      "p95_ms": 3.1194625000047433,
+      "throughput_ok_rps": 483.55652964901464
+    },
+    "concurrent": {
+      "cameras": 4,
+      "requests": 200,
+      "ok": 170,
+      "failed": 30,
+      "error_example": "There is at least 1 reference to internal data       in the interpreter in the form of a n",
+      "wall_s": 0.3893353750000017,
+      "mean_ms": 7.205707500000692,
+      "median_ms": 6.088454000000354,
+      "p95_ms": 12.172957350005476,
+      "throughput_ok_rps": 436.64154586517924
+    }
+  }
+}

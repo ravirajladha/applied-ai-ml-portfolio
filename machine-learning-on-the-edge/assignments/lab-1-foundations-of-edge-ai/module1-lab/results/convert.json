@@ -1,0 +1,7 @@
+{
+  "keras_kb": 622.7099609375,
+  "tflite_int8_kb": 54.625,
+  "tflite_fp32_kb": 201.1875,
+  "compression_keras_over_tflite": 11.399724685354691,
+  "compression_fp32_over_int8": 3.683066361556064
+}

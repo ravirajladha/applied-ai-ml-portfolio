@@ -1,0 +1,7 @@
+$ python --version && uname -m && nproc
+Python 3.12.3
+aarch64
+8
+TF 2.22.0 | FastAPI 0.165.1 | NumPy 2.5.5
+Architecture:                         aarch64
+Model name:                           -

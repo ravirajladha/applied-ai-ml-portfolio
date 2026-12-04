@@ -1,0 +1,18 @@
+$ python cloud_client.py
+Payload size   : 5,687 bytes  (5.6 KB)
+Server reachable ✔
+
+==================================================
+  CLOUD INFERENCE RESULTS
+==================================================
+  Prediction       : 7
+  Server mean ms   : 0.035
+  Server p95 ms    : 0.071
+  RTT mean ms      : 1.447
+  RTT p95 ms       : 2.025
+  Net overhead ms  : 1.412  (serialise+transfer)
+  Payload size     : 5,687 bytes
+  At 30 FPS needs  : 167 KB/s
+==================================================
+  RECORD THESE VALUES IN YOUR RESULTS TABLE
+[exit code 0]

@@ -1,0 +1,12 @@
+$ python extension_b_concurrent.py --tag nolock
+
+  Server mode: nolock
+==================================================================================
+  SCENARIO                 OK/TOTAL   MEAN ms   MEDIAN   p95 ms   OK REQ/S
+==================================================================================
+  1 camera (baseline)     200/200        2.32     2.18     3.42        431
+  4 cameras concurrent    166/200       10.84     8.10    26.12        299
+==================================================================================
+  34 concurrent requests FAILED (17%), e.g. HTTP 500: "There is at least 1 reference to internal data       in the interpreter in the form of a n..."
+  Per-request latency x4.68, good-answer throughput x0.69 with 4 cameras
+[exit code 0]

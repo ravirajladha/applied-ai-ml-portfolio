@@ -1,0 +1,35 @@
+$ python convert_to_tflite.py
+Loaded model from  mnist_model.keras
+Saved artifact at '/tmp/tmperhec1e1'. The following endpoints are available:
+
+* Endpoint 'serve'
+  args_0 (POSITIONAL_ONLY): TensorSpec(shape=(None, 28, 28, 1), dtype=tf.float32, name='input_layer')
+Output Type:
+  TensorSpec(shape=(None, 10), dtype=tf.float32, name=None)
+Captures:
+  279390653788048: TensorSpec(shape=(), dtype=tf.resource, name=None)
+  279390653788816: TensorSpec(shape=(), dtype=tf.resource, name=None)
+  279390653789008: TensorSpec(shape=(), dtype=tf.resource, name=None)
+  279390653789584: TensorSpec(shape=(), dtype=tf.resource, name=None)
+  279390653792080: TensorSpec(shape=(), dtype=tf.resource, name=None)
+  279390653791888: TensorSpec(shape=(), dtype=tf.resource, name=None)
+Saved artifact at '/tmp/tmpl2l54db1'. The following endpoints are available:
+
+* Endpoint 'serve'
+  args_0 (POSITIONAL_ONLY): TensorSpec(shape=(None, 28, 28, 1), dtype=tf.float32, name='input_layer')
+Output Type:
+  TensorSpec(shape=(None, 10), dtype=tf.float32, name=None)
+Captures:
+  279390653788048: TensorSpec(shape=(), dtype=tf.resource, name=None)
+  279390653788816: TensorSpec(shape=(), dtype=tf.resource, name=None)
+  279390653789008: TensorSpec(shape=(), dtype=tf.resource, name=None)
+  279390653789584: TensorSpec(shape=(), dtype=tf.resource, name=None)
+  279390653792080: TensorSpec(shape=(), dtype=tf.resource, name=None)
+  279390653791888: TensorSpec(shape=(), dtype=tf.resource, name=None)
+
+✔ Conversion complete!
+   SavedModel size  : 622.7 KB   (mnist_model.keras)
+   TFLite size      : 54.6 KB   (dynamic-range INT8 weights)
+   Compression      : 11.4×
+   [added] FP32 TFLite size : 201.2 KB  -> quantization alone: 3.7×
+[exit code 0]

@@ -1,0 +1,4 @@
+$ python cloud_client.py
+Payload size   : 5,687 bytes  (5.6 KB)
+ERROR: start cloud_server.py first  (ConnectionError)
+[exit code 1]

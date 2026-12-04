@@ -1,0 +1,14 @@
+{
+  "Dynamic-range (model.tflite)": {
+    "size_kb": 54.625,
+    "latency_ms": 0.02380949999952975,
+    "accuracy": 0.978,
+    "input_dtype": "float32"
+  },
+  "Full INT8 (model_int8.tflite)": {
+    "size_kb": 54.9453125,
+    "latency_ms": 0.011692099999933703,
+    "accuracy": 0.979,
+    "input_dtype": "uint8"
+  }
+}

@@ -1,0 +1,41 @@
+$ python extension_d_fallback.py --tag server_down
+/home/ravir/venvs/edgeai_lab1/lib/python3.12/site-packages/tensorflow/lite/python/interpreter.py:468: UserWarning:     Warning: tf.lite.Interpreter is deprecated and is scheduled for deletion in
+    TF 2.20. Please use the LiteRT interpreter from the ai_edge_litert package.
+    See the [migration guide](https://ai.google.dev/edge/litert/migration)
+    for details.
+    
+  warnings.warn(_INTERPRETER_DELETION_WARNING)
+INFO: Created TensorFlow Lite XNNPACK delegate for CPU.
+00:10:40 WARNING cloud attempt 1/2 failed: ConnectionError
+00:10:40 WARNING cloud attempt 2/2 failed: ConnectionError
+00:10:40 INFO    FALLBACK -> edge inference (prediction=7)
+00:10:40 WARNING cloud attempt 1/2 failed: ConnectionError
+00:10:40 WARNING cloud attempt 2/2 failed: ConnectionError
+00:10:40 INFO    FALLBACK -> edge inference (prediction=7)
+00:10:40 WARNING cloud attempt 1/2 failed: ConnectionError
+00:10:40 WARNING cloud attempt 2/2 failed: ConnectionError
+00:10:40 INFO    FALLBACK -> edge inference (prediction=7)
+00:10:40 WARNING cloud attempt 1/2 failed: ConnectionError
+00:10:40 WARNING cloud attempt 2/2 failed: ConnectionError
+00:10:40 INFO    FALLBACK -> edge inference (prediction=7)
+00:10:40 WARNING cloud attempt 1/2 failed: ConnectionError
+00:10:40 WARNING cloud attempt 2/2 failed: ConnectionError
+00:10:40 INFO    FALLBACK -> edge inference (prediction=7)
+00:10:40 WARNING cloud attempt 1/2 failed: ConnectionError
+00:10:40 WARNING cloud attempt 2/2 failed: ConnectionError
+00:10:40 INFO    FALLBACK -> edge inference (prediction=7)
+00:10:40 WARNING cloud attempt 1/2 failed: ConnectionError
+00:10:40 WARNING cloud attempt 2/2 failed: ConnectionError
+00:10:40 INFO    FALLBACK -> edge inference (prediction=7)
+00:10:40 WARNING cloud attempt 1/2 failed: ConnectionError
+00:10:40 WARNING cloud attempt 2/2 failed: ConnectionError
+00:10:40 INFO    FALLBACK -> edge inference (prediction=7)
+00:10:40 WARNING cloud attempt 1/2 failed: ConnectionError
+00:10:40 WARNING cloud attempt 2/2 failed: ConnectionError
+00:10:40 INFO    FALLBACK -> edge inference (prediction=7)
+00:10:40 WARNING cloud attempt 1/2 failed: ConnectionError
+00:10:40 WARNING cloud attempt 2/2 failed: ConnectionError
+00:10:40 INFO    FALLBACK -> edge inference (prediction=7)
+
+  Requests: 10   routes: {'edge-fallback': 10}   mean latency 1.85 ms   all answered: True
+[exit code 0]
