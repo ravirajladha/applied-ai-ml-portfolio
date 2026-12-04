@@ -3,16 +3,20 @@ REPORT.md -> REPORT.html, print-ready (open in Chrome/Edge -> Ctrl+P -> Save as 
 "Background graphics" on). Images are embedded as base64, so the HTML is a single file.
 A missing Task-2 screenshot is drawn as a dashed placeholder box with its file name.
 
-    pip install markdown && python build_html.py
+    pip install markdown && python build_html.py                       # REPORT.md -> REPORT.html
+    python build_html.py ../explainer/ASSIGNMENT-EXPLAINED.md          # any other .md -> .html next to it
 """
 import base64
 import os
 import re
 
+import sys
+
 import markdown
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-src = open(os.path.join(HERE, 'REPORT.md'), encoding='utf-8').read()
+MD = os.path.abspath(sys.argv[1]) if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), 'REPORT.md')
+HERE = os.path.dirname(MD)                       # image paths are relative to the .md file
+src = open(MD, encoding='utf-8').read()
 
 # <!-- pagebreak --> -> real page break
 src = src.replace('<!-- pagebreak -->', '<div class="pb"></div>')
@@ -67,6 +71,15 @@ th code { background: rgba(255,255,255,0.22); color: #fff; }
 .tile.fast { border-top-color: #00b894; background: #effaf7; }
 .tile .v { font-size: 17pt; font-weight: 700; color: #191919; line-height: 1.1; }
 .tile .l { font-size: 8.5pt; color: #555; margin-top: 2pt; }
+/* flow diagrams: <div class="flow"><div>step</div><div class="arrow">→</div>... */
+.flow { display: flex; align-items: stretch; gap: 4pt; margin: 8pt 0 10pt; page-break-inside: avoid; }
+.flow > div { flex: 1; border-radius: 6px; padding: 6pt 6pt; font-size: 9pt; text-align: center;
+              background: #eef5fd; border: 1.5px solid #257de0; }
+.flow > div.c { background: #fff1e9; border-color: #f47230; }
+.flow > div.g { background: #e9f8f4; border-color: #00b894; }
+.flow > div.arrow { flex: 0 0 auto; background: none; border: none; font-size: 14pt; color: #888;
+                    align-self: center; padding: 0; }
+.flow b { display: block; font-size: 9.5pt; margin-bottom: 2pt; }
 .edge { color: #1757ac; font-weight: 600; } .cloud-t { color: #b4501c; font-weight: 600; }
 img { max-width: 100%; display: block; margin: 6pt auto 2pt; page-break-inside: avoid; }
 p em:only-child { display: block; text-align: center; font-size: 9pt; color: #555; margin-bottom: 8pt; }
@@ -81,8 +94,8 @@ blockquote { border-left: 3px solid #257de0; margin: 6pt 0; padding: 2pt 10pt; b
            margin: 6pt 0; page-break-inside: avoid; }
 .missing span { color: #666; font-size: 9pt; }
 """
-out = os.path.join(HERE, 'REPORT.html')
+out = os.path.splitext(MD)[0] + '.html'
 open(out, 'w', encoding='utf-8').write(
-    f'<!doctype html><html><head><meta charset="utf-8"><title>Lab Experiment 1 — Edge AI</title>'
+    f'<!doctype html><html><head><meta charset="utf-8"><title>{os.path.splitext(os.path.basename(MD))[0]}</title>'
     f'<style>{CSS}</style></head><body>{html}</body></html>')
 print('wrote', out, f'({os.path.getsize(out)/1024:,.0f} KB)')
