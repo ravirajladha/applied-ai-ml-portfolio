@@ -76,7 +76,8 @@ for name, r in rows.items():
 
 # ── Bar chart: the three metrics side by side ─────────────
 names = list(rows)
-colors = ['#4C72B0', '#DD8452', '#55A868'][:len(names)]
+# same colours as the rest of my report: FP32 baseline = orange, Task 1 model = blue, optimised = aqua
+colors = ['#f47230', '#257de0', '#00b894'][:len(names)]
 fig, axes = plt.subplots(1, 3, figsize=(12, 3.8))
 for ax, key, title, fmt in [
         (axes[0], 'accuracy', 'Top-1 accuracy (10k test images, %)', '{:.2f}'),

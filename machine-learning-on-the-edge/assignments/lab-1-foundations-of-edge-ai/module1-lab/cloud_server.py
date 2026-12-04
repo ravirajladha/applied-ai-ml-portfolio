@@ -46,7 +46,7 @@ inp = interpreter.get_input_details()[0]
 out = interpreter.get_output_details()[0]
 USE_LOCK = os.environ.get('INFER_LOCK', '1') != '0'                 # [added]
 _lock = threading.Lock() if USE_LOCK else contextlib.nullcontext()  # [added]
-print(f'✔ Model ready on port 8000  (interpreter lock: {"on" if USE_LOCK else "OFF"})')
+print(f'✔ Model ready on port {os.environ.get("PORT", 8000)}  (interpreter lock: {"on" if USE_LOCK else "OFF"})')
 
 
 # Pydantic validates the incoming JSON body: it must be {"data": [...]}.
@@ -86,4 +86,5 @@ def infer(req: InferRequest):
 
 if __name__ == '__main__':
     import uvicorn
-    uvicorn.run(app, host='0.0.0.0', port=8000, log_level='warning')
+    # [changed] PORT env lets my end-to-end tests start the server on a free port (default 8000 as in the brief)
+    uvicorn.run(app, host='0.0.0.0', port=int(os.environ.get('PORT', 8000)), log_level='warning')

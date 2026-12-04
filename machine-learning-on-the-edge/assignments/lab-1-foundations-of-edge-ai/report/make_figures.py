@@ -96,5 +96,9 @@ for s in ['edge', 'cloud']:
     for t in ['times_ms', 'server_ms']:
         nums['compare'][s].pop(t, None)
 nums['build'].pop('history')
+ee = load('extension_e')
+for s in ee['steps']:
+    s.pop('times_ms', None)
+nums['extension_e'] = ee
 json.dump(nums, open(os.path.join(OUT, 'numbers.json'), 'w'), indent=2)
 print(json.dumps(nums, indent=1)[:4000])

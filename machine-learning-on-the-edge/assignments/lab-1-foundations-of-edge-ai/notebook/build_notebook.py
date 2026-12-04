@@ -68,7 +68,8 @@ md("## 0. Environment")
 code(r"""
 # Colab already has TensorFlow / NumPy; install only what is missing.
 import importlib.util, subprocess, sys
-need = [p for p in ['fastapi', 'uvicorn', 'requests', 'httpx', 'psutil', 'pandas', 'matplotlib']
+need = [p for p in ['fastapi', 'uvicorn', 'requests', 'httpx', 'psutil', 'pandas', 'matplotlib',
+                    'uvloop', 'httptools', 'orjson']
         if importlib.util.find_spec(p) is None]
 if need:
     subprocess.check_call([sys.executable, '-m', 'pip', 'install', '-q', *need])
@@ -206,7 +207,7 @@ server = start_server()      # "Terminal 1"
 """)
 run('cloud_client.py')       # "Terminal 2"
 md(r"""
-**Observation (Stage 4).** The server's own compute time is about the same as the edge (a few hundredths of a millisecond), because it is the same model on the same CPU. The round trip, however, was about **1.3 ms** in this run (1.3–1.9 ms across my runs), so **about 98 % of the cloud latency is not inference at all**: it is JSON encoding, HTTP, and FastAPI/pydantic validation and decoding. This happened on localhost, without any real network. The prediction is the same **7**, so moving the model to the server changed only the cost, not the answer.
+**Observation (Stage 4).** The server's own compute time is about the same as the edge (a few hundredths of a millisecond), because it is the same model on the same CPU. The round trip, however, was about **1.0 ms** in this run (1.0–1.9 ms across my runs), so **about 97 % of the cloud latency is not inference at all**: it is JSON encoding, HTTP, and FastAPI/pydantic validation and decoding. This happened on localhost, without any real network. The prediction is the same **7**, so moving the model to the server changed only the cost, not the answer.
 """)
 
 # ───────────────────────────────────────────────────────────────── stage 5
@@ -354,9 +355,9 @@ fig.suptitle('Extension B — four cameras sharing one cloud endpoint')
 save(fig, 'fig05_extension_b_concurrency')
 """)
 md(r"""
-**Observation (Extension B).** This is where I found a real bug in the brief's server. With 4 concurrent cameras, a sizeable fraction of requests (15–19 % across my runs) came back as **HTTP 500** with *"There is at least 1 reference to internal data in the interpreter…"*. FastAPI runs a normal `def` endpoint in a thread pool, so several requests used the single shared TFLite interpreter at the same moment, and the interpreter is not thread-safe. With 1 camera this never happens.
+**Observation (Extension B).** This is where I found a real bug in the brief's server. With 4 concurrent cameras, a sizeable fraction of requests (14–19 % across my runs) came back as **HTTP 500** with *"There is at least 1 reference to internal data in the interpreter…"*. FastAPI runs a normal `def` endpoint in a thread pool, so several requests used the single shared TFLite interpreter at the same moment, and the interpreter is not thread-safe. With 1 camera this never happens.
 
-With a lock around the interpreter, all 200 requests succeed. Per-request latency still grows about 2.4–3× with 4 cameras, because the requests now queue for the one interpreter, and total throughput rises only about 1.4–1.7× instead of the 4× that four independent devices would give. The lesson for cloud AI is that one endpoint shared by many devices either breaks or makes everyone wait. Scaling it means more server replicas, which cost money. Edge devices scale for free, because each camera brings its own compute.
+With a lock around the interpreter, all 200 requests succeed. Per-request latency still grows about 2.4–3.3× with 4 cameras, because the requests now queue for the one interpreter, and total throughput rises only about 1.15–1.7× instead of the 4× that four independent devices would give. The lesson for cloud AI is that one endpoint shared by many devices either breaks or makes everyone wait. Scaling it means more server replicas, which cost money. Edge devices scale for free, because each camera brings its own compute.
 
 ### Extension C — FP32 vs INT8 on the full 10,000-image test set
 """)
@@ -402,9 +403,51 @@ md(r"""
 **Observation (R4 / Extension D).** With the server stopped, the cloud-only client gives **no answer at all**: it can only print an error. The edge script runs exactly as before, because it never needed the network. My fallback client answered **10 out of 10** requests with the server down, every one through the local model with the same prediction (7), and logged each fallback decision. Because the connection was refused immediately, the fallback added almost no delay. With a server that hangs instead, the worst-case delay would be the timeout × retries (here 2 × 0.5 s), which is why the timeout has to be short for real-time use.
 """)
 
+# ───────────────────────────────────────────────────────────────── extension E
+md(r"""
+## 8. Extension E (my own) — how far can I cut the latency?
+
+Stage 4 showed that about 98 % of the cloud round trip is overhead and only about 2 % is the model. So I asked: how much of that overhead can I remove **without changing the model or the answer**? I built a tuned server (`cloud_server_fast.py`) and measured one change at a time, each step adding to the previous one:
+
+| Step | Change | Why it should help |
+|---|---|---|
+| C0 | brief setup: new TCP connection per call, JSON floats, threaded endpoint | baseline |
+| C1 | keep-alive (`requests.Session`) | no TCP handshake per request |
+| C2 | uvloop + httptools | faster event loop and HTTP parser (C code) |
+| C3 | `async def` endpoint + orjson | no thread-pool hop; faster JSON. Also thread-safe without a lock, since the event loop is one thread |
+| C4 | raw float32 bytes | no JSON text: 3,136 B instead of 5,687 B, and no parsing of 784 list items |
+| C5 | raw **uint8** pixels | MNIST pixels are 0–255 integers anyway: 784 B, divided by 255 on the server, exactly as in training |
+| E0 → E1 | edge: dynamic-range → full-INT8 model, 1 thread | integer-only arithmetic (Extension A) |
+
+The script starts each server configuration itself, one at a time, so they never compete for the CPU. It runs 30 warm-up calls and then 300 timed calls per cloud step. It also checks that **every step still predicts 7**.
+""")
+script('cloud_server_fast.py')
+script('extension_e_latency.py')
+run('extension_e_latency.py')
+code(r"""
+shutil.copy('results/extension_e.png', 'figures/fig06_extension_e_latency.png')
+display(Image('results/extension_e.png'))
+ee = load('extension_e')
+c0 = ee['steps'][0]
+tbl = pd.DataFrame([[s['key'], s['label'], round(s['mean'], 4), round(s['p95'], 4), f"{s['bytes_sent']:,}",
+                     f"{c0['mean']/s['mean']:.1f}x", s['predictions']] for s in ee['steps']],
+                   columns=['Step', 'Change', 'Mean ms', 'p95 ms', 'Bytes sent', 'Faster than C0', 'Prediction'])
+display(tbl.style.hide(axis='index'))
+display(pd.DataFrame(ee['edge_threads']).pivot(index='threads', columns='model', values='mean').round(4)
+        .rename_axis('interpreter threads').style.set_caption('Edge mean latency (ms) vs number of interpreter threads'))
+""")
+md(r"""
+**Observation (Extension E).**
+
+- **Cloud.** Together, the five changes roughly **halve the cloud round trip**, with the same model and the same prediction. The biggest single win was **reusing the connection** (C1), because opening a new TCP connection for every request is expensive. The faster HTTP stack (C2) and the **async endpoint** (C3, no thread-pool hop) each saved a further ~0.15 ms. The raw-bytes steps (C4, C5) save little *time* on localhost, but they cut the **bytes per inference 7.3×** (5,687 → 784 B). On a real network that is where they would pay off, because transfer time grows with size.
+- **Edge.** The full-INT8 model takes about 0.012 ms, about **2× faster** than the Task 1 model.
+- **Threads.** My first attempt surprised me: more interpreter threads made the edge **slower** (about 0.10 ms with 4 threads vs 0.012 ms with 1). For a model this small, waking up and synchronising worker threads costs more than the work itself, so **1 thread is the right setting** for tiny models.
+- **The gap remains.** Even fully optimised, the cloud path is still **tens of times slower** than the edge. The remaining ~0.5 ms is the irreducible cost of going through an HTTP request at all: two system calls per direction, the HTTP parser, and Python request handling. And that is with zero network distance. Optimisation narrows the gap but cannot close it, because the edge has no trip to make.
+""")
+
 # ───────────────────────────────────────────────────────────────── summary
 md(r"""
-## 8. Summary of my evidence
+## 9. Summary of my evidence
 """)
 code(r"""
 a, cc = load('extension_a'), load('extension_c')
@@ -416,6 +459,10 @@ print(f"Model                        : {b['test_accuracy']*100:.2f} % test acc, 
 print(f"FP32 vs INT8 dynamic vs full : " + ', '.join(f"{k} {v['accuracy']*100:.2f} %" for k, v in cc.items()))
 print(f"Concurrency (brief server)   : {load('extension_b_nolock')['concurrent']['failed']} of 200 requests failed with 4 cameras")
 print(f"Server down                  : cloud client fails, edge + fallback client answer 10/10")
+st = {s['key']: s for s in ee['steps']}
+print(f"Latency tuning (Extension E) : cloud {st['C0']['mean']:.3f} -> {st['C5']['mean']:.3f} ms, "
+      f"{st['C0']['bytes_sent']:,} -> {st['C5']['bytes_sent']:,} B; edge {st['E0']['mean']:.4f} -> {st['E1']['mean']:.4f} ms "
+      f"(edge still {st['C5']['mean']/st['E1']['mean']:.0f}x faster)")
 """)
 md(r"""
 **My conclusion.** Running the same model on the same laptop, the edge path was about two orders of magnitude faster than the cloud path. It sent zero bytes instead of ~5.7 KB of raw pixels per image, it kept working with the server off, and it scaled with the number of devices. The cloud path's cost was almost entirely overhead, not inference. And this is the cloud's best case, on localhost; a real WAN adds tens to hundreds of milliseconds more. INT8 quantization made the model 3.7× smaller with no loss of accuracy, which is what makes on-device deployment practical. The cloud still has a place, for training, for heavy models and for batch analytics, but for real-time, private or offline inference my measurements support doing it at the edge.

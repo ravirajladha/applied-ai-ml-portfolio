@@ -17,38 +17,38 @@
   "compare": {
     "n": 100,
     "edge": {
-      "mean": 0.020703999999938105,
-      "median": 0.020300000002748675,
-      "p95": 0.021605000003432906,
-      "max": 0.0361000000026479,
-      "throughput": 48299.84544063899,
+      "mean": 0.02062330000114798,
+      "median": 0.019756999989795077,
+      "p95": 0.0229907499942783,
+      "max": 0.040287999979682354,
+      "throughput": 48488.84513847617,
       "prediction": 7
     },
     "cloud": {
-      "mean": 1.3215829999997197,
-      "median": 1.291599999998283,
-      "p95": 1.6364300000045517,
-      "max": 5.344000000000904,
-      "throughput": 756.6683288149228,
+      "mean": 1.088650499999062,
+      "median": 0.9981874999880347,
+      "p95": 1.4188169999869158,
+      "max": 4.9608200000079705,
+      "throughput": 918.5684478176069,
       "prediction": 7,
-      "server_mean": 0.031790000000000006,
-      "server_p95": 0.056649999999999964
+      "server_mean": 0.031140000000000004,
+      "server_p95": 0.05094999999999995
     },
     "payload_bytes": 5687,
-    "speedup": 63.83225463696245,
-    "edge_advantage_ms": 1.3008789999997816,
+    "speedup": 52.78740550437918,
+    "edge_advantage_ms": 1.068027199997914,
     "bw_30fps_kbps": 166.611328125
   },
   "extension_a": {
     "Dynamic-range (model.tflite)": {
       "size_kb": 54.625,
-      "latency_ms": 0.02380949999952975,
+      "latency_ms": 0.021042839998131058,
       "accuracy": 0.978,
       "input_dtype": "float32"
     },
     "Full INT8 (model_int8.tflite)": {
       "size_kb": 54.9453125,
-      "latency_ms": 0.011692099999933703,
+      "latency_ms": 0.01109501000257751,
       "accuracy": 0.979,
       "input_dtype": "uint8"
     }
@@ -56,17 +56,17 @@
   "extension_c": {
     "FP32": {
       "accuracy": 0.9761,
-      "latency_ms": 0.022851428728687083,
+      "latency_ms": 0.02335705445457361,
       "size_kb": 201.1875
     },
     "INT8 dynamic": {
       "accuracy": 0.9761,
-      "latency_ms": 0.01990158928940296,
+      "latency_ms": 0.020752285185718276,
       "size_kb": 54.625
     },
     "INT8 full": {
       "accuracy": 0.9763,
-      "latency_ms": 0.01139364724730564,
+      "latency_ms": 0.01179871421448104,
       "size_kb": 54.9453125
     }
   },
@@ -77,11 +77,11 @@
       "ok": 200,
       "failed": 0,
       "error_example": null,
-      "wall_s": 0.4991058409999951,
-      "mean_ms": 2.49466340000005,
-      "median_ms": 1.870550000003135,
-      "p95_ms": 6.243636699996811,
-      "throughput_ok_rps": 400.7166087242845
+      "wall_s": 0.4713611999999898,
+      "mean_ms": 2.3558958799978313,
+      "median_ms": 2.195151999984546,
+      "p95_ms": 3.4557691999992812,
+      "throughput_ok_rps": 424.3030610071519
     },
     "concurrent": {
       "cameras": 4,
@@ -89,11 +89,11 @@
       "ok": 200,
       "failed": 0,
       "error_example": null,
-      "wall_s": 0.2985278999999963,
-      "mean_ms": 5.89651379500026,
-      "median_ms": 5.710375000003154,
-      "p95_ms": 7.675923450003447,
-      "throughput_ok_rps": 669.954131590389
+      "wall_s": 0.4106944729999782,
+      "mean_ms": 7.807784414997059,
+      "median_ms": 7.347155500013969,
+      "p95_ms": 13.41034710000599,
+      "throughput_ok_rps": 486.98001348562246
     }
   },
   "extension_b_nolock": {
@@ -103,23 +103,163 @@
       "ok": 200,
       "failed": 0,
       "error_example": null,
-      "wall_s": 0.4136021080000063,
-      "mean_ms": 2.0671158550000257,
-      "median_ms": 1.9139999999993051,
-      "p95_ms": 3.1194625000047433,
-      "throughput_ok_rps": 483.55652964901464
+      "wall_s": 0.45101221700002725,
+      "mean_ms": 2.254147550002017,
+      "median_ms": 2.0365555000125823,
+      "p95_ms": 3.3047833999916043,
+      "throughput_ok_rps": 443.44696764608466
     },
     "concurrent": {
       "cameras": 4,
       "requests": 200,
-      "ok": 170,
-      "failed": 30,
+      "ok": 171,
+      "failed": 29,
       "error_example": "There is at least 1 reference to internal data       in the interpreter in the form of a n",
-      "wall_s": 0.3893353750000017,
-      "mean_ms": 7.205707500000692,
-      "median_ms": 6.088454000000354,
-      "p95_ms": 12.172957350005476,
-      "throughput_ok_rps": 436.64154586517924
+      "wall_s": 0.3296972819999837,
+      "mean_ms": 6.470756461989865,
+      "median_ms": 6.21838500001104,
+      "p95_ms": 8.23042449999889,
+      "throughput_ok_rps": 518.6575969407247
     }
+  },
+  "extension_e": {
+    "n": 300,
+    "warmup": 30,
+    "steps": [
+      {
+        "mean": 1.2209685899972555,
+        "median": 1.197687000001224,
+        "p95": 1.5127752500035287,
+        "predictions": [
+          7
+        ],
+        "key": "C0",
+        "label": "Brief setup",
+        "change": "new TCP connection per call, JSON floats",
+        "bytes_sent": 5687
+      },
+      {
+        "mean": 0.9541752433311027,
+        "median": 0.9546620000264738,
+        "p95": 1.2306996999797095,
+        "predictions": [
+          7
+        ],
+        "key": "C1",
+        "label": "+ keep-alive connection",
+        "change": "reuse one connection (requests.Session)",
+        "bytes_sent": 5687
+      },
+      {
+        "mean": 0.7936368133357519,
+        "median": 0.7635160000063479,
+        "p95": 1.1255278999811935,
+        "predictions": [
+          7
+        ],
+        "key": "C2",
+        "label": "+ uvloop + httptools",
+        "change": "faster event loop and HTTP parser",
+        "bytes_sent": 5687
+      },
+      {
+        "mean": 0.6237485666637591,
+        "median": 0.5941959999802293,
+        "p95": 0.8844413499872418,
+        "predictions": [
+          7
+        ],
+        "key": "C3",
+        "label": "+ async endpoint, orjson",
+        "change": "no thread-pool hop, faster JSON",
+        "bytes_sent": 5687
+      },
+      {
+        "mean": 0.6213244933335696,
+        "median": 0.5859150000162572,
+        "p95": 0.8677163999863071,
+        "predictions": [
+          7
+        ],
+        "key": "C4",
+        "label": "+ binary float32 body",
+        "change": "raw bytes instead of JSON text",
+        "bytes_sent": 3136
+      },
+      {
+        "mean": 0.5587325966676341,
+        "median": 0.5406399999969835,
+        "p95": 0.7947333000032587,
+        "predictions": [
+          7
+        ],
+        "key": "C5",
+        "label": "+ uint8 pixels",
+        "change": "send original 0..255 pixels",
+        "bytes_sent": 784
+      },
+      {
+        "mean": 0.022423065999788605,
+        "median": 0.02043500001036591,
+        "p95": 0.02101600000514736,
+        "predictions": [
+          7
+        ],
+        "key": "E0",
+        "label": "Edge: dynamic-range INT8",
+        "change": "Task 1 model, in-process",
+        "bytes_sent": 0
+      },
+      {
+        "mean": 0.011765346999681014,
+        "median": 0.011427999993429694,
+        "p95": 0.011718999985532719,
+        "predictions": [
+          7
+        ],
+        "key": "E1",
+        "label": "Edge: full INT8",
+        "change": "Extension A model, in-process",
+        "bytes_sent": 0
+      }
+    ],
+    "edge_threads": [
+      {
+        "model": "model.tflite",
+        "threads": 1,
+        "mean": 0.020467783499498182,
+        "p95": 0.020923800005334666
+      },
+      {
+        "model": "model.tflite",
+        "threads": 2,
+        "mean": 0.03507757849959603,
+        "p95": 0.08357799998748305
+      },
+      {
+        "model": "model.tflite",
+        "threads": 4,
+        "mean": 0.14614060899990022,
+        "p95": 0.18623880001200632
+      },
+      {
+        "model": "model_int8.tflite",
+        "threads": 1,
+        "mean": 0.011838944000515994,
+        "p95": 0.011814999993475794
+      },
+      {
+        "model": "model_int8.tflite",
+        "threads": 2,
+        "mean": 0.02574015050026901,
+        "p95": 0.05142980003540742
+      },
+      {
+        "model": "model_int8.tflite",
+        "threads": 4,
+        "mean": 0.10038858450008092,
+        "p95": 0.11950700002216763
+      }
+    ]
   }
 }

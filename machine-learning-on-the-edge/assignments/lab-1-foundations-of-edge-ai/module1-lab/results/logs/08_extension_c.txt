@@ -10,9 +10,9 @@ INFO: Created TensorFlow Lite XNNPACK delegate for CPU.
 ============================================================
   MODEL              TOP-1 ACC    LATENCY ms     SIZE KB
 ============================================================
-  FP32                  97.61%        0.0257       201.2
-  INT8 dynamic          97.61%        0.0217        54.6
-  INT8 full             97.63%        0.0124        54.9
+  FP32                  97.61%        0.0240       201.2
+  INT8 dynamic          97.61%        0.0225        54.6
+  INT8 full             97.63%        0.0120        54.9
 ============================================================
   INT8 dynamic: accuracy +0.00 pp vs FP32, 3.7x smaller
   INT8 full: accuracy +0.02 pp vs FP32, 3.7x smaller

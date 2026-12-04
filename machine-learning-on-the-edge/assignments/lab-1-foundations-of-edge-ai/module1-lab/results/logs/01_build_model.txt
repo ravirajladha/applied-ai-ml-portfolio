@@ -19,13 +19,13 @@ Model: "mnist_cnn"
  Trainable params: 50,618 (197.73 KB)
  Non-trainable params: 0 (0.00 B)
 Epoch 1/5
-844/844 - 6s - 7ms/step - accuracy: 0.9046 - loss: 0.3309 - val_accuracy: 0.9633 - val_loss: 0.1324
+844/844 - 4s - 5ms/step - accuracy: 0.9046 - loss: 0.3309 - val_accuracy: 0.9633 - val_loss: 0.1324
 Epoch 2/5
 844/844 - 3s - 4ms/step - accuracy: 0.9582 - loss: 0.1399 - val_accuracy: 0.9702 - val_loss: 0.1031
 Epoch 3/5
 844/844 - 3s - 4ms/step - accuracy: 0.9681 - loss: 0.1053 - val_accuracy: 0.9750 - val_loss: 0.0864
 Epoch 4/5
-844/844 - 3s - 4ms/step - accuracy: 0.9748 - loss: 0.0831 - val_accuracy: 0.9787 - val_loss: 0.0766
+844/844 - 4s - 5ms/step - accuracy: 0.9748 - loss: 0.0831 - val_accuracy: 0.9787 - val_loss: 0.0766
 Epoch 5/5
 844/844 - 3s - 4ms/step - accuracy: 0.9798 - loss: 0.0673 - val_accuracy: 0.9800 - val_loss: 0.0721
 

@@ -10,16 +10,16 @@ INFO: Created TensorFlow Lite XNNPACK delegate for CPU.
 =================================================================
   METRIC                                   EDGE        CLOUD RTT
 =================================================================
-  Mean latency (ms)                       0.022            1.551
-  Median (ms)                             0.021            1.386
-  p95 latency (ms)                        0.022            2.140
-  Throughput (inf/s)                      45811              645
+  Mean latency (ms)                       0.021            1.058
+  Median (ms)                             0.019            1.051
+  p95 latency (ms)                        0.038            1.318
+  Throughput (inf/s)                      48015              945
   Data sent per call                    0 bytes         5,687 B
   Network required                           No              Yes
   Prediction                                  7                7
 =================================================================
 
-  Edge speedup             : 71.1x faster than cloud RTT
+  Edge speedup             : 50.8x faster than cloud RTT
   Bandwidth per inference  : 5,687 bytes  (5.6 KB)
   At 30 FPS bandwidth need : 167 KB/s  (0.16 MB/s)
 =================================================================

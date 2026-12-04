@@ -14,11 +14,11 @@ Output shape : [ 1 10]
 ==================================================
   Predicted class  : 7
   Confidence       : 0.9999
-  Mean latency     : 0.021 ms
-  Median latency   : 0.021 ms
-  p95 latency      : 0.022 ms
-  Max latency      : 0.035 ms
-  Throughput       : 46997 inferences/sec
+  Mean latency     : 0.019 ms
+  Median latency   : 0.019 ms
+  p95 latency      : 0.020 ms
+  Max latency      : 0.038 ms
+  Throughput       : 51392 inferences/sec
 ==================================================
   RECORD THESE VALUES IN YOUR RESULTS TABLE
 [exit code 0]

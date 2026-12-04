@@ -29,7 +29,8 @@ Then, inside Ubuntu:
 uv venv --python 3.12 ~/venvs/edgeai_lab1          # create a virtual environment
 source ~/venvs/edgeai_lab1/bin/activate            # activate it (do this in every new terminal)
 uv pip install "tensorflow>=2.13" fastapi uvicorn requests numpy psutil httpx \
-               matplotlib pandas jupyter nbconvert ipykernel pytest markdown
+               matplotlib pandas jupyter nbconvert ipykernel pytest markdown \
+               uvloop httptools orjson    # the last three are for Extension E
 python -c "import tensorflow as tf; print('TF', tf.__version__)"   # expect: TF 2.22.0
 ```
 
@@ -65,12 +66,24 @@ python cloud_client.py         #   -> fails: "ERROR: start cloud_server.py first
 python local_inference.py      #   -> still works
 ```
 
-Or run **everything at once**, including Extensions A–D, the R4 test and the tests. It starts and
+Or run **everything at once**, including Extensions A–E, the R4 test and the unit and end-to-end tests. It starts and
 stops the server by itself:
 
 ```bash
 bash run_all.sh                # every output is saved in module1-lab/results/logs/*.txt
 ```
+
+## 3b. Tests — check that everything really works (about 2 minutes)
+
+```bash
+cd module1-lab
+python -m pytest -q tests/test_lab.py tests/test_e2e.py   # 19 tests: unit + full end-to-end run in a fresh folder
+python -m pytest -q tests/test_notebook.py                # 5 tests: run AFTER step 4 (checks the executed notebook + report)
+```
+
+`test_e2e.py` copies the scripts into an empty temporary folder and runs the whole lab for real: build, convert, edge, a real
+server, the client, compare, 200 concurrent requests, the server-down case, the fallback, and Extensions A, B, C and E.
+Expected result: **24 passed** in total.
 
 ## 4. The notebook (the .ipynb you submit) — about 6 minutes
 

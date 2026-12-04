@@ -1,17 +1,17 @@
 {
   "FP32": {
     "accuracy": 0.9761,
-    "latency_ms": 0.022851428728687083,
+    "latency_ms": 0.02335705445457361,
     "size_kb": 201.1875
   },
   "INT8 dynamic": {
     "accuracy": 0.9761,
-    "latency_ms": 0.01990158928940296,
+    "latency_ms": 0.020752285185718276,
     "size_kb": 54.625
   },
   "INT8 full": {
     "accuracy": 0.9763,
-    "latency_ms": 0.01139364724730564,
+    "latency_ms": 0.01179871421448104,
     "size_kb": 54.9453125
   }
 }

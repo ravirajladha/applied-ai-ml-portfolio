@@ -1,0 +1,36 @@
+$ python extension_e_latency.py
+Each step: 30 warm-up calls, then 300 timed calls on the same test image
+
+  C0  Brief setup                  mean   1.339 ms   p95   1.781 ms    5,687 B   pred [7]
+  C1  + keep-alive connection      mean   0.976 ms   p95   1.309 ms    5,687 B   pred [7]
+  C2  + uvloop + httptools         mean   0.858 ms   p95   1.089 ms    5,687 B   pred [7]
+  C3  + async endpoint, orjson     mean   0.685 ms   p95   1.003 ms    5,687 B   pred [7]
+  C4  + binary float32 body        mean   0.475 ms   p95   0.640 ms    3,136 B   pred [7]
+  C5  + uint8 pixels               mean   0.530 ms   p95   0.688 ms      784 B   pred [7]
+/home/ravir/venvs/edgeai_lab1/lib/python3.12/site-packages/tensorflow/lite/python/interpreter.py:468: UserWarning:     Warning: tf.lite.Interpreter is deprecated and is scheduled for deletion in
+    TF 2.20. Please use the LiteRT interpreter from the ai_edge_litert package.
+    See the [migration guide](https://ai.google.dev/edge/litert/migration)
+    for details.
+    
+  warnings.warn(_INTERPRETER_DELETION_WARNING)
+INFO: Created TensorFlow Lite XNNPACK delegate for CPU.
+  E0  Edge: dynamic-range INT8     mean   0.021 ms   p95   0.021 ms        0 B   pred [7]
+  E1  Edge: full INT8              mean   0.012 ms   p95   0.011 ms        0 B   pred [7]
+
+  Edge latency vs interpreter threads (mean / p95 ms):
+    model.tflite         threads=1   0.0213 / 0.0217
+    model.tflite         threads=2   0.0433 / 0.0880
+    model.tflite         threads=4   0.1559 / 0.1865
+    model_int8.tflite    threads=1   0.0114 / 0.0115
+    model_int8.tflite    threads=2   0.0240 / 0.0520
+    model_int8.tflite    threads=4   0.0965 / 0.1185
+
+========================================================================
+  Cloud RTT  : 1.339 ms -> 0.530 ms  (2.5x lower, p95 1.781 -> 0.688 ms)
+  Bytes/call : 5,687 -> 784  (7.3x less)
+  Edge       : 0.0211 ms -> 0.0116 ms  (1.8x lower)
+  Optimised cloud vs optimised edge: edge still 46x faster
+  Same prediction in every step: True  [7]
+========================================================================
+  Chart saved to results/extension_e.png
+[exit code 0]

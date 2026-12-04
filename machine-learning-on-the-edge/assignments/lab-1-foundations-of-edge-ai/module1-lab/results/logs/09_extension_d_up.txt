@@ -7,5 +7,5 @@ $ python extension_d_fallback.py --tag server_up
   warnings.warn(_INTERPRETER_DELETION_WARNING)
 INFO: Created TensorFlow Lite XNNPACK delegate for CPU.
 
-  Requests: 10   routes: {'cloud': 10}   mean latency 2.31 ms   all answered: True
+  Requests: 10   routes: {'cloud': 10}   mean latency 1.82 ms   all answered: True
 [exit code 0]

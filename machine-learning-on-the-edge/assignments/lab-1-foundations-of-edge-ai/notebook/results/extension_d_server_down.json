@@ -7,70 +7,70 @@
       "attempts": 2,
       "prediction": 7,
       "confidence": 0.9999325275421143,
-      "latency_ms": 3.9883940000038365
+      "latency_ms": 2.5183179999999084
     },
     {
       "route": "edge-fallback",
       "attempts": 2,
       "prediction": 7,
       "confidence": 0.9999325275421143,
-      "latency_ms": 1.2517360000003919
+      "latency_ms": 1.171965999958502
     },
     {
       "route": "edge-fallback",
       "attempts": 2,
       "prediction": 7,
       "confidence": 0.9999325275421143,
-      "latency_ms": 0.8870509999923115
+      "latency_ms": 0.8645220000289555
     },
     {
       "route": "edge-fallback",
       "attempts": 2,
       "prediction": 7,
       "confidence": 0.9999325275421143,
-      "latency_ms": 1.02117999999507
+      "latency_ms": 1.4768070000172884
     },
     {
       "route": "edge-fallback",
       "attempts": 2,
       "prediction": 7,
       "confidence": 0.9999325275421143,
-      "latency_ms": 1.300153000002524
+      "latency_ms": 1.3706330000218259
     },
     {
       "route": "edge-fallback",
       "attempts": 2,
       "prediction": 7,
       "confidence": 0.9999325275421143,
-      "latency_ms": 0.8167020000087177
+      "latency_ms": 0.8478540000282919
     },
     {
       "route": "edge-fallback",
       "attempts": 2,
       "prediction": 7,
       "confidence": 0.9999325275421143,
-      "latency_ms": 0.8574350000003506
+      "latency_ms": 0.7834940000179813
     },
     {
       "route": "edge-fallback",
       "attempts": 2,
       "prediction": 7,
       "confidence": 0.9999325275421143,
-      "latency_ms": 1.0374529999950255
+      "latency_ms": 1.0500860000206558
     },
     {
       "route": "edge-fallback",
       "attempts": 2,
       "prediction": 7,
       "confidence": 0.9999325275421143,
-      "latency_ms": 0.7441280000080042
+      "latency_ms": 0.7584439999845927
     },
     {
       "route": "edge-fallback",
       "attempts": 2,
       "prediction": 7,
       "confidence": 0.9999325275421143,
-      "latency_ms": 0.7304829999981166
+      "latency_ms": 0.7874439999682181
     }
   ]
 }

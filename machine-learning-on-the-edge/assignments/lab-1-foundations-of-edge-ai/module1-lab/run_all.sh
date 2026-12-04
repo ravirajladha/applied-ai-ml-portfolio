@@ -42,6 +42,9 @@ step 08_extension_c        python extension_c_fp32_vs_int8.py
 step 09_extension_d_up     python extension_d_fallback.py --tag server_up
 kill $SERVER; wait $SERVER 2>/dev/null
 
+# Extension E starts and stops its own servers (one configuration at a time)
+step 09b_extension_e       python extension_e_latency.py
+
 # Extension B again against the brief's original server (no interpreter lock)
 INFER_LOCK=0 python cloud_server.py > $LOG/07a_cloud_server_nolock.txt 2>&1 &
 SERVER=$!
@@ -57,5 +60,6 @@ step 10b_r4_local_inference_down python local_inference.py
 mv results/edge_step3.json results/edge.json
 step 11_extension_d_down          python extension_d_fallback.py --tag server_down
 
-# Tests (server-free: FastAPI TestClient + an unreachable URL)
-step 12_tests python -m pytest -q tests
+# Tests: unit-level checks + the full end-to-end run in a fresh folder (~1-2 min).
+# (tests/test_notebook.py checks the executed notebook; run it after the notebook.)
+step 12_tests python -m pytest -q -p no:cacheprovider tests/test_lab.py tests/test_e2e.py

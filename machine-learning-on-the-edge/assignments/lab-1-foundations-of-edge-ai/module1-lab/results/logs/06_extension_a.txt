@@ -1,17 +1,17 @@
 $ python extension_a_full_int8.py
-Saved artifact at '/tmp/tmpknp7_9cy'. The following endpoints are available:
+Saved artifact at '/tmp/tmp8tx3xl3k'. The following endpoints are available:
 
 * Endpoint 'serve'
   args_0 (POSITIONAL_ONLY): TensorSpec(shape=(None, 28, 28, 1), dtype=tf.float32, name='input_layer')
 Output Type:
   TensorSpec(shape=(None, 10), dtype=tf.float32, name=None)
 Captures:
-  265010588643408: TensorSpec(shape=(), dtype=tf.resource, name=None)
-  265010588644176: TensorSpec(shape=(), dtype=tf.resource, name=None)
-  265010588644368: TensorSpec(shape=(), dtype=tf.resource, name=None)
-  265010588644944: TensorSpec(shape=(), dtype=tf.resource, name=None)
-  265010588645712: TensorSpec(shape=(), dtype=tf.resource, name=None)
-  265010588647248: TensorSpec(shape=(), dtype=tf.resource, name=None)
+  276371025326160: TensorSpec(shape=(), dtype=tf.resource, name=None)
+  276371025326928: TensorSpec(shape=(), dtype=tf.resource, name=None)
+  276371025327120: TensorSpec(shape=(), dtype=tf.resource, name=None)
+  276371025327696: TensorSpec(shape=(), dtype=tf.resource, name=None)
+  276371025328464: TensorSpec(shape=(), dtype=tf.resource, name=None)
+  276371025330000: TensorSpec(shape=(), dtype=tf.resource, name=None)
 /home/ravir/venvs/edgeai_lab1/lib/python3.12/site-packages/tensorflow/lite/python/convert.py:960: UserWarning: Statistics for quantized inputs were expected, but not specified; continuing anyway.
   warnings.warn(
 fully_quantize: 0, inference_type: 6, input_inference_type: UINT8, output_inference_type: UINT8
@@ -27,8 +27,8 @@ INFO: Created TensorFlow Lite XNNPACK delegate for CPU.
 ==============================================================================
   MODEL                              SIZE KB  LATENCY ms  ACC (1k)     INPUT
 ==============================================================================
-  Dynamic-range (model.tflite)          54.6      0.0211    97.80%   float32
-  Full INT8 (model_int8.tflite)         54.9      0.0117    97.90%     uint8
+  Dynamic-range (model.tflite)          54.6      0.0209    97.80%   float32
+  Full INT8 (model_int8.tflite)         54.9      0.0125    97.90%     uint8
 ==============================================================================
   Accuracy change (INT8 - dynamic): +0.10 pp
 [exit code 0]
