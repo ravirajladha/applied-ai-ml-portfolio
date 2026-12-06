@@ -1,0 +1,326 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Assignment 1A explained: CPT and QLoRA, step by step</title>
+<style>
+  @page { size: A4; margin: 16mm 15mm 18mm 15mm; }
+  :root { --ink:#1d2433; --muted:#5b6478; --accent:#1f5fae; --soft:#eef4fb; --warn:#fff6e5; --ok:#eaf7ee; --line:#d8dee9; }
+  * { box-sizing: border-box; }
+  body { font-family: "Segoe UI", "Helvetica Neue", Arial, sans-serif; color: var(--ink); font-size: 10.6pt; line-height: 1.55; margin: 0; }
+  h1 { font-size: 22pt; margin: 0 0 4pt; color: var(--accent); line-height: 1.2; }
+  h2 { font-size: 15pt; color: var(--accent); border-bottom: 2px solid var(--accent); padding-bottom: 3pt; margin: 22pt 0 8pt; page-break-after: avoid; }
+  h3 { font-size: 12pt; margin: 14pt 0 5pt; page-break-after: avoid; }
+  p { margin: 5pt 0; }
+  .sub { color: var(--muted); font-size: 11pt; margin-bottom: 14pt; }
+  .page-break { page-break-before: always; }
+  table { border-collapse: collapse; width: 100%; margin: 7pt 0 10pt; font-size: 9.6pt; page-break-inside: avoid; }
+  th, td { border: 1px solid var(--line); padding: 4pt 6pt; text-align: left; vertical-align: top; }
+  th { background: var(--soft); }
+  code { font-family: Consolas, "Courier New", monospace; font-size: 9.2pt; background: #f3f5f8; padding: 0 3px; border-radius: 3px; }
+  pre { font-family: Consolas, "Courier New", monospace; font-size: 8.9pt; background: #f3f5f8; border: 1px solid var(--line); border-radius: 5px; padding: 7pt 9pt; white-space: pre-wrap; page-break-inside: avoid; margin: 6pt 0; }
+  .box { border-radius: 6px; padding: 7pt 10pt; margin: 8pt 0; page-break-inside: avoid; }
+  .idea { background: var(--soft); border-left: 4px solid var(--accent); }
+  .warn { background: var(--warn); border-left: 4px solid #d99a1e; }
+  .ok { background: var(--ok); border-left: 4px solid #2f9a55; }
+  .box b.t { display: block; margin-bottom: 2pt; }
+  ul, ol { margin: 4pt 0 6pt 16pt; padding: 0; }
+  li { margin: 2pt 0; }
+  .flow { display: flex; flex-wrap: wrap; gap: 4pt; align-items: center; margin: 8pt 0; font-size: 9.2pt; }
+  .flow span.s { background: var(--soft); border: 1px solid #b9cde6; border-radius: 5px; padding: 4pt 6pt; }
+  .flow span.a { color: var(--muted); }
+  .toc li { margin: 1pt 0; }
+  .qa dt { font-weight: 600; margin-top: 7pt; }
+  .qa dd { margin: 2pt 0 0 12pt; }
+  .small { font-size: 9pt; color: var(--muted); }
+</style>
+</head>
+<body>
+
+<h1>Assignment 1A, explained simply</h1>
+<div class="sub">LLMs for Generative AI (AIMLCZG536) · Continual Pre-Training (CPT) → QLoRA instruction tuning · 15 marks<br>
+Enterprise Variant 5: IT Helpdesk &amp; Incident Resolution · read this before running the notebook</div>
+
+<div class="box idea"><b class="t">The whole assignment in three sentences</b>
+We take a general open-source language model (Qwen2.5) and let it <b>read Linux admin manuals</b> for a while, so it
+learns the domain's words and commands (Part A, CPT). Then we teach it to <b>answer helpdesk questions</b> by training a
+tiny add-on (a LoRA adapter) on question → answer pairs, while the big model sits frozen in 4-bit memory (Part B, QLoRA).
+At each step we measure and write down what happened and why; those written inferences carry the marks.</div>
+
+<h3>Contents</h3>
+<ol class="toc">
+  <li>The story: a new hire at the IT helpdesk</li>
+  <li>Words you need (with SDE analogies)</li>
+  <li>Our choices and why</li>
+  <li>Part A step by step (Steps 1-5)</li>
+  <li>Part B step by step (B1-B3)</li>
+  <li>The numbers you should be able to explain</li>
+  <li>How the run works on Prayogshala</li>
+  <li>Viva / interview questions with answers</li>
+  <li>What can go wrong and the fix</li>
+</ol>
+
+<h2>1. The story: a new hire at the IT helpdesk</h2>
+<p>Imagine hiring a very well-read graduate (the <b>base model</b>). They know general English, some world facts and a bit of
+everything, but they have never worked at an IT helpdesk.</p>
+<ol>
+  <li><b>Week 1, reading the manuals (CPT, Part A).</b> You give them about 30 Linux admin guides (Red Hat, Ubuntu, Debian) and say "read".
+      Nobody quizzes them. They just absorb the vocabulary: <code>firewall-cmd</code>, <code>nmcli</code>, SELinux contexts, LVM.
+      Afterwards they can <i>talk like</i> a Linux admin, but if you ask a question they may just keep reciting manual text.</li>
+  <li><b>Week 2, shadowing on tickets (instruction tuning, Part B).</b> Now you show them thousands of
+      "question → correct answer" examples. They learn the <i>behaviour</i>: when someone asks, reply with numbered steps.</li>
+  <li><b>The trick (LoRA / QLoRA).</b> Retraining the whole person is expensive. Instead you give them a small notebook of
+      "habits" (the adapter) and keep their brain unchanged (frozen). To save desk space, the brain is stored in a compressed
+      4-bit form.</li>
+</ol>
+<p>Then you test them: did reading the manuals help (<b>perplexity</b> goes down)? Did they forget general facts
+(<b>catastrophic forgetting</b> check)? Do they now answer properly (B3 comparison)?</p>
+
+<div class="flow">
+  <span class="s">~31 PDFs</span><span class="a">→</span><span class="s">clean text</span><span class="a">→</span>
+  <span class="s">tokens, packed blocks</span><span class="a">→</span><span class="s">base model</span><span class="a">→</span>
+  <span class="s">CPT training</span><span class="a">→</span><span class="s">perplexity + forgetting</span><span class="a">→</span>
+  <span class="s">Q&amp;A pairs</span><span class="a">→</span><span class="s">4-bit model + LoRA</span><span class="a">→</span>
+  <span class="s">final comparison</span>
+</div>
+
+<h2>2. Words you need</h2>
+<table>
+<tr><th style="width:21%">Word</th><th style="width:45%">Plain meaning</th><th>SDE analogy</th></tr>
+<tr><td>LLM / causal LM</td><td>A model that predicts the next token, one at a time, from everything before it.</td><td>A very large autocomplete function.</td></tr>
+<tr><td>Token</td><td>A piece of text (word or word-part) mapped to an integer ID.</td><td>An enum value / dictionary key.</td></tr>
+<tr><td>Tokenizer</td><td>Converts text ↔ token IDs. Each model has its own, fixed one.</td><td>A serialiser with a fixed schema.</td></tr>
+<tr><td>Weights / parameters</td><td>The numbers inside the model that training changes. Qwen2.5-1.5B has about 1.5 billion.</td><td>The compiled binary.</td></tr>
+<tr><td>Training</td><td>Show text, measure how wrong the next-token guesses are (loss), nudge weights to be less wrong. Repeat.</td><td>A very slow compile driven by test failures.</td></tr>
+<tr><td>Loss (cross-entropy)</td><td>How surprised the model is by the real next token. Lower = better.</td><td>Failing-test score.</td></tr>
+<tr><td>Perplexity (PPL)</td><td>e^loss. "The model is as unsure as if choosing between PPL equally likely tokens."</td><td>A friendlier unit for the same metric.</td></tr>
+<tr><td>Pre-training</td><td>The original training on trillions of tokens of general text (done by Alibaba for Qwen).</td><td>The framework you depend on.</td></tr>
+<tr><td>CPT (continual pre-training)</td><td>Same next-token training, continued on <i>our</i> domain text, starting from the trained model.</td><td>Forking a library and training it on your codebase's style.</td></tr>
+<tr><td>Instruction tuning / SFT</td><td>Supervised fine-tuning on (question, answer) pairs so the model answers instead of continuing.</td><td>Teaching an API contract: request in, response out.</td></tr>
+<tr><td>LoRA</td><td>Freeze the big weight matrix W; learn a small low-rank update B·A added to it.</td><td>A patch file instead of a new binary.</td></tr>
+<tr><td>Quantization (4-bit, NF4)</td><td>Store each weight in 4 bits instead of 16/32, so the model takes far less memory.</td><td>Lossy compression, like JPEG for weights.</td></tr>
+<tr><td>QLoRA</td><td>LoRA trained on top of a 4-bit frozen model.</td><td>A small patch over a compressed binary.</td></tr>
+<tr><td>Catastrophic forgetting</td><td>Training on new data overwrites old knowledge.</td><td>A refactor that breaks old features (regression).</td></tr>
+<tr><td>Chat template</td><td>The exact text format a model uses for conversations (<code>&lt;|im_start|&gt;user … &lt;|im_end|&gt;</code>).</td><td>The wire format of a protocol.</td></tr>
+<tr><td>bf16 / fp32</td><td>Number formats. fp32 = 4 bytes, precise. bf16 = 2 bytes, fast on modern GPUs, less precise.</td><td>double vs float.</td></tr>
+</table>
+
+<h2>3. Our choices and why</h2>
+<table>
+<tr><th style="width:22%">Choice</th><th style="width:30%">What we picked</th><th>Why (say this in the viva)</th></tr>
+<tr><td>Domain</td><td>Variant 5, IT Helpdesk</td><td>The variant's own sources include Red Hat RHEL admin guides and the Ubuntu Server docs. They are free, public, long, clean, and have numbered sections that convert into Q&amp;A pairs. We add the Debian Reference and 5 Linux Documentation Project guides for more text.</td></tr>
+<tr><td>Model</td><td><code>Qwen/Qwen2.5-1.5B</code> base (0.5B if the GPU is small)</td><td>Ungated (no access request), strong for its size, has a chat template for Part B. Full CPT of 1.5B needs about 25 GB, which fits an A100 / L40S. The notebook picks 0.5B automatically below 24 GB.</td></tr>
+<tr><td>Base, not Instruct</td><td>Base model</td><td>CPT is next-token training on raw text, which is what a base model does. Instruction behaviour is added by us in Part B, so we can show the before / after.</td></tr>
+<tr><td>GPU</td><td>Prayogshala A100 or L40S</td><td>Supports bf16, has 40-48 GB memory.</td></tr>
+<tr><td>Block size</td><td>1024 tokens</td><td>Holds a full procedure. Attention cost grows with length², so 32K would be wasteful.</td></tr>
+<tr><td>Instruction data</td><td>Heuristic: section title → question, section text → answer</td><td>Free, reproducible, cannot invent facts. Weakness: clumsy questions, answers cut at 160 words.</td></tr>
+<tr><td>Adapter</td><td>B: r=16, α=32, q_proj + v_proj</td><td>The assignment asks for any one. B is the "balanced" quality / cost option.</td></tr>
+</table>
+
+<div class="page-break"></div>
+<h2>4. Part A step by step</h2>
+
+<h3>Step 1: data collection, extraction, cleaning (2 marks)</h3>
+<p><b>What happens.</b> The notebook downloads the Ubuntu Server guide, the Debian Reference and 5 TLDP guides itself. The 24 RHEL 9 guides are downloaded <b>by hand in a browser</b> (Red Hat's site blocks scripts with HTTP 403; we respect that) and uploaded into <code>domain_pdfs/</code>. Then it extracts text
+<b>page by page</b> with PyMuPDF, removes repeated headers and footers, then runs four filters and prints a table with the
+counts after each one.</p>
+<table>
+<tr><th>Filter</th><th>Removes</th><th>Why it matters</th></tr>
+<tr><td>Length (≥ 50 words)</td><td>title pages, blank pages, figure-only pages</td><td>Nothing to learn from them.</td></tr>
+<tr><td>Boilerplate / TOC</td><td>table of contents, legal notice, "providing feedback" pages</td><td>They repeat in every guide; the model would memorise them.</td></tr>
+<tr><td>Dedup (MD5 of normalised text)</td><td>exact duplicate pages</td><td>Duplicates make the model over-learn some text and leak between train and test.</td></tr>
+<tr><td>Language (langdetect = 'en')</td><td>non-English pages</td><td>The assignment asks for English only.</td></tr>
+</table>
+<div class="box idea"><b class="t">Why pages, not whole PDFs?</b>One PDF is one 300-page document. Filtering whole PDFs would throw
+away 300 good pages because of one bad one. A page is the right unit to filter.</div>
+<p><b>Output:</b> <code>domain_corpus/*.txt</code> (a deliverable) and the counts table. <b>Inference to write:</b> which step removed most
+(usually length or boilerplate, because manuals have lots of front matter), why 50 words, what exact-hash dedup misses
+(near-duplicates; fix with MinHash), why the language filter removed little (we downloaded the English editions).</p>
+
+<h3>Step 2: tokenization and packing (2 marks)</h3>
+<p><b>What happens.</b> 10% of the documents are held out first (for Step 5). Every document becomes
+<code>[BOS] + token IDs + [EOS]</code>. All of them are joined into one long list and cut into blocks of exactly 1024 tokens,
+saved as Parquet files.</p>
+<pre>doc A: [BOS a1 a2 a3 EOS]   doc B: [BOS b1 b2 EOS] ...
+stream: BOS a1 a2 a3 EOS BOS b1 b2 EOS BOS c1 ...
+blocks: |------ 1024 ------|------ 1024 ------| (leftover dropped)</pre>
+<ul>
+  <li><b>Reuse the model's tokenizer.</b> The embedding table row 12345 means "this exact piece of text". A new tokenizer
+      would shuffle the meaning of every ID and the model would read noise.</li>
+  <li><b>Packing beats padding.</b> No pad tokens, so 100% of the compute trains on real text.</li>
+  <li><b>Qwen quirk.</b> Qwen2.5 has no separate BOS token; <code>&lt;|endoftext|&gt;</code> is both BOS and EOS. That is fine:
+      at a boundary the model only needs to know "a new document starts here".</li>
+</ul>
+<p><b>Report:</b> total tokens, average document length, number of packed sequences (the notebook prints a table).</p>
+
+<h3>Step 3: model loading and architecture (2 marks)</h3>
+<p><b>What happens.</b> Load <code>AutoModelForCausalLM.from_pretrained("Qwen/Qwen2.5-1.5B")</code>, count parameters, print a
+table of layers / heads / hidden size / head dimension, check that the last layer (lm_head) outputs one score per vocabulary
+entry, and save the base model's answers to 3 domain prompts as the baseline.</p>
+<table>
+<tr><th>Config field</th><th>Meaning</th></tr>
+<tr><td>num_hidden_layers</td><td>How many Transformer decoder blocks are stacked.</td></tr>
+<tr><td>num_attention_heads</td><td>How many parallel "views" attention takes in each layer.</td></tr>
+<tr><td>num_key_value_heads</td><td>Fewer K/V heads than query heads = grouped-query attention (GQA): smaller KV cache, faster inference.</td></tr>
+<tr><td>hidden_size</td><td>Width of the vector that represents each token inside the model.</td></tr>
+<tr><td>head dim = hidden / heads</td><td>Width of each attention head (128 for Qwen2.5-1.5B: 1536 / 12).</td></tr>
+<tr><td>vocab_size</td><td>Rows of the lm_head. Slightly bigger than the tokenizer's real vocabulary (padding to a GPU-friendly size).</td></tr>
+</table>
+<div class="box warn"><b class="t">Precision decision (worth a sentence in the inference)</b>
+We keep the training weights in fp32 and use bf16 <i>mixed precision</i> on the A100 / L40S. If the weights themselves were
+bf16, the tiny updates (LR 2e-5 × gradient) could be rounded away. Gradient checkpointing saves memory by recomputing
+activations in the backward pass (about 30% slower, much less memory).</div>
+<p><b>Baseline observation:</b> the base model <i>continues</i> the text instead of answering. That is expected and
+it is the point of Part B.</p>
+
+<h3>Step 4: CPT training and the loss curve (2 marks)</h3>
+<p><b>What happens.</b> The Hugging Face <code>Trainer</code> runs one epoch of next-token training over all training blocks.
+<b>Labels = input IDs</b> (the library shifts them by one internally). A small <code>TrainerCallback</code> records the loss at
+every step, then we plot it and save the model.</p>
+<table>
+<tr><th>Setting</th><th>Value</th><th>Reason</th></tr>
+<tr><td>Learning rate</td><td>2e-5 peak</td><td>Small: nudge a trained model, don't overwrite it (less forgetting).</td></tr>
+<tr><td>Schedule</td><td>5% warmup, then cosine decay</td><td>CS-2's CPT recipe: "re-warm, then re-decay".</td></tr>
+<tr><td>Batch</td><td>4 × 4 accumulation = 16 blocks = 16K tokens per step</td><td>Stable gradients within GPU memory.</td></tr>
+<tr><td>Epochs</td><td>1</td><td>Enough for the domain shift; more risks forgetting.</td></tr>
+<tr><td>Grad clipping</td><td>1.0</td><td>Prevents a single bad batch causing a spike.</td></tr>
+</table>
+<div class="box ok"><b class="t">How to read the starting loss</b>
+A random model guesses uniformly over ~151,000 tokens: loss = ln(151,665) ≈ 11.9. A pretrained model already knows English,
+so it starts at about <b>2-4</b>. If you ever see ~11.9 at step 1, the pretrained weights did not load.</div>
+<p><b>Plateau</b> = where the curve flattens: the easy, frequent patterns are learned. The notebook marks the step where the
+smoothed loss gets within 5% of its final value.</p>
+
+<h3>Step 5: perplexity and forgetting (2 marks)</h3>
+<p><b>5A.</b> Perplexity on the held-out 10% of manuals, for the base model and the CPT model, with no training. The
+assignment expects a <b>10-40% drop</b>. Example: base PPL 6.0 → CPT PPL 4.5 is a 25% drop.</p>
+<p><b>5B.</b> Three general prompts ("The capital of France is…", "Water boils at…", "The speed of light is approximately…")
+through both models, side by side, verdict <b>Retained</b> or <b>Degraded</b>. The notebook pre-fills a verdict with a keyword
+check; read the outputs yourself and confirm.</p>
+<div class="box idea"><b class="t">Why lower PPL ≠ good answers</b>
+Perplexity says the model predicts manual text better. A user asks a question and wants steps back. That
+behaviour must be taught with instruction pairs. That sentence is the bridge to Part B.</div>
+
+<div class="page-break"></div>
+<h2>5. Part B step by step</h2>
+
+<h3>B1: instruction dataset (2 marks)</h3>
+<p>RHEL guides have numbered headings like <code>1.7.3. Assigning a network interface to a zone</code>. We turn each section into:</p>
+<pre>{"instruction": "What are the steps for assigning a network interface to a zone on RHEL 9?",
+ "response":    "&lt;the first ~160 words of that section, copied from the cleaned corpus&gt;"}</pre>
+<p>Up to 3,000 pairs, saved as <code>instruction_dataset.jsonl</code> (a deliverable), split 80/20 with seed 42. The notebook also
+includes the exact prompt template for the LLM-generated alternative, because the assignment asks for it if you use that route.</p>
+
+<h3>B2: QLoRA with Adapter B (2 marks)</h3>
+<pre>Frozen CPT model, stored in 4-bit NF4   (about 1.2 GB instead of 3 GB in bf16)
+  └─ in every attention layer, q_proj and v_proj get:  W·x + (α/r)·B·A·x
+                                                       A: r × d,  B: d × r,  r = 16, α = 32
+Only A and B train  →  a few million parameters, well under 1% of the model</pre>
+<ul>
+  <li><b>Why the LR is 10× higher than CPT (2e-4).</b> LoRA's B starts at zero, so the adapter learns from nothing; CPT only
+      nudged trained weights.</li>
+  <li><b>Chat template.</b> Each pair becomes system + user + assistant turns in Qwen's format. We also train
+      <b>only on the answer tokens</b> (completion-only loss), so the model learns to answer, not to repeat questions.</li>
+  <li><b>Output.</b> An adapter folder of tens of MB, against GBs for a full model. In production one base model can serve
+      many adapters.</li>
+</ul>
+<table>
+<tr><th>Adapter</th><th>r</th><th>α</th><th>Modules</th><th>Trade-off</th></tr>
+<tr><td>A</td><td>8</td><td>16</td><td>q, v</td><td>fastest, may underfit</td></tr>
+<tr><td><b>B (ours)</b></td><td>16</td><td>32</td><td>q, v</td><td>balanced</td></tr>
+<tr><td>C</td><td>32</td><td>32</td><td>q, v, o</td><td>best quality, more memory and time</td></tr>
+</table>
+
+<h3>B3: evaluation (1 mark)</h3>
+<p>The same 3 domain prompts go through base → CPT → CPT + adapter, in one table. Check each answer against the real
+command:</p>
+<table>
+<tr><th>Prompt</th><th>Correct core answer</th></tr>
+<tr><td>Open TCP 8080 permanently in firewalld</td><td><code>firewall-cmd --permanent --add-port=8080/tcp</code> then <code>firewall-cmd --reload</code></td></tr>
+<tr><td>Static IPv4 with nmcli</td><td><code>nmcli connection modify &lt;con&gt; ipv4.method manual ipv4.addresses 192.0.2.10/24 ipv4.gateway … ipv4.dns …</code>, then <code>nmcli connection up &lt;con&gt;</code></td></tr>
+<tr><td>Which package provides a file</td><td><code>dnf provides /path/to/file</code></td></tr>
+</table>
+<p>Write: is the adapter answer more correct / complete / in better domain language? Any made-up options? One concrete
+improvement (better pairs, Adapter C, more epochs).</p>
+
+<h2>6. Numbers you should be able to explain</h2>
+<table>
+<tr><th>Quantity</th><th>Back-of-envelope</th></tr>
+<tr><td>Random-model loss</td><td>ln(vocab) = ln(151,665) ≈ 11.9</td></tr>
+<tr><td>Pretrained starting loss</td><td>about 2-4 (PPL about 7-55)</td></tr>
+<tr><td>PPL from loss</td><td>e^loss; loss 1.5 → PPL 4.5; loss 2.0 → PPL 7.4</td></tr>
+<tr><td>% PPL drop</td><td>(base − CPT) / base × 100</td></tr>
+<tr><td>Full-training memory (AdamW, fp32 master)</td><td>≈ 16 bytes × params: 1.5B → ~25 GB (+ activations)</td></tr>
+<tr><td>Model on disk</td><td>bf16 = 2 bytes × params: 1.5B → ~3.1 GB; 4-bit → ~1 GB</td></tr>
+<tr><td>LoRA params per matrix</td><td>r × (d_in + d_out); small compared with d_in × d_out</td></tr>
+<tr><td>LoRA scale</td><td>α / r = 32 / 16 = 2</td></tr>
+</table>
+
+<h2>7. How the run works on Prayogshala</h2>
+<ol>
+  <li>Book a slot, choose the GPU node (A100 or L40S), start the notebook server with the 15 GB data volume named <code>data</code>.</li>
+  <li>Upload <code>setup_env.sh</code>, <code>check_env.py</code>, <code>labkit.py</code> and <code>assignment_1a.ipynb</code> into the data volume, and the 24 RHEL PDFs (downloaded in your browser, links in <code>SETUP.md</code>) into <code>llm_assignment_1a/domain_pdfs/</code>.</li>
+  <li>Terminal: <code>bash ./setup_env.sh</code>, then <code>./venv/bin/python ./check_env.py</code> → "All checks passed".</li>
+  <li>Open the notebook, <b>Kernel → Change Kernel → "Python (LLM venv)"</b>, then Run All.</li>
+  <li>If the slot ends mid-way, start again and Run All: finished steps (downloads, CPT model, adapter) are reused, not redone.</li>
+  <li>Download the notebook with outputs, export to HTML, download <code>domain_corpus.zip</code> and <code>instruction_dataset.jsonl</code>.</li>
+</ol>
+<p class="small">Exact commands, expected times and the disk budget are in <code>SETUP.md</code> next to the notebook.</p>
+
+<div class="page-break"></div>
+<h2>8. Viva / interview questions</h2>
+<dl class="qa">
+<dt>Q1. What is the difference between CPT and fine-tuning?</dt>
+<dd>CPT keeps the pre-training objective (next token on raw text) and teaches <i>knowledge and style</i> of a domain.
+Instruction fine-tuning uses (question, answer) pairs and teaches <i>behaviour</i>: how to respond.</dd>
+<dt>Q2. Why not just train a new tokenizer on Linux manuals?</dt>
+<dd>The model's embeddings are tied to the old token IDs. A new tokenizer changes what each ID means, so all the learned
+knowledge would be misaligned.</dd>
+<dt>Q3. Why is the starting loss 2-4 and not 11.9?</dt>
+<dd>11.9 = ln(vocab) is a uniform guess, what a random model does. A pretrained model already predicts English well.</dd>
+<dt>Q4. What is perplexity, intuitively?</dt>
+<dd>e^loss: the effective number of equally likely choices the model is torn between at each token.</dd>
+<dt>Q5. What is catastrophic forgetting and how do you prevent it?</dt>
+<dd>New training overwrites old knowledge. Prevent with a small LR, fewer steps, or replaying some general data;
+LoRA also helps because the base stays frozen.</dd>
+<dt>Q6. Why packing?</dt>
+<dd>No padding tokens, so all compute goes to real text; EOS tokens mark document boundaries.</dd>
+<dt>Q7. Explain LoRA in one breath.</dt>
+<dd>Freeze W, learn ΔW = B·A of rank r; only A and B train, which is often under 1% of the parameters; scale by α/r;
+it can be merged into W for zero extra latency.</dd>
+<dt>Q8. What does the Q in QLoRA add?</dt>
+<dd>The frozen base is stored in 4-bit NF4 (with double quantization) and computed in bf16, so a much larger model fits in
+memory while LoRA trains in higher precision.</dd>
+<dt>Q9. Why target q_proj and v_proj?</dt>
+<dd>The original LoRA paper found adapting the query and value projections gives most of the gain at the lowest cost.</dd>
+<dt>Q10. Why is the LoRA learning rate higher than the CPT one?</dt>
+<dd>B starts at zero, so the update must grow from nothing; CPT nudges weights that are already trained, so a large LR would
+damage them.</dd>
+<dt>Q11. Why mask the loss on the prompt tokens?</dt>
+<dd>We want the model to learn to produce answers, not to memorise questions; masking puts all the learning signal on the
+response.</dd>
+<dt>Q12. Why hold out whole documents for perplexity?</dt>
+<dd>If pages of the same manual were in both train and eval, the eval would partly measure memorisation and overstate the gain.</dd>
+<dt>Q13. Base or instruct model for CPT, and why?</dt>
+<dd>Base: CPT is raw-text training, which is the base model's own objective. We add the instruction behaviour ourselves,
+and the comparison shows its effect clearly.</dd>
+<dt>Q14. What would you do with more time?</dt>
+<dd>LLM-generated, verified Q&amp;A pairs; whole procedures as answers; Adapter C; an automatic eval set with exact-command
+checks; mix some general data into CPT.</dd>
+</dl>
+
+<h2>9. What can go wrong and the fix</h2>
+<table>
+<tr><th>Symptom</th><th>Likely cause</th><th>Fix</th></tr>
+<tr><td>Loss starts near 11-12</td><td>pretrained weights not loaded</td><td>check MODEL_ID / from_pretrained</td></tr>
+<tr><td>CUDA out of memory in Step 4</td><td>batch too big for the GPU</td><td>BATCH, ACCUM = 2, 8 (same effective batch)</td></tr>
+<tr><td>Loss spikes or rises</td><td>LR too high</td><td>halve the LR or longer warmup</td></tr>
+<tr><td>PPL drop under 10%</td><td>too little data or too few steps</td><td>more PDFs, or a second epoch (watch forgetting)</td></tr>
+<tr><td>General prompts degraded</td><td>over-training</td><td>LR ÷ 10 or half the steps (the assignment's own tip)</td></tr>
+<tr><td>Disk full (15 GB)</td><td>old checkpoints / caches</td><td><code>labkit.disk_report()</code>, delete <code>lab-work/</code> runs</td></tr>
+<tr><td>A PDF download fails</td><td>URL moved</td><td>fine if 20+ PDFs remain; mention it in Step 1</td></tr>
+<tr><td>Session ended mid-run</td><td>slot time over</td><td>restart, Run All: finished steps are reused</td></tr>
+</table>
+
+</body>
+</html>

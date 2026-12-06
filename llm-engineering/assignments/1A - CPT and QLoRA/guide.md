@@ -1,5 +1,8 @@
 # Assignment 1A: CPT and QLoRA, build guide
 
+> **Submission version:** `submission/assignment_1a.ipynb` is the complete notebook for the Prayogshala GPU run
+> (steps in `SETUP.md`, explanation in `docs/1A-explained.pdf`). This guide and `practice.ipynb` are the TODO-based practice version.
+
 **Large Language Models for Generative AI · Assignment 1A · 15 marks**
 
 | File | What it is |

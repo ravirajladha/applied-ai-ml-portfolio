@@ -70,3 +70,4 @@ other-electives/*/old-batch-slides/**
 # re-ignore caches the directory re-includes above would expose
 __pycache__/
 .ipynb_checkpoints/
+!llm-engineering/assignments/**/docs/*.html
