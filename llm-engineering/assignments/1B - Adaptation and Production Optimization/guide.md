@@ -1,5 +1,8 @@
 # Assignment 1B: adaptation and production optimization, guide
 
+> **Submission version:** `submission/assignment_1b.ipynb` is the complete notebook for the Prayogshala GPU run
+> (steps in `SETUP.md`, explanation in `docs/1B-explained.pdf`). This guide and `practice.ipynb` are the earlier Colab learning version.
+
 **Large Language Models for Generative AI · Assignment 1B · 15 marks**
 
 | File | What it is |

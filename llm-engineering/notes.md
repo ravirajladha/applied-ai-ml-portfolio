@@ -20,7 +20,7 @@
 | # | Assignment | Status |
 |---|-----------|--------|
 | 1A | [CPT + QLoRA: IT helpdesk LLM (Variant 5)](assignments/1A%20-%20CPT%20and%20QLoRA/SETUP.md) | full notebook in `submission/`, CPU dry run passes; GPU run on Prayogshala + inferences pending. Explanation: `docs/1A-explained.pdf` |
-| 1B | [Adaptation + production optimization: decoding, speculative, 4-bit, cost](assignments/1B%20-%20Adaptation%20and%20Production%20Optimization/guide.md) | complete notebook, inferences to write |
+| 1B | [Adaptation + production optimization: decoding, speculative, 4-bit, cost](assignments/1B%20-%20Adaptation%20and%20Production%20Optimization/SETUP.md) | full notebook in `submission/`, CPU dry run passes; GPU run (after 1A) + inferences pending. Explanation: `docs/1B-explained.pdf` |
 
 ## Session log
 

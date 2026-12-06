@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Assignment 1B: team brief</title>
+<style>
+  @page { size: A4; margin: 14mm 14mm 16mm 14mm; }
+  body { font-family: "Segoe UI", Arial, sans-serif; color: #1d2433; font-size: 10.2pt; line-height: 1.5; margin: 0; }
+  h1 { font-size: 19pt; color: #1f5fae; margin: 0 0 2pt; }
+  h2 { font-size: 12.5pt; color: #1f5fae; border-bottom: 2px solid #1f5fae; padding-bottom: 2pt; margin: 14pt 0 6pt; page-break-after: avoid; }
+  .sub { color: #5b6478; margin-bottom: 8pt; }
+  table { border-collapse: collapse; width: 100%; margin: 5pt 0 8pt; font-size: 9.3pt; page-break-inside: avoid; }
+  th, td { border: 1px solid #d8dee9; padding: 3.5pt 5pt; text-align: left; vertical-align: top; }
+  th { background: #eef4fb; }
+  code { font-family: Consolas, monospace; font-size: 8.8pt; background: #f3f5f8; padding: 0 2px; }
+  ol, ul { margin: 3pt 0 5pt 16pt; padding: 0; } li { margin: 1.5pt 0; }
+  .lead { background: #eef4fb; border-left: 4px solid #1f5fae; padding: 6pt 9pt; border-radius: 5px; }
+  .box { width: 11pt; height: 11pt; border: 1.3px solid #5b6478; display: inline-block; border-radius: 2px; vertical-align: -2px; margin-right: 5pt; }
+  .check li { list-style: none; margin-left: -14pt; }
+</style>
+</head>
+<body>
+<h1>LLM Assignment 1B: team brief</h1>
+<div class="sub">QLoRA adaptation + inference optimization · Enterprise Variant 5 (IT Helpdesk) · 15 marks · BITS Prayogshala (A100 / L40S)</div>
+
+<p class="lead">We fine-tune Qwen2.5-1.5B into a helpdesk assistant with a QLoRA adapter (Parts A-B, 7 marks), then
+measure how decoding strategy, speculative decoding and 4-bit weights change quality, speed, memory and cost per
+1M tokens (Part C, 8 marks). The full notebook is written and was dry-run end to end on CPU. Left: one GPU run (after 1A, on
+the same volume), then each owner fills in the inferences for their part.</p>
+
+<h2>Decisions</h2>
+<table>
+<tr><th>Item</th><th>Choice</th><th>Reason</th></tr>
+<tr><td>Domain / corpus</td><td>Variant 5, same PDFs as 1A (reused from the 1A folder)</td><td>No second download; ≥ 5 PDFs required</td></tr>
+<tr><td>Target model</td><td><code>Qwen/Qwen2.5-1.5B</code> base in bf16</td><td>Already cached by 1A</td></tr>
+<tr><td>Draft model</td><td><code>Qwen/Qwen2.5-0.5B</code></td><td>Same tokenizer, 3× smaller</td></tr>
+<tr><td>Adapter</td><td>B: r=16, α=32, q_proj + v_proj; 4-bit NF4 base; answer-only loss</td><td>Balanced quality / cost</td></tr>
+<tr><td>Decoding tested</td><td>greedy, beam 4, top-k 50, top-p 0.9, temperature 0.3 / 0.7 / 1.2</td><td>All five required strategies</td></tr>
+<tr><td>Best strategy (default)</td><td>Greedy, revisit after C1</td><td>Commands get copy-pasted: consistency first</td></tr>
+<tr><td>Price</td><td>₹12.00/hr (A100 rate; also used for L40S)</td><td>Rates given in the assignment</td></tr>
+</table>
+
+<h2>Who does what</h2>
+<table>
+<tr><th>Area</th><th>Marks</th><th>Owner</th><th>Delivers</th></tr>
+<tr><td>A1 corpus + A2 baseline</td><td>2</td><td>Member 1: ________</td><td>cleaning table, architecture table, 3 baseline answers judged, <code>domain_corpus.zip</code></td></tr>
+<tr><td>B1-B3 QLoRA</td><td>5</td><td>Member 2: ________</td><td><code>instruction_dataset.jsonl</code>, loss curve, baseline vs adapter table</td></tr>
+<tr><td>C1 decoding</td><td>3</td><td>Member 3: ________</td><td>decoding table + 100-word analysis, BEST choice</td></tr>
+<tr><td>C2 speculative + C3 cost</td><td>5</td><td>Member 4: ________</td><td>speed-up table, cost table, deployment recommendation</td></tr>
+<tr><td>Notebook, environment, run, export</td><td>-</td><td>Ravi</td><td>code, SETUP.md, the GPU run, HTML export, submission</td></tr>
+</table>
+
+<h2>How to run (details in SETUP.md)</h2>
+<ol>
+  <li>Run 1A first on the same 15 GB <code>data</code> volume (1B reuses its PDFs, venv and model cache).</li>
+  <li>Upload <code>assignment_1b.ipynb</code> next to <code>labkit.py</code> in <code>data/</code>.</li>
+  <li>Kernel → "Python (LLM venv)" → Run All. If the slot ends, Run All again: the adapter is reused.</li>
+  <li>After C1, change <code>BEST</code> if the team prefers another strategy, and re-run from there down.</li>
+  <li>Download the notebook with outputs, <code>domain_corpus.zip</code>, <code>data/instruction_dataset.jsonl</code> and the CSVs.</li>
+</ol>
+
+<h2>Inferences: what each owner fills in</h2>
+<p>Every step has a drafted first-person inference cell. Replace each ⟨placeholder⟩ with the run's numbers and check the
+reasoning against the outputs. Cost formula: (1,000,000 ÷ tok/s) ÷ 3600 × ₹12; for example 40 tok/s → ₹83.33 per 1M
+tokens. Reference answers for the 3 prompts: <code>firewall-cmd --permanent --add-port=8080/tcp</code> + <code>--reload</code>;
+<code>nmcli connection modify &lt;con&gt; ipv4.method manual …</code>; <code>dnf provides /path/to/file</code>.</p>
+
+<h2>Checklist to submission</h2>
+<ul class="check">
+  <li><span class="box"></span>Notebook dry-run on CPU passes (done)</li>
+  <li><span class="box"></span>1A run finished on the same volume</li>
+  <li><span class="box"></span>Full GPU run of 1B</li>
+  <li><span class="box"></span>BEST strategy confirmed after C1</li>
+  <li><span class="box"></span>All ⟨placeholders⟩ replaced; each owner reviewed their part</li>
+  <li><span class="box"></span>Notebook (.ipynb with outputs) + HTML export</li>
+  <li><span class="box"></span><code>instruction_dataset.jsonl</code> + <code>domain_corpus/*.txt</code> (zip)</li>
+  <li><span class="box"></span>Submitted</li>
+</ul>
+</body>
+</html>
