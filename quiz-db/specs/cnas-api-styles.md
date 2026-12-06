@@ -46,6 +46,9 @@
 - Forgetting to reset MINOR and PATCH on a MAJOR bump.
 - Bumping PATCH for a new feature -> MINOR.
 - Putting minor and patch numbers in the URI (/api/v1.1.0/) -> only breaking changes need a new URI; the slides' example does this, standard practice does not.
+- "2.1.0 is backward compatible with the previous version" read as "with every earlier version" -> only within the 2.x line; 2.0.0 was the breaking boundary.
+- gRPC behind a connection-level (L4) load balancer assumed to spread calls -> one long-lived HTTP/2 connection pins every call to one pod.
+- Strawberry method names queried in snake_case -> fields are auto-camel-cased (discounted_price -> discountedPrice).
 
 ## Interview angle
 1. **"REST, GraphQL or gRPC?"** Public web/partner API: REST. A mobile or web front end that composes many entities on one screen: GraphQL. Internal, high-volume, typed service-to-service calls or streaming: gRPC.
@@ -65,3 +68,15 @@
 - No past papers; scenario style modelled on BITS WILP papers.
 - **Standard practice (slides thin):** GraphQL SDL types, non-null/list modifiers, arguments, subscriptions, introspection, error handling, the N+1 problem and DataLoader, query cost limits; the four gRPC streaming modes, deadlines, gRPC status codes and trailers, gRPC-Web; protobuf defaults, wire tags and varints, field-number ranges and `reserved`; the versioning strategies (URI, query, header, media type), deprecation and the semver rules on pre-releases and 0.y.z (R2 Mastering API Architecture, graphql.org, grpc.io, protobuf.dev, semver.org).
 - **Slide content corrected or flagged:** the slides say a patch release "introduces non-breaking functionality"; by semver a PATCH carries only backward-compatible bug fixes, new functionality is MINOR. The movies example puts full versions in URIs (/api/v1.1.0/movies); common practice puts only the MAJOR version in the URI, because MINOR and PATCH releases are backward compatible by definition. The comparison table on the slide is garbled in the extract; the questions use the standard comparison. "Uses HTTP/2 as the protocol [instead of HTTP]" should read "instead of HTTP/1.1": HTTP/2 is still HTTP.
+
+### Current-batch top-up (Dec-2026)
+30 new questions (L1 7, L2 10, L3 9, L4 4); no new topics.
+- This semester's Lecture 1 deck (`cloud-src/new/lec1.txt`, slides 47-75) and the learner's CS01 notes.
+- GraphQL: the server's activities (SDL schema as the shared blueprint, validate, execute on /graphql against several data sources, JSON reply), the request arriving as HTTP POST, "single request and all-inclusive reply", the AWS options (Option 1 AppSync, fully managed; Option 2 self-managed GraphQL), and the Strawberry code-first demo (@strawberry.type, @strawberry.field).
+- RPC: the client node / client stub / network / server stub / server node sequence.
+- gRPC: "polyglot" with the 10+ language list, the proto file slide (language-neutral definition, protoc generates message classes and client/server stubs), the new two-method Calculator proto (Add, Multiply only; the old deck also had Subtract and Divide).
+- The comparison table rows (ubiquity, data fetch, browser support, request caching, code generation, payload).
+- Versioning: "costly for consumers and developers, so version for breaking changes" and the five-item breaking-change list; the major-version slide's "route to the correct host via your URI".
+- Semver: X.Y.Z non-negative, no leading zeros, numeric increase; the Google Maps JavaScript API now quoted as 3.63.10a (old deck: 3.54.4) with "a/b/d sub-patch identifiers"; the movies example 1.0.0 -> 2.1.1.
+- Standard practice used: protoc type checking, proto3 scalar types, Strawberry's auto camel case, HTTP/2 connection pinning and L7/client-side load balancing, persisted GraphQL queries over GET for CDN caching, deprecation windows.
+- **Errors found in the new deck:** the Calculator proto uses `int`, which is not a proto3 type (int32/int64), and returns `MultiplyResponse` while defining `MultipleResponse`, so protoc would reject the file as shown; "3.63.10a" is not a valid Semantic Versioning 2.0.0 string (a letter in the patch part; a pre-release needs a hyphen), it is Google's own convention; the patch slide still says a patch "introduces non-breaking functionality" (semver: bug fixes only); "Uses HTTP/2 [instead of HTTP]" still means instead of HTTP/1.1; the slide says the request is an HTTP POST, while most GraphQL servers also accept GET for queries.

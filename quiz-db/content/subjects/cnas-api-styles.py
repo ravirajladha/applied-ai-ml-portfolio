@@ -849,4 +849,287 @@ print(first)""",
         "Count messages, not users.",
         "The unary version (like the learner's ListUsers) sends one message holding all three users. A server-streaming version sends three messages, and the client can start on the first one before the rest are produced, as a Python generator yields items one at a time.",
         topic="grpc-streaming", level=2),
+    # ============================================ Current-batch top-up (Dec-2026)
+    # This semester's Lecture 1: GraphQL on AWS, Strawberry, the gRPC calculator, comparison, versioning, semver
+    mcq("The new Lecture 1 shows two ways to run GraphQL on AWS. Option 1 is a fully managed service that 'coordinates front-end requests with back-end services'. Which service is it?",
+        ["AWS AppSync", "Amazon SQS", "AWS Lambda", "Amazon Bedrock"], 0,
+        "Its name hints at syncing apps.",
+        "AppSync is AWS's managed GraphQL server: you upload a schema and attach resolvers to data sources (DynamoDB, Lambda, HTTP APIs), and AWS runs, scales and secures the endpoint. Option 2 is self-managed GraphQL, where you run a GraphQL server yourself (for example on Lambda or containers). Lambda is compute, SQS a queue, Bedrock foundation models.",
+        topic="graphql-basics", level=1),
+    fill("In the Strawberry (Python) GraphQL demo, the decorator that turns a Python class into a GraphQL type is @strawberry.____ .", "type",
+         "Same word as the SDL keyword that starts `type Book { ... }`.",
+         "@strawberry.type maps a Python class to a GraphQL object type; its annotated attributes become fields. @strawberry.field marks a method whose return value is exposed as a queryable field. Together they let the schema be written as Python code (code-first).",
+         topic="graphql-schema", level=1),
+    tf("According to the new deck, the GraphQL server receives the client's request as an HTTP POST and executes it on the /graphql endpoint.", True,
+       "One endpoint, one usual method.",
+       "The slide's flow: a POST arrives at /graphql, the server checks it against the schema, runs it against the data sources and replies in JSON. (GET with the query in the URL is also allowed by most servers for reads, which is what makes GraphQL caching possible, but POST is the default.)",
+       topic="graphql-basics", level=1),
+    mcq("The gRPC slide calls gRPC 'polyglot'. What does that mean in practice?",
+        ["From one .proto file, protoc generates client and server code for 10+ languages, so a Go service can call a Python service with type-safe stubs",
+         "gRPC messages can be written in any human language",
+         "gRPC can only be used from Python and Java",
+         "gRPC translates JSON into XML automatically"], 0,
+        "Poly = many, glot = tongue.",
+        "The slide lists C#/.NET, C++, Dart, Go, Java, Kotlin, Node, Objective-C, PHP, Python and Ruby. Because the contract lives in a language-neutral .proto, each team generates its own stubs; nobody hand-writes serialisation code. That is one of the four listed advantages, with simple well-defined interfaces, being lightweight and fast, and suiting inter-service calls.",
+        topic="grpc-protobuf", level=1,
+        analogy="Like one OpenAPI file feeding client generators for many languages, except gRPC's generator is built in."),
+    tf("By Semantic Versioning, 1.09.0 is a valid version number.", False,
+       "Read the X.Y.Z rule on the slide carefully.",
+       "The new slide quotes the semver rule: X, Y and Z are non-negative integers and MUST NOT contain leading zeroes. 1.09.0 breaks it; write 1.9.0. Leading zeros cause sorting confusion (is 09 nine?), which is why the rule exists.",
+       topic="semver", level=1),
+    mcq("According to the new deck, when is it worth releasing a new API version, given that versioning is costly in cost and effort for both API consumers and developers?",
+        ["When there is a breaking change: a change that would make existing client applications fail",
+         "On every deployment, so clients always know what changed",
+         "Only when the database is migrated",
+         "Whenever a bug is fixed"], 0,
+        "What forces clients to change their code?",
+        "Every new version means docs, routing, running two versions side by side and convincing clients to migrate. So you version for changes clients cannot absorb: format changes (JSON to XML), type changes (string to integer), renamed or removed resources, properties or methods, and new required request fields. Additive changes go out in the same version.",
+        topic="api-versioning", level=1),
+    mcq("Put the new deck's GraphQL server activities in order for one incoming request.",
+        ["Schema already defined in SDL -> validate the request against the schema -> execute it against the databases/data sources -> form a JSON response",
+         "Execute against the databases -> validate -> define the schema -> reply in XML",
+         "Validate -> reply -> execute in the background",
+         "Generate stubs with protoc -> call the server stub -> reply in Protocol Buffers"], 0,
+        "Nothing runs until the request is checked against the blueprint.",
+        "The schema is the blueprint both sides share, defined before any request. Validation first means a query for a field the schema does not have is rejected before any database is touched. Execution then gathers data from as many sources as needed, and the reply is JSON under a top-level \"data\" key. The last option describes gRPC, not GraphQL.",
+        topic="graphql-schema", level=2,
+        diagram="""
+POST /graphql {query}
+   |-> validate against SDL schema  (unknown field? reject)
+   |-> execute: DB, REST service, ... (resolvers)
+   '-> {"data": {...}}  JSON
+"""),
+    mcq("The Strawberry demo uses a 'code-first' approach. What does that mean, compared with schema-first?",
+        ["The schema is generated from Python classes and decorators; in schema-first you write the SDL by hand and then attach resolvers to it",
+         "The client code is written before the server",
+         "The schema is optional in code-first GraphQL",
+         "Code-first means GraphQL is compiled with protoc"], 0,
+        "Which file is the source of truth?",
+        "In code-first, the Python types (@strawberry.type, @strawberry.field) are the source and the SDL is printed from them, much like FastAPI produces OpenAPI from route functions. Schema-first starts from a .graphql SDL file, like design-first OpenAPI. Either way there is a schema; only its origin differs.",
+        topic="graphql-schema", level=2,
+        analogy="Code-first is FastAPI generating /openapi.json; schema-first is writing openapi.yaml first and implementing to it."),
+    out("""from dataclasses import dataclass, fields
+
+@dataclass
+class Book:
+    title: str
+    author: str
+    price: int
+
+GQL = {str: "String!", int: "Int!"}
+print("type Book {")
+for f in fields(Book):
+    print(f"  {f.name}: {GQL[f.type]}")
+print("}")""",
+        ["type Book {\n  title: String!\n  author: String!\n  price: Int!\n}",
+         "type Book {\n  title: String\n  author: String\n  price: Int\n}",
+         "type Book {\n  title: str\n  author: str\n  price: int\n}",
+         "class Book {\n  title: String!\n  author: String!\n  price: Int!\n}"], 0,
+        "Look up each Python type in the GQL dict.",
+        "This is code-first in miniature: the Python class is the source and the SDL is derived from it. Strawberry does the same: a field annotated `str` becomes `String!` (non-null), and `str | None` would become a nullable `String`. The output is SDL, so the keyword is `type`, not `class`.",
+        topic="graphql-schema", level=2),
+    mcq("The new deck's calculator.proto declares `message AddRequest { int a = 1; int b = 2; }`. What will protoc say?",
+        ["It rejects the file: proto3 has no `int` type; use a sized type such as int32 or int64",
+         "It compiles, and `int` means a 64-bit integer",
+         "It compiles, and a and b default to 1 and 2",
+         "It compiles only for Python"], 0,
+        "Protobuf integer types carry their size in the name.",
+        "Proto3 scalar types include int32, int64, uint32, sint32, fixed64, double, float, bool, string and bytes, but no bare `int`. The slide's version is shorthand; the real file (the grpc.io quickstart, the learner's demos) uses int32. The `= 1` and `= 2` are field numbers, not values.",
+        topic="grpc-protobuf", level=2),
+    mcq("Follow the new deck's RPC slide. After the client node makes a procedure call, which sequence is right?",
+        ["client stub packs the call -> network -> server stub unpacks -> server node runs it -> result back through server stub, network and client stub -> client node",
+         "client node -> server node directly -> client stub -> network",
+         "network -> client stub -> server node -> server stub",
+         "client stub -> server node -> network -> server stub"], 0,
+        "The stubs sit on either side of the network.",
+        "The stubs hide the network: the client stub marshals the call into a message, the server stub unmarshals it and invokes the real procedure, and the reply travels the mirror path. In gRPC, protoc generates both stubs from the .proto file, so neither side writes this plumbing.",
+        topic="rpc", level=2,
+        diagram="""
+client node -> client stub ==network==> server stub -> server node
+client node <- client stub <==network== server stub <- (result)
+"""),
+    fill("On the RPC slide, the component that receives the message from the network, unpacks it and passes the call to the server node is the server ____.", "stub",
+         "The client side has one too.",
+         "Client stub and server stub are mirror images: one packs and sends, the other receives and unpacks. In gRPC the generated server stub is the Servicer base class you subclass; the client stub is the object whose methods you call.",
+         topic="rpc", level=1),
+    mcq("Which line matches the new deck's REST / GraphQL / gRPC comparison table?",
+        ["Request caching: REST; data fetch: GraphQL; browser support: REST and GraphQL; ubiquitous web standard: REST",
+         "Request caching: GraphQL; data fetch: REST; browser support: gRPC",
+         "Request caching: gRPC; browser support: gRPC only",
+         "Ubiquitous web standard: gRPC; data fetch: REST"], 0,
+        "gRPC appears in the table only for code generation and payload.",
+        "REST wins ubiquity and caching (each resource is a GET-able URL), GraphQL wins flexible data fetching (one call, exact fields), and both work from browsers. gRPC's rows are code generation (native for 10+ languages) and payload (Protocol Buffers). Its weak browser support is why the table leaves it out of that row.",
+        topic="api-comparison", level=2),
+    mcq("The new deck says Google Maps JavaScript API was at version 3.63.10a (13-Jan-2026): '3.63 is the major/minor series, 10 the patch, and a/b/d are sub-patch identifiers'. What does the trailing 'a' mark?",
+        ["A sub-patch build: a small update or bug-fix build within patch 10 of the 3.63 series",
+         "Alpha quality, so it must not be used in production",
+         "A new major version",
+         "The API's region (Asia)"], 0,
+        "The slide calls it a sub-patch identifier.",
+        "Google adds a letter to tell builds of the same patch apart. It is a vendor convention, not part of strict Semantic Versioning, which allows only numeric X.Y.Z plus optional '-pre-release' and '+build' parts. The useful exam point: 3 = major, 63 = minor, 10 = patch.",
+        topic="semver", level=2),
+    out("""import re
+SEMVER = re.compile(r"^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)$")
+for v in ["1.9.0", "2.11.1", "1.09.0", "3.63.10a", "v2.0.0"]:
+    print(v, bool(SEMVER.match(v)))""",
+        ["1.9.0 True\n2.11.1 True\n1.09.0 False\n3.63.10a False\nv2.0.0 False",
+         "1.9.0 True\n2.11.1 True\n1.09.0 True\n3.63.10a False\nv2.0.0 False",
+         "1.9.0 True\n2.11.1 False\n1.09.0 False\n3.63.10a True\nv2.0.0 False",
+         "1.9.0 True\n2.11.1 True\n1.09.0 False\n3.63.10a False\nv2.0.0 True"], 0,
+        "Each part is 0 or a number that does not start with 0; nothing else is allowed.",
+        "The slide's examples 1.9.0 and 2.11.1 pass (11 is fine: parts are integers, not digits). 1.09.0 fails the no-leading-zeros rule, 3.63.10a has a letter in the patch, and 'v2.0.0' has a prefix: tags often say v2.0.0, but the version itself is 2.0.0.",
+        topic="semver", level=3),
+    out("""BREAKING = {"format", "type", "rename", "remove", "new-required"}
+changes = [("price: string -> int", "type"),
+           ("add optional 'language' filter", "add-optional"),
+           ("rename /authors to /writers", "rename"),
+           ("fix rounding in totals", "fix"),
+           ("new required field 'isbn' on POST", "new-required")]
+breaking = [name for name, kind in changes if kind in BREAKING]
+print(len(breaking), "-> MAJOR" if breaking else "-> MINOR/PATCH")""",
+        ["3 -> MAJOR", "1 -> MAJOR", "5 -> MAJOR", "0 -> MINOR/PATCH"], 0,
+        "Match each change against the slide's breaking-change list.",
+        "The slide's list: changing the data format, changing a data type, renaming a resource, removing resources/properties/methods, and adding a new required request field. Three of the five changes are on it, so the release is a MAJOR bump. The optional filter (MINOR) and the rounding fix (PATCH) ride along in the same major release.",
+        topic="api-versioning", level=3),
+    mcq("In the slides' movies API, a client built against 2.0.0 upgrades to 2.1.0, and another client still on 1.1.1 tries 2.1.0. What does semver promise?",
+        ["The 2.0.0 client keeps working (2.1.0 only adds backward-compatible features); the 1.1.1 client has no such promise, because 2.0.0 broke compatibility",
+         "Both keep working, because 2.1.0 'maintains backward compatibility with the previous version'",
+         "Neither works, because every minor version is breaking",
+         "Only the 1.1.1 client works"], 0,
+        "Compatibility is promised within a MAJOR line, not across it.",
+        "The slide says 2.1.0 'maintains backward compatibility with the previous version': that means 2.0.0, its own major line. 2.0.0 switched data format and endpoints, so 1.x clients must migrate first. Reading 'previous version' as 'every earlier version' is the trap.",
+        topic="semver", level=3,
+        diagram="""
+1.0.0 -> 1.1.0 -> 1.1.1 | 2.0.0 -> 2.1.0 -> 2.1.1
+   compatible within    |   compatible within
+         <-- breaking boundary -->
+"""),
+    mcq("A Bengaluru team adds an optional `language` query filter to its movies API and, in the same release, fixes a bug in the search ranking. The slide says a patch 'introduces non-breaking functionality'. Current version 1.4.2. Which version is right by semver?",
+        ["1.5.0: new backward-compatible functionality is a MINOR bump (the fix rides along); a PATCH may contain only bug fixes",
+         "1.4.3: both changes are non-breaking, so the slide's patch rule covers them",
+         "2.0.0: any new parameter is breaking",
+         "1.5.1: one bump for the feature and one for the fix"], 0,
+        "The slide's patch wording is looser than semver.org.",
+        "semver.org: PATCH = backward-compatible bug fixes only; MINOR = new backward-compatible functionality (may include fixes) and resets PATCH. The slide's phrase 'introduces non-breaking functionality' for patches is a wording slip; follow the standard. Clients pinning ~1.4 (patches only) should not receive new features unannounced.",
+        topic="semver", level=3),
+    mcq("The slide says that for a major version 'your URI would denote the breaking changes ... the version number is what you use to route to the correct host'. How is that usually built?",
+        ["An API gateway or load balancer routes /v1/... to the deployment running v1 and /v2/... to the one running v2, so both run side by side until v1 is retired",
+         "One server reads the version and rewrites v2 responses into v1 format forever",
+         "Clients must change DNS names for every minor release",
+         "The version in the URI is decorative; one host serves everything"], 0,
+        "Two major versions, two backends, one front door.",
+        "Path-based routing at the gateway lets the old and new major versions be separate deployments with their own release cycles. Clients move from /v1 to /v2 at their own pace, which is the point of versioning on the slide. Minor and patch releases go out behind the same path, because they are compatible.",
+        topic="api-versioning", level=3,
+        diagram="""
+            +--> /v1/* --> movies-api v1.4.2 pods
+client --> gateway
+            +--> /v2/* --> movies-api v2.1.1 pods
+"""),
+    mcq("A Pune startup with three developers has an existing REST backend and DynamoDB tables, and wants a GraphQL API for its new app quickly. Following the AWS options on the slides, which fits better and why?",
+        ["Option 1, AppSync: managed GraphQL with resolvers to DynamoDB and HTTP back ends, so the small team runs no GraphQL servers; self-managed suits teams needing custom server logic or plugins and willing to operate it",
+         "Option 2, self-managed, because managed services cannot reach DynamoDB",
+         "Neither: GraphQL cannot sit in front of an existing REST backend",
+         "gRPC, because it is the slide's choice for browser apps"], 0,
+        "Who carries the operations work?",
+        "AppSync takes away servers, scaling, auth integration and subscriptions plumbing; you pay per request and accept its resolver model. Self-managed (for example a Node or Python GraphQL server on Lambda or containers) gives full control at the cost of running it. GraphQL over existing REST services is in fact the slide's motivating use: one query fanning out to several back ends.",
+        topic="graphql-basics", level=3),
+    mcq("The new deck's calculator.proto declares `rpc Multiply (MultiplyRequest) returns (MultiplyResponse) {}` but the message further down is spelled `message MultipleResponse { double result = 1; }`. What happens when you run protoc?",
+        ["protoc fails with an error that MultiplyResponse is not defined: an rpc's types must name messages that exist",
+         "protoc guesses the closest name and compiles",
+         "It compiles, and Multiply returns an empty message",
+         "It compiles, and the error appears only when a client calls Multiply"], 0,
+        "The .proto is a contract the compiler checks, like a typed language.",
+        "Type names in a .proto are resolved at compile time, so a typo fails the build before any code is generated, the same way a missing class fails javac. That is a benefit of schema-first contracts: mismatches show up at build time, not as runtime surprises. (The slide also uses `int`, which is not a proto3 type.)",
+        topic="grpc-protobuf", level=3),
+    out("""user = {"id": "123", "name": "Asha", "email": "asha@example.com",
+        "posts": [{"id": "p1", "title": "Monsoon", "likes": 40,
+                   "comments": [{"id": "c1", "content": "Nice", "author": "Asha"}]}]}
+def select(obj, shape):
+    if isinstance(obj, list):
+        return [select(o, shape) for o in obj]
+    return {k: select(obj[k], sub) if sub else obj[k] for k, sub in shape.items()}
+query = {"name": None, "posts": {"title": None, "comments": {"content": None}}}
+print(select(user, query))""",
+        ["{'name': 'Asha', 'posts': [{'title': 'Monsoon', 'comments': [{'content': 'Nice'}]}]}",
+         "{'id': '123', 'name': 'Asha', 'email': 'asha@example.com', 'posts': [{'title': 'Monsoon', 'comments': [{'content': 'Nice'}]}]}",
+         "{'name': 'Asha', 'posts': [{'id': 'p1', 'title': 'Monsoon', 'likes': 40}]}",
+         "{'name': 'Asha', 'posts': 'Monsoon', 'comments': 'Nice'}"], 0,
+        "Only the keys named in the query shape come back, at every level.",
+        "This mimics the slide's 'single request and all-inclusive reply': the nested query asks for name, each post's title and each comment's content, and gets exactly that shape (no email, likes or ids). The REST version needs three calls and returns every field of each resource.",
+        topic="graphql-fetching", level=2),
+    out("""rtt = 120                                       # mobile <-> server, ms
+work = {"user": 40, "posts": 60, "comments": 50}   # server-side time per step
+rest = sum(rtt + t for t in work.values())      # 3 calls, one after another
+graphql = rtt + sum(work.values())              # 1 call; resolvers still chain
+print(rest, graphql)""",
+        ["510 270", "270 510", "510 150", "390 270"], 0,
+        "Count the network round trips in each case.",
+        "On a 4G link from a Bengaluru phone each REST call pays the 120 ms round trip, and the calls are sequential because each needs the previous id: 3 x 120 + 150 = 510 ms. GraphQL pays one round trip; the user -> posts -> comments resolvers still run in order on the server, close to the data: 120 + 150 = 270 ms. GraphQL saves round trips, not server work.",
+        topic="graphql-fetching", level=3),
+    mcq("In the Strawberry demo, a Book type has `@strawberry.field def discounted_price(self) -> int: ...`. How does a client ask for it?",
+        ["query { books { title discountedPrice } }: the method is exposed as a field, and Strawberry converts snake_case names to camelCase by default",
+         "query { books { title discounted_price() } }: fields are called like functions",
+         "It cannot: only attributes, not methods, become GraphQL fields",
+         "With a mutation, because the field computes something"], 0,
+        "Two things: methods can be fields, and the naming convention changes.",
+        "@strawberry.field turns the method into a resolver for a field; the client never sees parentheses. Strawberry's default auto-camel-case maps discounted_price to discountedPrice to match GraphQL conventions, which is a common first surprise when a query for discounted_price fails validation. A computed read is still a query, not a mutation.",
+        topic="graphql-schema", level=3),
+    tf("Per the new deck, switching an API's response format from JSON to XML is a breaking change, even if every field keeps its name and meaning.", True,
+       "Can a JSON parser read XML?",
+       "Every client's parsing code assumes the format, so a format switch breaks them all. It is the first item on the slide's breaking-change list, and the movies example's 2.0.0 'may switch to a new data format' for the same reason. Offer the new format through content negotiation or a new major version instead.",
+       topic="api-versioning", level=2),
+    mcq("A Python ML scoring service and a Java order service must talk over gRPC. Following the slide on the proto file, how should the two teams share the contract?",
+        ["Keep the .proto in one shared place (a repo or package); each team runs protoc for its own language and never edits generated code by hand",
+         "The Python team sends its generated _pb2.py files to the Java team",
+         "Each team writes its own .proto from memory",
+         "Exchange JSON samples instead, since gRPC needs no schema"], 0,
+        "Language-neutral source, language-specific output.",
+        "The slide's point: define the API once in a language- and platform-neutral .proto, then generate message classes and client/server stubs for each language. Sharing generated Python code with a Java team is useless, and two hand-written .proto files will drift. Treat the .proto like an OpenAPI file: versioned, reviewed, the single source of truth.",
+        topic="grpc-protobuf", level=2,
+        analogy="Like a shared interface definition both teams compile against, instead of each copying the other's classes."),
+    mcq("A team moves 20 internal services to gRPC on Kubernetes behind a plain connection-level (L4) load balancer. One service has 3 pods, but dashboards show one pod at 100% CPU and two idle. What is the cause?",
+        ["gRPC keeps one long-lived HTTP/2 connection and multiplexes every call over it, and an L4 balancer balances connections, not calls; use request-level (L7) balancing or client-side balancing",
+         "Protocol Buffers are too slow to decode on two of the pods",
+         "HTTP/2 allows only one call at a time per pod",
+         "gRPC cannot run on more than one pod"], 0,
+        "What does the balancer see: connections or requests?",
+        "With HTTP/1.1 a client opens many short connections, so connection balancing spreads load. HTTP/2 is one persistent multiplexed connection: the balancer picks a pod once and all calls follow. This is the practical side of the slide's 'uses HTTP/2' line: fix with an L7 proxy or service mesh (Envoy, Linkerd) or gRPC client-side load balancing over the pod list.",
+        topic="grpc-streaming", level=4),
+    out("""from collections import Counter
+pods = ["pod-a", "pod-b", "pod-c"]
+per_connection = Counter()
+conn = {"client-1": pods[0]}            # one long-lived HTTP/2 connection
+for _ in range(9):
+    per_connection[conn["client-1"]] += 1
+per_request = Counter(pods[i % 3] for i in range(9))
+print(dict(per_connection), dict(per_request))""",
+        ["{'pod-a': 9} {'pod-a': 3, 'pod-b': 3, 'pod-c': 3}",
+         "{'pod-a': 3, 'pod-b': 3, 'pod-c': 3} {'pod-a': 3, 'pod-b': 3, 'pod-c': 3}",
+         "{'pod-a': 9} {'pod-a': 9}",
+         "{'pod-a': 3, 'pod-b': 3, 'pod-c': 3} {'pod-a': 9}"], 0,
+        "The connection is chosen once; requests are spread each time.",
+        "Balancing per connection sends all 9 calls down the one HTTP/2 connection to pod-a. Balancing per request (an L7 proxy or client-side round robin) spreads them 3/3/3. Same 9 calls, very different load.",
+        topic="grpc-streaming", level=4,
+        diagram="""
+L4: client ==one HTTP/2 conn==> pod-a (9 calls)   pod-b, pod-c idle
+L7: client -> proxy -> pod-a 3 | pod-b 3 | pod-c 3
+"""),
+    out("""from datetime import date
+sunset_v1 = date(2027, 3, 31)
+partners = {"PayKart": date(2027, 1, 15), "MediBook": date(2027, 4, 10),
+            "AgriLink": None, "TiffinBox": date(2027, 3, 31)}
+broken = [p for p, moved in partners.items() if moved is None or moved > sunset_v1]
+print(broken)""",
+        ["['MediBook', 'AgriLink']", "['MediBook']", "['MediBook', 'AgriLink', 'TiffinBox']", "[]"], 0,
+        "None means 'not migrated'; migrating on the sunset day itself is in time.",
+        "v1 switches off on 31-Mar-2027. A partner breaks if it has not moved to v2 by then: MediBook plans 10-Apr (late) and AgriLink has no plan. TiffinBox moves on the day (not later than the sunset), so it is fine. The slide's 'consumers upgrade at their own pace' only works inside a deprecation window like this; track who is still calling v1 before turning it off.",
+        topic="api-versioning", level=4),
+    mcq("A Bengaluru news app's GraphQL home-feed query is identical for every user and is sent as POST /graphql, so the CDN caches nothing and the origin takes 40,000 requests a minute at peak. Which change keeps GraphQL and gets CDN caching?",
+        ["Persisted queries sent as GET: the client sends a hash of a pre-registered query (e.g. GET /graphql?id=<hash>&variables=...), giving the CDN a stable URL to cache with normal Cache-Control",
+         "Switch every query to a mutation",
+         "Add more fields to the query so it is fetched less often",
+         "Move to gRPC, which browsers cache automatically"], 0,
+        "A CDN caches by URL, and only GETs.",
+        "The comparison slide gives request caching to REST because REST reads are GETs on distinct URLs. GraphQL can close the gap: register the query on the server, send only its hash with GET, and set Cache-Control on the reply. It also stops arbitrary expensive queries from the public. gRPC has no browser cache path at all.",
+        topic="api-comparison", level=4),
 ]

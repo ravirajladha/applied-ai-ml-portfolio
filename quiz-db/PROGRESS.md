@@ -69,7 +69,7 @@ Course-material quirks the explanations point out:
 
 Topics the slides barely cover use standard practice, flagged in each spec: differential privacy, Self-RAG token names, text-to-SQL safety.
 
-**Next (course banks):** all four course folders now have banks. Remaining: top up course banks when new material arrives (LLM sessions 4+, current-batch cloud-native slides/papers), and the Known follow-ups below. The edge Module 1 top-up is done; **next** is the Module 2+ edge slides when they arrive.
+**Next (course banks):** top up course banks as new material arrives. **next:** cloud-native Lecture 7+ decks (S7-15 subjects), then edge Module 2+ slides and the edge Lab 1 (`machine-learning-on-the-edge/assignments/lab-1-foundations-of-edge-ai/`), then LLM sessions 4+. Plus the Known follow-ups below.
 
 ## Course banks: NLP Applications (AIMLCZG519), started 16-Nov-2026
 
@@ -145,11 +145,11 @@ Section `cloudnative` under `courses`, with 9 subjects in structure.py, all `rea
 
 | Sessions | Subject | Count | Status |
 |----------|---------|-------|--------|
-| S1 | cnas-apis | 90 | done, pushed |
-| S1 | cnas-api-styles | 88 | done, pushed |
-| S2-3 | cnas-cloudnative | 85 | done, pushed |
-| S4-5 | cnas-data-pipelines | 100 | done, pushed |
-| S6-7 | cnas-ml-pipelines | 92 | done, pushed |
+| S1 | cnas-apis | 90 → 121 | done, pushed (top-up 06-Dec) |
+| S1 | cnas-api-styles | 88 → 118 | done, pushed (top-up 06-Dec) |
+| S2-3 | cnas-cloudnative | 85 → 120 | done, pushed (top-up 06-Dec) |
+| S4-6 | cnas-data-pipelines | 100 → 146 | done, pushed (top-up 06-Dec) |
+| S6-7 | cnas-ml-pipelines | 92 → 122 | done, pushed (top-up 06-Dec) |
 | S8 | cnas-ai-services | 98 | done, pushed |
 | S9-11 | cnas-llm-rag | 96 | done, pushed |
 | S12 | cnas-containers-k8s | 85 | done, pushed |
@@ -162,6 +162,13 @@ All 9 were pushed together in `ba42aa3` (834 questions, 8,922 total; the commit 
 - **AI services/LLM-RAG:** the SLM size range is outdated (the course's own demo SLM is ~3.8B). Temperature 0.5 "for grounding" confuses randomness with grounding. The QA stage uses a summarize chain. Fine-tuning is said to improve interpretability.
 - **IoT/analytics:** prescriptive analytics is captioned "what might happen?" (it is "what should we do?"). The box-plot whisker slides contradict each other (Tukey convention used). Woebot is listed as prescriptive (it is cognitive).
 
+**Current-batch top-up, 06-Dec-2026.** New material: this semester's Lecture 1, 2&3, 4 and 5&6 decks (280 slides), the session 4 and 5 transcripts, the learner's CS01-CS06 notes, the assigned paper "Hidden Technical Debt in ML Systems" (NIPS 2015) and the learner's Assignment 1 (Prefect Cloud pipeline + REST API + Postman). Extracts are in `C:/dev/quizdb-tools/cloud-src/new/`; the writer brief is `C:/dev/quizdb-tools/cloud-topup-brief.md`. +172 questions: cnas-apis +31 (new topic `api-testing`), cnas-api-styles +30, cnas-cloudnative +35, cnas-data-pipelines +46 (new topics `reliable-pipelines`, `pipeline-observability`), cnas-ml-pipelines +30 (new topic `ml-tech-debt`). Each spec has a "Current-batch top-up (Dec-2026)" section. Material slips the explanations state:
+- **Lecture 1:** the Calculator proto uses `int` (not a proto3 type) and returns `MultiplyResponse` but defines `MultipleResponse`. "3.63.10a" is Google's convention, not valid semver. The patch slide still says patches add non-breaking functionality. The response slide dropped 204 (the old questions keep it as a standard fact).
+- **Lecture 2&3:** the formula now has Agile in front (Agile + DevOps + Microservices + Containers + Cloud); the old-batch fill question is labelled as such. Prime Video left microservices for one workload (video-quality monitoring), not the whole service. "3,500 microservices per week" means deployments. CNCF counts are a dated snapshot.
+- **Lecture 5&6:** slide 41 says jobs run in a container (GitHub-hosted jobs run on a VM). The slide 36 main.yaml has mis-indented steps, an unused WORKSPACE_KEY, the non-existent `--workspace-key` option and `@v2` actions. Slides 62-89 repeat 42-61 with small differences (the fuller wording is used).
+- **Paper summary:** says NeurIPS (it was NIPS in 2015) and "5% ML code" (the paper says at most 5%, for systems built on generic packages).
+- **Assignment 1:** the median fill (1,397) has the same problem the report blames on the mean; all 11 blanks have tenure 0, so 0 is the faithful fill.
+
 Image-only slides (technologies pyramid, DevOps dimensions, DataOps architectures, Bedrock, IoT stacks) and handout-only topics (MMLU, RAG metrics, speech APIs, device APIs) were written from standard practice; each spec says which.
 
 ## Known follow-ups
@@ -169,7 +176,7 @@ Image-only slides (technologies pyramid, DevOps dimensions, DataOps architecture
 - New questions in dl-neuron and dl-loss-gd are about 42-45% `out`, and in plotting about 57% `out` (targets 35% / 30%). A later pass can turn some into code mcqs.
 - The Python core banks are too `out`-heavy (STANDARD.md wants about 35%). Round 3 appends conceptual mcq/tf/fill, never converts. Pass 1 (18-Nov-2026, `f1056e8`): +40 each to py-conditions (now 62% out), py-dicts (56%), py-strings (54%), py-lists (52%). Pass 2 (18-Nov-2026, `fc57c1c`): +40-41 each to py-classes (233, 51% out), py-variables (195, 48%), py-functions (190, 46%), py-loops (189, 44%), py-errors (208, 42%), py-basics (188, 42%), py-comprehensions (176, 41%). Pass 3 (18-Nov-2026, `2745db9`): +40 each to np-arrays (243, 37% out), np-operations (255, 35%), pd-dataframes (234, 50%), pd-cleaning (248, 52%). Pass 4 (19/20-Nov-2026, `c5fa429`): +40 each to py-conditions (231, 52% out), py-dicts (226, 46%), py-strings (233, 45%), py-classes (273, 43%), pd-cleaning (288, 45%), pd-dataframes (274, 42%). Pass 5 (21-Nov-2026, `a0a7e4f`): +30 py-conditions (261, 46% out), +30 py-lists (228, 45%), +40 plotting (192, 46%), +25 py-variables (220, 43%). Every bank is now at or below ~46% out. **Type-mix work is done** unless a later pass wants to push toward 35%. Remaining slightly high: py-functions 46%, dl-loss-gd 45%. Unrun facts to spot-check: PyTorch `state_dict` aliasing, `model.eval()` vs `no_grad()`, forward-hook `handle.remove()` (py-loops/py-functions L4), TabError and stale .pyc answers (py-basics L4).
 - Python 3.12+ `sum()` of floats is compensated: `sum([0.1]*10) == 1.0` is True. Explanations must contrast it with a `+=` loop.
-- Cloud-native banks use old-batch slides only (no papers). When current slides or papers arrive, top up the `cnas-*` subjects. Edge Module 1 slides are in (17-Nov); top up the other `edge-*` subjects as the Module 2+ slides arrive.
+- Cloud-native: S1-S6 are topped up from current-batch material (06-Dec-2026). Still old-batch only: cnas-ai-services, cnas-llm-rag, cnas-containers-k8s, cnas-iot-analytics. Top them up when the Lecture 7+ decks and transcripts arrive. There are still no past papers. Edge Module 1 slides are in (17-Nov); top up the other `edge-*` subjects as the Module 2+ slides arrive.
 
 ## Log
 | Date | What happened |
@@ -189,3 +196,4 @@ Image-only slides (technologies pyramid, DevOps dimensions, DataOps architecture
 | 18-Nov-2026 | Round 3 pass 3: +160 conceptual mcq/tf/fill across np-arrays, np-operations, pd-dataframes, pd-cleaning. 9,591 total. Pushed `2745db9`, DB reloaded (student row kept). |
 | 20-Nov-2026 | Edge webinar 1 top-up (+60 across edge-deployment/optimization/benchmarking) and round 3 pass 4 (+240 conceptual mcq/tf/fill across py-conditions, py-dicts, py-strings, py-classes, pd-cleaning, pd-dataframes). 9,891 total. Pushed `c5fa429`, DB reloaded (student row kept). |
 | 21-Nov-2026 | Round 3 pass 5: +125 conceptual mcq/tf/fill across py-conditions, py-lists, plotting, py-variables. 10,016 total. Pushed `a0a7e4f`, DB reloaded (student row kept). |
+| 06-Dec-2026 | Cloud-native current-batch top-up (Lectures 1-6, S4-5 transcripts, CS01-06 notes, tech-debt paper, Assignment 1): +172 across cnas-apis, cnas-api-styles, cnas-cloudnative, cnas-data-pipelines, cnas-ml-pipelines; 4 new topics. 10,188 total. Pushed HASH, DB reloaded (student row kept). |

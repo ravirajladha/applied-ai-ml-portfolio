@@ -17,6 +17,7 @@
 | 8 | `covid-demo` | The MLflow Covid demo and its metrics summary | the demo's four functions | reading the metrics summary | recomputing metrics from the confusion matrix | why the summary's equal P/R/F1 hides a 4% recall |
 | 9 | `sagemaker` | Amazon SageMaker: Canvas vs Studio, Data Wrangler, AutoML, registry, endpoints | SageMaker as a managed MLOps platform | Canvas (no-code) vs Studio (IDE) | the Canvas flow select -> build -> analyze -> predict -> deploy; endpoints | MLflow vs SageMaker for a given team |
 | 10 | `api-ml-pipelines` | API-driven ML pipelines: training, deployment, monitoring, scalability | serving a model behind a REST API | request/response payloads; training via API | autoscaling arithmetic, ₹ endpoint cost, monitoring hooks | retraining triggers and safe promotion through APIs |
+| 11 | `ml-tech-debt` | Hidden technical debt in ML systems (Sculley et al., NIPS 2015) | the central claim; CACE; ML code is the small box | entanglement, undeclared consumers (visibility debt), the four underutilised-dependency kinds, direct vs hidden feedback loops, glue code, pipeline jungles, dead codepaths | leave-one-feature-out, correction cascades, unstable dependencies, prediction bias, learned thresholds, config diffs, action limits, POD-type smell | hidden and direct loops in real products, undeclared consumers of run artifacts, transitive closure of data dependencies, ensemble entanglement |
 
 ## Must-know facts
 - ML has three changing variables, data, model and code; plain software has only code (Fowler's CD4ML).
@@ -34,6 +35,9 @@
 - System metrics (CPU, memory, GPU, network, disk) describe the machine during the run, not the model's quality, and system memory % is for the whole machine.
 - SageMaker Canvas is low-code/no-code for analysts; SageMaker Studio is a full ML IDE (notebooks, experiments, debugging, automatic tuning). Canvas flow: select dataset -> build -> analyze -> predict -> deploy to an endpoint; SageMaker Model Registry catalogs versions.
 
+- Sculley et al. (2015): ML is fast to build and deploy but expensive to maintain; ML code is a small box inside a large system (at most ~5% ML code in a mature system); CACE: Changing Anything Changes Everything.
+- The paper's debt areas: entanglement, correction cascades, undeclared consumers; unstable and underutilised data dependencies (legacy, bundled, epsilon, correlated features); direct and hidden feedback loops; glue code, pipeline jungles, dead experimental codepaths, abstraction debt, smells (plain-old-data, multiple-language, prototype); configuration debt; fixed thresholds; monitoring of prediction bias, action limits and upstream producers.
+
 ## Common traps (each one must have at least one question)
 - Thinking CI on code alone catches every ML regression -> new data can break a model with no code change.
 - Logging accuracy per epoch as a param -> metrics are numeric and have history; params are inputs.
@@ -46,6 +50,11 @@
 - Hard-coding 'version 7' in the serving app -> use an alias or stage so promotion and rollback need no redeploy.
 - Canvas vs Studio swapped -> Canvas is no-code; Studio is the IDE.
 - Scaling an endpoint on average traffic -> size for peak with headroom.
+
+- Treating fast shipping as proof of low debt -> the paper says speed often creates debt and its cost shows later.
+- Promoting the model with the highest accuracy on 26.5% churn -> gate on recall and AUC against an approved baseline.
+- Auto-promoting every retrain after drift -> CS06: no automated retraining without validation and approval.
+- An upstream team's 'fix' assumed harmless -> unstable data dependency; pin a versioned copy.
 
 ## Interview angle
 1. **"Why is MLOps harder than DevOps?"** Three things change, data, model and code; a model can degrade with no code change, so you version data and models, track experiments and monitor predictions, not just uptime.
@@ -65,3 +74,18 @@
 - No past papers; scenario style modelled on BITS WILP papers (Bengaluru food delivery, Pune smart city, agritech cooperative, ₹ costs, by-hand computations).
 - **Standard practice (slides thin or image-only):** the MLOps lifecycle and component list (Databricks glossary: EDA, data prep and feature engineering, training and tuning, review and governance, inference and serving, monitoring, automated retraining), tool-landscape categories, MLflow param immutability, metric steps, experiment/run structure, registry aliases vs deprecated stages, models:/ URIs and the /invocations REST payload (MLflow documentation), SageMaker endpoints, and the whole api-ml-pipelines topic (autoscaling, payloads, retraining triggers). Snippets simulate the tracker and registry with dicts; nothing imports mlflow.
 - **Course-material notes:** (1) the Covid metrics summary is internally inconsistent: TP=2, TN=192, FP=1, FN=48 gives accuracy 194/243 = 0.798, not 0.785, and positive-class precision 0.667, recall 0.04, F1 about 0.08; precision = recall = F1 = accuracy only happens with micro-averaging, so the summary hides that the model finds almost no positives. (2) The summary's "the model used 94.3% of the system's memory" and "22.4% CPU" are system-wide readings sampled during the run, not the model's own usage. (3) The transformer table's base-encoder row, "12 encoder & 768 hidden layers", means 12 encoder layers with a hidden size of 768 (and 24 layers / 1024 for Large), not 768 layers. (4) MLflow model-registry stages are deprecated since MLflow 2.9 in favour of aliases and tags; questions teach both.
+
+### Current-batch top-up (Dec-2026)
+30 new questions (4 L1, 9 L2, 10 L3, 7 L4) and the new topic `ml-tech-debt`:
+- Sculley et al., "Hidden Technical Debt in Machine Learning Systems" (NIPS 2015), the assigned reading (`cloud-src/new/paper-tech-debt.txt`) and its API-driven summary: the central claim, Cunningham's debt metaphor, Figure 1 (ML code is the small box), CACE and entanglement (including the ensemble caveat), correction cascades and the improvement deadlock, undeclared consumers (visibility debt).
+- Data dependencies: unstable signals and versioned frozen copies; underutilised features (legacy, bundled, epsilon, correlated) and leave-one-feature-out; the transitive closure of data dependencies computed by hand.
+- Feedback loops: direct (a retention campaign corrupting its own churn labels) and hidden (two systems on one page; recommender vs discount model).
+- Anti-patterns: glue code (wrap packages behind common APIs), pipeline jungles, dead experimental codepaths (Knight Capital, $465M in 45 minutes), the plain-old-data type smell and typed request/response schemas.
+- Configuration debt (diffing two model configs), fixed thresholds learned on held-out data, monitoring by prediction bias and action limits, and the paper's five questions for measuring debt.
+- CS06 section 11 "Models and artifacts": run ID and timestamp on every artifact, comparing candidates with an approved baseline, no automated retraining without validation and approval.
+- Assignment 1 section 9 for scenarios: logistic regression retrained every run with metrics in the run manifest, recall as the headline metric on 26.5% churn, a baseline promotion gate, POST /predict returning run_id and rejecting unknown fields (422), and the "serve the latest model" debt. Existing metric-computation questions were not repeated.
+- Errors and contradictions found:
+  - The summary file calls the venue "NeurIPS 2015"; in 2015 the conference was still named NIPS (renamed in 2018).
+  - The summary says "a mature system can be about 5% ML code and 95% glue code"; the paper says "at most 5% ML code and at least 95% glue code", and in the specific context of building around generic packages. The questions use the paper's wording.
+  - The plain-text extract of the paper drops the prime and epsilon symbols (m'a, A', epsilon-features appear as "ma", "A", "-Features"), so correction cascades and epsilon features read wrongly in the extract; the questions follow the published paper.
+  - Assignment 1's POST /predict serves whichever model the latest run produced, with no promotion gate; fine for coursework, but it is exactly the CACE-in-production risk the paper and CS06 warn about, so one L4 question uses it as the "what would you change" scenario.

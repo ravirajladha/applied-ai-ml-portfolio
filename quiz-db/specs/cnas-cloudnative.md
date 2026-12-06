@@ -77,3 +77,22 @@
 - No past papers; scenario style modelled on BITS WILP papers (Bengaluru food-delivery startup, Pune smart-city, agritech cooperative, ₹ costs).
 - **Standard practice (slides thin or image-only):** service mesh (sidecar, data/control plane, mTLS, retries, traffic split), the twelve-factor app, the CNCF landscape, the DevOps loop stages and team topologies, GitOps pull vs push and drift, serverless pricing (GB-seconds) and the 15-minute Lambda limit, chained availability, and container density are written from R3 Cloud Native Patterns, the twelve-factor site and vendor documentation. The technologies pyramid and the DevOps dimensions slides are images in the extract, so they are tested only through the text around them.
 - **Slide notes:** the slide's "Lambda keeps containers alive for 30-45 minutes" is an observation, not a documented guarantee; AWS does not publish an idle timeout and it is often much shorter, so questions treat the window as a given number in a scenario. The Twitter "3/week" figure is dated. GitOps was coined by Alexis Richardson (the slide spells it "Richarson").
+
+### Current-batch top-up (Dec-2026)
+35 new questions (7 L1, 9 L2, 11 L3, 8 L4) from this semester's Lecture 2-3 deck (`cloud-src/new/lec2-3.txt`, 72 slides) and the learner's CS02-03 revision notes:
+- The evolution formula now reads **Agile** + DevOps + Microservices + Containers + Cloud (Oracle); the three cloud-native technologies (CI, orchestrators, container engines).
+- Examples of cloud-native apps: Netflix (microservices in 2016), Uber (4,000+ microservices monitored with Prometheus), Airbnb (65,000 cities, ~3,500 microservice deployments a week by 2017).
+- CNCF: vendor-neutral, part of the Linux Foundation; graduated (Kubernetes, Argo CD, Envoy, Helm, Prometheus) vs incubating (gRPC, Thanos, OpenTelemetry); Envoy as the mesh sidecar.
+- Case studies: Flipkart Big Billion Day 2014 (crash, money deducted but no order, vanished carts) and Hotstar's 25.3 M concurrent viewers: saga/idempotency fixes, durable carts and stock holds, a bounded queue with load shedding, pre-scaling by hand, graceful degradation, Lambda concurrency by Little's law. The slides only pose the questions; the answers are standard practice.
+- Amazon Prime Video's move from microservices + serverless back to a single process on EC2/ECS (90% cost cut): when to split and when to keep together.
+- The slide's serverless MCQs (VM service is not part of the stack), the CI/CD goals (reduce cost, save time, mitigate risk in small pieces) with a by-hand small-batch risk computation, local unit tests as an additional check.
+- GitOps: GitLab and Atlassian definitions and every row of the tooling table (IaC: Terraform, Pulumi, CloudFormation, SAM; config managers incl. Helm; registries incl. GHCR; Nomad; Jenkins X); laptop `terraform apply` is not GitOps.
+- Containers: the singer analogy and where it breaks (the host kernel), Kubernetes written in Go.
+- Errors and contradictions found:
+  - The new deck's formula adds Agile; the old deck's formula (DevOps + Microservices + Containers + Cloud) is still tested by an older question, so both forms appear; the questions name which deck they quote.
+  - The Prime Video slide says the "streaming service" ditched microservices; in fact it was one workload (the video-quality monitoring tool) and the 90% cut applies to that workload's infrastructure cost. The questions say so.
+  - "Airbnb deploys 3,500 microservices per week" is loose wording; it means about 3,500 deployments a week.
+  - The CNCF counts (24 graduated, 37 incubating) are a dated snapshot; the questions test the categories, not the counts.
+  - Slide title "Flipkart Big Billion Dollar Day" should be "Big Billion Day".
+  - The cloud-based slide lists "zero downtime" as an advantage gained without redesign; a lifted-and-shifted monolith does not get zero downtime by itself (it still needs redundant instances and rolling releases).
+  - Carried over from the old deck: the 30-45 minute Lambda warm window and the "Richarson" spelling.

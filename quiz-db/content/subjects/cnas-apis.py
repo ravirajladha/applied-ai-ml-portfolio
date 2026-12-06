@@ -12,6 +12,7 @@ TOPICS = [
     ("rest-design", "REST resource design, benefits and drawbacks"),
     ("openapi", "OpenAPI (formerly Swagger)"),
     ("api-lifecycle", "The bookstore API lifecycle with FastAPI"),
+    ("api-testing", "Testing APIs: curl, Postman collections, variables and negative tests"),
 ]
 
 QUESTIONS = [
@@ -788,4 +789,273 @@ print(rest_calls, rest_calls * latency_ms)""",
        "One is a document format, the other renders it.",
        "The OpenAPI Specification is the standard for describing an API. Swagger UI is a tool that reads an OpenAPI document and renders interactive docs (what FastAPI shows at /docs). Swagger Editor, Prism and OpenAPI Generator are other tools built on the same spec.",
        topic="openapi", level=2),
+    # ============================================ Current-batch top-up (Dec-2026)
+    # Lecture 1 (this semester) and Assignment 1 (Prefect Cloud REST API, own FastAPI service, Postman)
+    mcq("This semester's Lecture 1 adds a note to the second API definition: 'the application will be exposed as a set of APIs [API-first approach]'. What does API-first mean?",
+        ["The API contract (endpoints, inputs, outputs) is designed and agreed before the implementation, and every feature of the app is reached through an API",
+         "The API is written first and the database is never designed",
+         "The first API call of the day is free",
+         "Only the front end is built first; the API comes later"], 0,
+        "First = before what?",
+        "API-first treats the API as the product: you design the contract, get it reviewed, and only then build the code behind it, so web, mobile and partner clients all use the same doors. The tempting reading 'write some endpoints first' misses the point: the design comes before the code. It is the idea behind design-first OpenAPI work.",
+        topic="api-basics", level=1,
+        analogy="Like agreeing a building's floor plan and door positions with the tenants before pouring concrete."),
+    tf("The new Lecture 1 deck lists AWS SQS alongside RabbitMQ and Apache Kafka as examples of asynchronous (message broker) APIs.", True,
+       "Simple Queue Service.",
+       "SQS (Amazon Simple Queue Service) is a managed message queue: a producer puts a message on it and carries on; a consumer picks it up later. That is exactly the non-blocking pattern the slide calls asynchronous, as opposed to REST, gRPC and GraphQL, where the caller waits for the reply.",
+       topic="sync-async", level=1),
+    mcq("The 'Try it!' slide runs `curl -X GET \"https://jsonplaceholder.typicode.com/posts\"`. Which reading of this command is right?",
+        ["Method GET, endpoint https://jsonplaceholder.typicode.com/posts, and the response is a list of posts in JSON",
+         "Method POST, because curl always posts; the response is an HTML page",
+         "The endpoint is 'curl', and -X GET is the request body",
+         "It creates a new post called 'posts' on the server"], 0,
+        "-X sets the method.",
+        "curl is a command-line HTTP client. -X GET picks the method, the quoted URL is the endpoint, and the server replies with JSON. The slide uses it to show the three HTTP API components (endpoint, request, response) in one line; Postman or Fiddler do the same in a GUI.",
+        topic="api-testing", level=1,
+        diagram="""
+curl -X GET  "https://jsonplaceholder.typicode.com/posts"
+     ------  --------------------------------------------
+     method  endpoint (URL of the collection)
+<- 200 OK  [ {"id": 1, "title": ...}, ... ]   (JSON)
+"""),
+    mcq("What is Postman, which the slides suggest for trying HTTP APIs (with Fiddler as another option)?",
+        ["A GUI tool to build and send HTTP requests, see the status, headers and body, save requests in collections and attach automated tests",
+         "A message broker like Kafka",
+         "A specification format like OpenAPI",
+         "A web server that runs FastAPI apps"], 0,
+        "It sends requests, it does not serve them.",
+        "Postman is an HTTP client with a UI: you pick the method, URL, headers and body, press Send and inspect the response. Requests can be grouped into collections, use variables, and carry JavaScript test scripts, which is how Assignment 1 tested both Prefect Cloud and its own service. It is a tool, not a server or a spec.",
+        topic="api-testing", level=1),
+    fill("The self-study slide names a specification for event-driven (asynchronous) APIs, the counterpart of OpenAPI for message brokers and events. It is the ____ specification.", "AsyncAPI",
+         "Async + API.",
+         "OpenAPI describes request-response HTTP APIs; AsyncAPI describes channels, messages and events for brokers such as Kafka or RabbitMQ. The slide lists it as 'mainly used for Event Driven Architectures', which matches the async half of the sync-vs-async slide.",
+         topic="openapi", level=1),
+    mcq("The self-study slide sends you to the Swagger Petstore at editor.swagger.io. What is it?",
+        ["A sample API described in OpenAPI 3.0, opened in the Swagger Editor so you can read the spec's JSON/YAML structure next to the rendered docs",
+         "A real online pet shop that sells through an API",
+         "A gRPC demo service",
+         "A GraphQL playground"], 0,
+        "Swagger = tools around OpenAPI.",
+        "The Petstore is the standard demo document for OpenAPI: paths such as /pet/{petId}, operations, parameters, schemas and responses. Swagger Editor shows the spec on the left and the interactive docs on the right, which is the same pairing FastAPI gives you with /openapi.json and /docs.",
+        topic="openapi", level=1),
+    tf("The REST slide notes that suitable permissions are required for POST, PUT and DELETE operations, but not usually for plain GET reads of public data.", True,
+       "Which methods change data?",
+       "Methods that change server state (create, update, delete) need the caller to be authenticated and authorised; public reads may be open. That is also why a state-changing GET is so dangerous: it slips past the permission checks people put on the writing methods.",
+       topic="rest-architecture", level=1),
+    mcq("Assignment 1 reads Prefect Cloud data over REST. Every call carries one header for authentication. Which one?",
+        ["Authorization: Bearer <PREFECT_API_KEY>",
+         "Content-Type: application/json",
+         "Accept: <PREFECT_API_KEY>",
+         "X-Workspace: <workspace id>"], 0,
+        "The same header the slides use for Bedrock's access token.",
+        "Prefect Cloud uses bearer-token auth: the API key goes in the Authorization header as 'Bearer <key>'. The account and workspace IDs are part of the base URL, not headers. Content-Type describes the body and Accept the wanted reply format; neither authenticates you.",
+        topic="http-components", level=1),
+    mcq("Prefect Cloud's REST API reads one flow with GET /flows/{id}, but lists flows with POST /flows/filter and a JSON body such as {\"limit\": 50}. Why is a read done with POST?",
+        ["The list call takes a rich, nested filter (states, deployment ids, sort, limit) that fits a JSON body; GET bodies have no defined meaning and are often dropped, so the API uses POST to a /filter action",
+         "Because POST is the only method allowed with a Bearer token",
+         "Because GET cannot return a list",
+         "Because POST responses are cached by browsers and GET responses are not"], 0,
+        "Look at the size and shape of the filter.",
+        "A filter like {\"flow_runs\": {\"state\": {\"type\": {\"any_\": [...]}}}, \"deployments\": {...}, \"sort\": ...} is awkward to squeeze into a query string, and a body on GET is not reliably supported. The trade-off: these POSTs are not cacheable by HTTP caches and generic tools do not treat them as safe. In the exam, 'POST means create' is the slide rule; real APIs bend it for search.",
+        topic="http-methods", level=2,
+        diagram="""
+one object : GET  /flows/{id}            (no body)
+a list     : POST /flows/filter  {"limit": 50, "sort": ...}
+              -> 200 [ {id, name, tags, created}, ... ]
+"""),
+    mcq("In Assignment 1, POST /flow_runs/filter with the body {\"limit\": \"many\"} came back from Prefect Cloud with status 422. What does that tell the client?",
+        ["The JSON was well formed but failed validation (limit must be an integer): fix the request, do not retry it as is",
+         "The server crashed; retry in a few seconds",
+         "The API key is wrong",
+         "The flow-runs resource does not exist"], 0,
+        "4xx, and the body parsed fine.",
+        "422 Unprocessable Content means 'I understood the syntax, but the values break the schema'. Prefect's body even echoes exception_detail and request_body to show which field failed. It is a client error, so retrying the same body fails again; a 5xx would be the case to retry. 401 is the wrong-key case and 404 the unknown-id case in the same negative tests.",
+        topic="status-codes", level=2),
+    mcq("Assignment 1's Postman requests use {{base_url}}, {{api_key}} and {{service_url}}, whose values live in a Postman environment, not in the collection. Why split them that way?",
+        ["The same 20 requests can run against another workspace or a deployed service by switching environments, and the secret key stays out of the collection file that is shared and committed",
+         "Postman cannot store URLs inside a request",
+         "Environments make the requests run faster",
+         "Variables are required for any request that has a body"], 0,
+        "What changes between machines, and what must not be shared?",
+        "Collection = the test suite; environment = the config. The repo commits only an example environment with an empty api_key marked secret; each person fills in their own copy. Hard-coding the key into the requests would leak it with the collection, and hard-coding the URL would tie every request to one workspace.",
+        topic="api-testing", level=2,
+        analogy="Like a .env file next to your code: same app, different settings per machine, secrets never in the repo."),
+    tf("In the assignment's collection, the 'List flows' test script runs `pm.collectionVariables.set('flow_id', f.id)`, and the next request is GET {{base_url}}/flows/{{flow_id}}. So the requests must run in order for the chained request to work.", True,
+       "Where does flow_id get its value?",
+       "Chained variables pass data from one response into a later request: list flows -> save the id -> fetch that flow. Run the 'Get flow by id' request on its own in a fresh collection and flow_id is still empty. That is why the collection runner executes requests top to bottom, and why the ids for deployment and flow run are saved the same way.",
+       topic="api-testing", level=2),
+    fill("In Postman, a variable is used inside a URL or body by wrapping its name in double ____ braces, as in {{base_url}}/health.", "curly",
+         "The { } kind.",
+         "Postman replaces {{name}} with the current value from the request, collection, environment or global scope before sending. An unknown or empty variable is sent as-is or as an empty string, which is a common reason for a surprising 404.",
+         topic="api-testing", level=2),
+    out("""results = [("health", 200, 200), ("list flows", 200, 200),
+           ("wrong key", 401, 401), ("unknown flow", 404, 404),
+           ("bad body", 422, 400), ("predict", 200, 200)]
+failed = [name for name, want, got in results if want != got]
+print(f"{len(results) - len(failed)}/{len(results)} passed", failed)""",
+        ["5/6 passed ['bad body']", "6/6 passed []", "4/6 passed ['wrong key', 'unknown flow']", "5/6 passed ['bad body', 'wrong key']"], 0,
+        "A negative test passes when the error code is the expected one.",
+        "Each tuple is (name, expected, actual). The 401 and 404 cases pass because an error was expected and the right error came back. Only 'bad body' fails: the test expected 422 and got 400. Negative tests check that the API fails in the documented way, not that it never fails.",
+        topic="api-testing", level=2),
+    mcq("The ChurnOps service builds its request schema with Pydantic `extra=\"forbid\"`. A client sends POST /predict with the key \"MonthlyCharge\" (missing the final s). What happens, and why is that the better design?",
+        ["422, naming the unknown field: otherwise the typo would be silently ignored, MonthlyCharges would be imputed, and the client would get a confident but wrong prediction",
+         "200, because unknown fields are always ignored in JSON APIs",
+         "500, because the model cannot handle the field",
+         "404, because the field does not exist"], 0,
+        "Loud failure vs silent wrong answer.",
+        "Every customer field is optional (a missing value is filled exactly as in training), so a typo would not trip a 'required' check. Forbidding extras turns the typo into a 422 the client can see and fix. For an ML endpoint a silent wrong prediction is worse than an error, because nothing alerts anyone.",
+        topic="status-codes", level=3),
+    out("""ALLOWED = {"tenure": float, "MonthlyCharges": float, "Contract": str}
+def validate(body):
+    errors = []
+    for key, value in body.items():
+        if key not in ALLOWED:
+            errors.append(f"{key}: extra field not permitted")
+        elif ALLOWED[key] is float and not isinstance(value, (int, float)):
+            errors.append(f"{key}: not a number")
+    return (422, errors) if errors else (200, [])
+print(validate({"tenure": 2, "MonthlyCharge": 70.7, "Contract": "Month-to-month"}))
+print(validate({"tenure": "two", "Contract": "Two year"}))""",
+        ["(422, ['MonthlyCharge: extra field not permitted'])\n(422, ['tenure: not a number'])",
+         "(200, [])\n(422, ['tenure: not a number'])",
+         "(422, ['MonthlyCharge: extra field not permitted'])\n(200, [])",
+         "(200, [])\n(200, [])"], 0,
+        "The int 2 is a number; the string 'two' is not.",
+        "This mimics the service's Pydantic model: unknown keys are rejected (extra=forbid) and text in a numeric field fails (the assignment's 'wrong type in predict -> 422' Postman test). Both bodies get 422 with a list of reasons, like FastAPI's detail array.",
+        topic="api-testing", level=3),
+    out("""import re
+routes = [("/runs/{run_id}", "get_run"), ("/runs/latest", "latest_run")]
+def match(path):
+    for pattern, name in routes:
+        rx = "^" + re.sub(r"\\{\\w+\\}", r"([^/]+)", pattern) + "$"
+        if re.match(rx, path):
+            return name
+print(match("/runs/latest"), match("/runs/20261130T101500Z-a1b2"))""",
+        ["get_run get_run", "latest_run get_run", "get_run latest_run", "None get_run"], 0,
+        "Routes are tried in the order they were declared.",
+        "Like FastAPI/Starlette, the first matching route wins. Here /runs/{run_id} is declared first, so 'latest' is captured as a run id and latest_run is never reached (the real service would answer 404 'run latest not found'). ChurnOps declares /runs/latest before /runs/{run_id} for exactly this reason: fixed paths before parameterised ones.",
+        topic="rest-design", level=3),
+    out("""variables = {"base_url": "https://api.example/ws", "flow_id": ""}
+flows = [{"id": "f-91", "name": "etl-demo"}]
+f = next((x for x in flows if x["name"] == "churn-pipeline"), None)
+if f:
+    variables["flow_id"] = f["id"]
+url = "{{base_url}}/flows/{{flow_id}}"
+for k, v in variables.items():
+    url = url.replace("{{" + k + "}}", v)
+print(url)""",
+        ["https://api.example/ws/flows/", "https://api.example/ws/flows/f-91",
+         "https://api.example/ws/flows/{{flow_id}}", "https://api.example/ws/flows/churn-pipeline"], 0,
+        "Was flow_id ever set?",
+        "The list did not contain 'churn-pipeline', so the chained variable kept its empty initial value and the next request hits /flows/ instead of /flows/<id>. In Postman this shows up as a confusing 404 or 405 on a later request. Fix: assert in the earlier test that the item was found (the assignment's 'churn-pipeline flow exists' test does this), so the run fails at the real cause.",
+        topic="api-testing", level=3,
+        diagram="""
+List flows   --save flow_id-->   Get flow {{flow_id}}
+  (not found: flow_id = "")      GET .../flows/   <- wrong
+"""),
+    out("""calls_ms = {"health": 340, "flows": 410, "deployments": 380, "flow_runs": 480,
+            "task_runs": 450, "logs": 470, "artifacts": 330}
+sequential = sum(calls_ms.values())
+parallel = calls_ms["health"] + max(v for k, v in calls_ms.items() if k != "health")
+print(sequential, parallel)""",
+        ["2860 820", "2860 480", "480 2860", "2520 820"], 0,
+        "Sequential adds every call; parallel waits only for the slowest after health.",
+        "Assignment 1 measured 330-480 ms per Prefect Cloud call from Bengaluru. Seven synchronous calls one after another cost their sum, 2.86 s. Checking health first and then firing the six independent reads together costs 340 + 480 = 820 ms. Calls that depend on an earlier result (task runs need a flow-run id) cannot all be parallel, which is the real limit.",
+        topic="sync-async", level=3),
+    mcq("ChurnOps declares `GET /runs?limit=` with `limit: int = Query(10, ge=1, le=200)`. A dashboard calls GET /runs?limit=500. What comes back?",
+        ["422: the query parameter breaks the declared bounds, so FastAPI rejects it before the handler runs",
+         "200 with all runs, because limits are only advice",
+         "200 with 200 runs, silently capped",
+         "404, because there are fewer than 500 runs"], 0,
+        "le = less than or equal.",
+        "The bounds are part of the contract and appear in the OpenAPI document at /docs, so FastAPI validates them and answers 422 with a detail saying the value must be at most 200. Silently capping would hide a client bug. The report's endpoint table lists 200 and 422 for this route for that reason.",
+        topic="http-components", level=2),
+    tf("The OpenAPI slide stresses that the description is neutral to framework, server, storage and cloud, so an OpenAPI document generated by a Python FastAPI service can be used to generate a Java or TypeScript client.", True,
+       "The spec describes HTTP, not Python.",
+       "OpenAPI describes paths, methods, parameters and JSON schemas: things any HTTP client understands. That is why one /openapi.json can feed Swagger UI, Postman imports, mock servers and client generators in other languages, whatever the server is written in.",
+       topic="openapi", level=2),
+    mcq("ChurnOps' GET /pipeline/status reads Prefect Cloud. Its code returns 503 when the Prefect key/account/workspace is not configured, and 502 when Prefect Cloud answers with an error or cannot be reached. Prefect Cloud starts answering 401 because the key was rotated. What should ChurnOps return to its own caller?",
+        ["502 Bad Gateway: the caller did nothing wrong; ChurnOps' upstream refused it, so it is a server-side failure of this service",
+         "401 Unauthorized, passed straight through, so the caller logs in again",
+         "200 with an empty run list",
+         "404 Not Found, because no runs were read"], 0,
+        "Whose credentials failed: the caller's or the service's?",
+        "Passing the upstream 401 through would tell the dashboard user to re-authenticate, which cannot help: it is ChurnOps' own Prefect key that is wrong. The service code maps any upstream error to 502 with a reason like 'Prefect Cloud answered 401'. 503 is kept for 'not configured at all'; 200 with empty data would hide the outage from monitors.",
+        topic="status-codes", level=3,
+        diagram="""
+dashboard --GET /pipeline/status--> ChurnOps --Bearer key--> Prefect
+                                          <---- 401 --------
+          <------ 502 Bad Gateway --------  (its key, not yours)
+"""),
+    mcq("ChurnOps answers POST /predict with 409 Conflict ('no trained model yet: run the pipeline first') when no run has produced a model. Why 409 rather than 422 or 500?",
+        ["The request itself is valid; it conflicts with the current state of the service (no model exists yet), and it will succeed unchanged once the pipeline has run",
+         "Because the customer data has a type error",
+         "Because the server crashed while loading the model",
+         "Because 409 means the client is not logged in"], 0,
+        "Is anything wrong with the body?",
+        "422 would blame the body, which is fine; 500 would signal a bug and trigger alerts; 404 would suggest the endpoint does not exist. 409 says 'not in this state': run `churnops run-once`, then send the same request again. A reasonable alternative is 503 with Retry-After; the key is not to blame the client's data.",
+        topic="status-codes", level=3),
+    out("""runs = ["COMPLETED", "RUNNING", "COMPLETED", "FAILED", "CANCELLED",
+        "COMPLETED", "CRASHED", "COMPLETED"]
+finished = [s for s in runs if s in {"COMPLETED", "FAILED", "CRASHED"}]
+rate = sum(s == "COMPLETED" for s in finished) / len(finished) if finished else None
+print(len(finished), round(rate, 2))""",
+        ["6 0.67", "8 0.5", "6 0.5", "7 0.57"], 0,
+        "RUNNING and CANCELLED are left out of the denominator.",
+        "This is the success rate GET /pipeline/status reports. A running flow has no outcome yet and a cancelled one was stopped by a person, so neither counts. 4 completed out of 6 finished = 0.67. Dividing by all 8 (0.5) would punish the pipeline for a run still in progress.",
+        topic="api-lifecycle", level=3),
+    mcq("A tester's Postman collection has 20 happy-path tests that all return 200. Assignment 1 also added a wrong API key (expects 401), an unknown flow id (expects 404) and a malformed filter body (expects 422). What do the negative tests catch that the happy path cannot?",
+        ["An API that fails in the wrong way: e.g. returning 200 with an error body, 500 for bad input, or serving data without checking the key",
+         "Nothing; if the 200 tests pass the API is correct",
+         "Slow responses",
+         "Spelling mistakes in the documentation"], 0,
+        "The error paths are part of the contract too.",
+        "Clients branch on status codes: retry on 5xx, re-authenticate on 401, show 'not found' on 404, fix input on 422. Only negative tests prove those branches get the right signal, and that auth is really enforced. The happy path tells you the API works; the negative tests tell you it fails safely.",
+        topic="api-testing", level=3,
+        analogy="Like testing a login form with a wrong password, not just the right one."),
+    tf("The ChurnOps handler for GET /runs/{run_id} checks the id against a strict pattern (YYYYMMDDTHHMMSSZ-xxxx) before building a file path, which also stops values such as '..' from reading files outside artifacts/runs/.", True,
+       "The id becomes part of a file path.",
+       "A path parameter that is joined into a file path is a classic path-traversal hole: artifacts/runs/.. points at the parent folder. Validating the id against an allow-list pattern first, and returning 404 for anything else, means only real run folders can ever be read. Validate at the door, not after touching the disk.",
+       topic="http-components", level=4),
+    mcq("Prefect Cloud's list calls are POST /<things>/filter. A generic HTTP client library retries GET automatically on timeouts but never POST. Is it safe for the assignment's client to retry a timed-out POST /flow_runs/filter itself?",
+        ["Yes: this POST only reads, so repeating it changes nothing on the server; idempotency is a property of what the operation does, and the verb is only the generic default",
+         "No: POST is never idempotent, so a retry always creates a duplicate",
+         "No: a retried POST always returns 409",
+         "Only if the body is empty"], 0,
+        "What state does a filter query change?",
+        "Generic tools cannot know what a POST does, so they assume the worst and do not retry. Your client knows the filter endpoint is a pure read and can retry it with backoff. The reverse trap also exists: an API that deletes on GET is not made safe by the verb. Judge by the server-side effect, and document it in the API contract.",
+        topic="http-methods", level=4),
+    mcq("Design review: the ChurnOps service never imports the Prefect SDK; GET /pipeline/status gets Prefect data from a REST client passed in as `client_factory`. What is the main benefit?",
+        ["Tests can pass a fake client and cover 200/502/503 without network or a key, and the service depends only on Prefect's HTTP contract, not on SDK internals or versions",
+         "The service runs faster because REST is quicker than any SDK",
+         "Prefect Cloud forbids SDK use",
+         "It removes the need for an API key"], 0,
+        "Think about how you would unit-test /pipeline/status.",
+        "This is dependency injection at the API boundary. The REST client is a small adapter over documented endpoints (the contract); the service takes 'something with list_deployments and list_flow_runs'. CI can inject a fake that raises an error with status_code=401 and assert the 502 path, with no secrets in CI. Coupling to an SDK would tie the service to its release cycle.",
+        topic="api-basics", level=4,
+        diagram="""
+create_app(cfg, client_factory)
+   prod : client_factory -> PrefectRestClient(key)
+   test : client_factory -> FakeClient(raises 401)
+"""),
+    mcq("Spot the flaw: a version of /pipeline/status catches the Prefect error and returns `HTTPException(502, detail=str(error))`, where the HTTP library's error text includes the request it sent, headers and all.",
+        ["The 502 body can leak the Prefect API key (Authorization: Bearer ...) to whoever calls the endpoint; return a short reason such as 'Prefect Cloud answered 401' and log details server-side without secrets",
+         "502 is the wrong family; it should be 4xx",
+         "detail must always be an integer",
+         "Nothing is wrong; detailed errors help debugging"], 0,
+        "What is inside the request the library echoes?",
+        "Error bodies are part of the public surface. The assignment's code builds its own reason from the status code and the exception type, and its comment notes that the client never puts the key in its errors. Leaking a bearer token through an error message is a real incident class; scrub secrets before anything goes into a response or a log.",
+        topic="status-codes", level=4),
+    mcq("Every request in the assignment's collection asserts `pm.response.responseTime` is below 5000 ms against live Prefect Cloud (typically 330-560 ms from Bengaluru). The team wants to run the collection in CI on every push. What is the sound view of that assertion?",
+        ["Keep it as a generous smoke check, but expect occasional flaky failures from a shared live service; real latency targets belong to monitoring over many requests (percentiles), not one CI sample",
+         "Tighten it to 400 ms so regressions are caught early",
+         "Remove all status-code tests and keep only the timing test",
+         "Response time cannot be measured in Postman"], 0,
+        "One sample of a network call over the internet is noisy.",
+        "A single latency measurement depends on the CI runner's network and the provider's load, so a tight threshold makes the build fail for reasons the code did not cause. A loose bound (10x normal) still catches a hang. Latency SLOs are judged on p95/p99 across real traffic, which is a monitoring job.",
+        topic="api-testing", level=4),
+    tf("Committing the Postman environment file with the real api_key filled in is fine as long as the variable's type is set to 'secret' in Postman.", False,
+       "What does 'secret' change: the file, or the screen?",
+       "Postman's secret type masks the value in the UI; an exported or committed file can still carry it. The assignment commits only an example environment with an empty key and keeps the real one out of git. A key that reaches a repository has to be treated as leaked and rotated.",
+       topic="api-testing", level=2),
 ]
