@@ -24,7 +24,7 @@
 - Original Transformer: d = 512, h = 8, d_k = d_v = d/h = 64, d_ff = 2048. Each head has W_Q_i, W_K_i in R^(d×d_k), W_V_i in R^(d×d_v); concat is [N × h·d_v]; W_O is [h·d_v × d]; output [N × d].
 - h heads cost h · N² · (d/h) = N² · d: about the same as one full-width head.
 - FFN = 2 linear layers with an activation between; d_ff > d. FFN params ≈ 2·d·d_ff = 8d² (twice the attention block's 4d²).
-- LayerNorm forces zero mean and unit variance (gain γ and bias β). RMSNorm only divides by the root-mean-square and keeps the gain: fewer parameters, no mean, ~7-15% faster.
+- LayerNorm forces zero mean and unit variance (gain γ and bias β). RMSNorm only divides by the root-mean-square and keeps the gain: fewer parameters, no mean, one statistic instead of two; the current deck quotes the RMSNorm paper's 7-64% speed-up (old batch: ~7-15%).
 - PostNorm(x) = LayerNorm(x + Sublayer(x)); PreNorm(x) = x + Sublayer(LayerNorm(x)). Pre-Norm keeps a "gradient highway" through the residual, trains stably at 100+ layers and needs less warm-up.
 - QK-Norm normalises Q and K (per head) before the dot product (and before RoPE) to stop softmax saturation.
 - RoPE rotates Q and K pairwise by position-dependent angles θ_i = 10000^(-2(i-1)/d); the score depends on relative distance m - n. NoPE drops positional info in some layers (SmolLM3: every fourth layer).
@@ -36,6 +36,10 @@
 - Expert capacity caps tokens per expert; overflow goes to the next expert or, if all are full, skips the expert layer through the residual (token overflow).
 - Total parameters set memory; active parameters set compute per token. DeepSeek-V3 671B total / 37B active; Llama 4 Maverick 128 experts, 17B active; Mixtral 8x7B ≈ 46.7B total / 12.9B active (top-2).
 - Expert parallelism puts different experts on different GPUs and needs all-to-all token exchange.
+- Pre-Norm needs a final Norm before the LM head (the un-normalised stream grows with depth and would act as a hidden softmax temperature).
+- RoPE is applied after the Q/K projections, to Q and K only, in every layer and head, with no learned parameters (RoFormer, 2021).
+- Shared experts are always active (DeepSeek-V3: 256 routed + 1 shared, top-8 → 9 experts per token per layer); the number of active experts is fixed per model.
+- MoE does not shrink the KV cache: attention stays dense.
 
 ## Common traps (each one must have at least one question)
 - "More heads = more compute" -> per-head width shrinks; total cost stays ~N²·d.
@@ -50,6 +54,12 @@
 - "Top-k picks experts, then the outputs are simply averaged" -> they are weighted by the gate values.
 - "Overflowed tokens are dropped from the sequence" -> they skip the expert and pass through the residual.
 - "The router is a fixed hash" -> it is a learned FFN trained with the model.
+- "W_O is [d_k × d]" -> W_O takes the concatenated heads: [h·d_v × d].
+- "More heads = fewer projection parameters" -> h · d · (d/h) = d², unchanged.
+- "In Pre-Norm the skip path is normalised" -> it is a clean identity; Post-Norm normalises the stream.
+- "MoE shrinks the KV cache" -> attention is dense; only FFN compute shrinks.
+- "Thinking mode runs more experts" -> the active expert count is fixed per model (current deck).
+- "MLA shares K/V heads like GQA" -> each head gets its own reconstructed K and V.
 
 ## Interview angle
 1. **"Why RMSNorm + Pre-Norm?"** Cheaper (no mean, fewer params) and stable at depth: the residual is an untouched gradient path, so 100+ layers train without fragile warm-up.
@@ -65,3 +75,20 @@
 - Old-batch slides, M5 efficient attention (lines ~2450-2480, 2730-2960): which method attacks which cost; MQA/GQA exact, "different models"; MLA (DeepSeek-V2, latent 512 + 64 = 576 vs 2·128·128 = 32,768, ~55×); sliding window, NSA/DSA, linear attention (KDA).
 - Learner notes (Session-02, Quick-Revision-Sheet): DeepSeek-V3 MoE 671B / 37B active; expert parallelism listed with data/tensor/pipeline/context parallelism; 6·N·D uses active params for MoE.
 - Exam patterns: midsem papers ask shape calculations for MHA (d_k, W_Q_i, concat, W_O, "why per-head reduction keeps compute similar"), "which normalization for a 100+ layer model and why", QK-Norm for unstable attention, "explain expert capacity and token overflow", "why SwiGLU/GELU over ReLU", and "GQA and MLA target the same bottleneck: name it and explain each". Answers are marked on naming the course term plus a one-line reason.
+
+### Current-batch top-up (Dec-2026)
+46 questions added (92 → 138) from the current-batch decks and notes:
+- `CS-4 Advancements in LLM Architecture.txt`: Q/K/V as "What am I looking for / What do I contain / What do I contribute?", √d_k scaling, Llama-3-8B d = 4096, h = 32, d_k = 128; LayerNorm per token (γ, β; 2 statistics) vs RMSNorm (g only; 1 statistic); Pre-/Post-/OLMo 2/Gemma 2-3 norm formulas, gradient highway, final Norm before the LM head; RoPE after Q/K projection, Q and K only, no learned params, offset n - m; SiLU vs GELU, SwiGLU vs GeGLU (Gemma), 3-matrix gated FFN; MoE: only FFN replaced, Mixtral routing follows syntax not domains, shared vs routed experts, DeepSeek-V3 256 + 1 top-8, KV cache unaffected, GPT-OSS MXFP4 on one 80 GB GPU, router drift, aux loss vs bias balancing, the MoE design-spectrum table (8 → 896 experts).
+- `CS-4 ... numerical examples (1).txt`: "Cats eat fish" single-head attention by hand and "Red apple" two-head MHA (per-head softmax, concat, W_O mixing), project-then-split implementation.
+- `CS-8 Sample QA.txt` Q2 (MHA shapes, N = 6, d = 768, h = 12) mirrored with new numbers (N = 10, d = 1536, h = 12; N = 8, d = 2048, h = 16) and as a spot-the-wrong-line question; Q8 (why GELU/SwiGLU over ReLU) as a "which answer earns the marks" question.
+- `CS 7 LLM Optimization II.txt` (architecture angle only): GQA W_K shape in Llama-3-8B, MLA factorisation h[5120] → c[512] → K,V[16,384] parameter count, MLA keeps per-head K/V, the 10× vs 55× figures.
+- Learner notes `Session-04-LLM-Architecture-Advancements.md` (🎯 exam list) and `Session-08-Sample-QA.md` (shape-rule emphasis).
+- New scenario patterns: worked attention arithmetic by hand, MHA shape lines with one error to spot, per-layer and whole-model parameter counts (Llama-3-8B ≈ 8.03B from its config), MoE memory at bf16 vs 4-bit, expert-combination counting, "will MoE fix KV-cache memory?", router drift after narrow fine-tuning.
+- Errors and contradictions found (questions follow the standard fact and say so):
+  - Numerical deck rounds attention weights before multiplying by V: "eat" output (1.50, 2.25) is (1.5, 2.26) exactly; "fish" 2.16 is 2.15; Red-apple Head 1 (0.20, 2.40 / 0.80, 0.60) is 2.41 / 0.59; Head 2 row 2 (3.97, 2.03) is (3.96, 2.04); final output 5.90 / 4.77 are 5.91 / 4.76 when computed without intermediate rounding. Only 0.01 slips; the method is right.
+  - Numerical deck step 4 text says "Scale by d_k" where it means √d_k (extraction may have dropped the root sign; the numbers use √2).
+  - RMSNorm speed: current deck "7-64% faster" (paper's range) vs old batch "~7-15%". Existing explanations updated.
+  - Dynamic sparsity: old batch said Qwen3-Next / Llama 4 change the number of active experts between thinking and chat; the current deck says the active count is fixed per model. The existing L4 question was rewritten to follow the current deck.
+  - CS 7 says MLA cuts the KV cache "~10×" (slides 32-33) and "≈55×" (slide 49, DeepSeek-V2 config: 32,768 / 576 ≈ 56.9). Both are consistent once the baseline is stated.
+  - CS 7 slide 33 lists "every head keeps its own Q" as MLA's advantage; the distinctive point (slide 51) is that every head keeps its own K and V, unlike MQA/GQA.
+

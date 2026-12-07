@@ -82,3 +82,19 @@
 - **Cost and parallelism (Session-02 §11):** Llama 3.1 405B 15.6T tokens ~3.8 × 10²⁵ FLOPs, ~30.8M H100-hours; DeepSeek-V3 ~3.3 × 10²⁴, ~2.8M H800-hours (2,048 GPUs × ~57 days); data/tensor/pipeline/context/expert parallelism and which models used which.
 - **Emergence and base models (Session-02 §12-13):** definition, sharpness and unpredictability, "mirage" (Schaeffer et al. 2023), ICL / instruction following / CoT; base model continues text ("capital of Germany? ..."), instruct answers; Hub naming.
 - **Exam patterns:** the June-2026 mid-sem (both sets) has a 5-mark CPT question: define regular pre-training / CPT / retraining on D1 ∪ D2, "why add 18B general tokens to 52B finance tokens, which failure mode does it mitigate", "list three techniques other than replay" and "two LR-based mitigations", and "define self-supervised learning and why no human labels are needed"; the old-batch practice set asks Kaplan vs Chinchilla for a 10× budget, 20 tok/param for an 8B model and the Llama 3 overtraining ratio; the Sep-2025 end-sem papers compute perplexity from three token probabilities and from a mean NLL in nats, then ask why lower PPL ≠ better BLEU, why PPLs from different tokenizers are not comparable, and whether PPL suits RLHF. Bank questions mirror these with new domains (legal, medical, IT helpdesk) and numbers.
+
+### Current-batch top-up (Dec-2026)
+25 questions appended (all `scaling-laws` / `compute`), drawn from `decks2/CS-8 Sample QA.txt` Q3, the learner's `decks2/scaling-laws-notes.txt` and `notes/Session-08-Sample-QA.md`:
+- **Basics (notes §1-4):** a parameter is one learned number fixed by the design; D is counted with the tokenizer and then chosen as the training loop's limit; C ≈ 6ND is the FLOP budget split between N and D.
+- **Kaplan vs Chinchilla for a 10× budget (Q3 a, b):** Kaplan ~5× N / ~2× D; Chinchilla ~3.1-3.16× each; the "5× each" slip (compute grows with the product N·D); Kaplan's exponents N ∝ C^0.73, D ∝ C^0.27 vs Chinchilla's C^0.5; why the fits differed (fixed LR-schedule length in Kaplan's runs, from the Chinchilla paper, beyond the slides).
+- **20 tokens/parameter by hand (Q3 c, self-check):** 13B → 260B, 1B/7B/70B → 20B/140B/1.4T, GPT-3 175B → 3.5T (~12× what it saw).
+- **Compute-optimal N and D from a budget (notes "harder version"):** C = 120N²; new budgets 1.2 × 10²² (→ 10B / 200B), GPT-3's 3.15 × 10²³ (→ ~51B / ~1.02T), 2.4 × 10²³ with the D = N wrong answer.
+- **Data-limited case (notes step 3):** check the counted corpus against 20N; shrink N or collect data.
+- **Over-training (Q3 d):** Llama 3 70B on 15T ≈ 10.7× Chinchilla (214 tok/param) vs 8B ≈ 94×; fixed-budget table (70B / 30B / 8B at 6 × 10²³); lifetime cost = 6ND once + 2N per served token; research-benchmark vs high-traffic scenarios.
+- **Test-time compute (Q3 e):** CoT + majority vote as test-time scaling.
+- **Errors / contradictions found (checked with snippets):**
+  - The sample answer rounds Chinchilla's equal factor to 3.1×; √10 = 3.162, so 3.16× (or 3.2×, as the older CS-2 slides say) is the accurate figure. The bank uses 3.16× and notes the rounding.
+  - "Chinchilla used the same compute as Gopher": by 6ND Gopher (280B × 300B) is 5.04 × 10²³ and Chinchilla (70B × 1.4T) is 5.88 × 10²³, 17% apart. The paper matched budgets with a fuller FLOP count; 6ND is only an estimate. One L4 question tests this.
+  - Kaplan's "5× / 2×" is a rounding of 10^0.73 ≈ 5.4 and 10^0.27 ≈ 1.9 (product still 10).
+  - Llama 3 8B: 15T / 160B = 93.75× (sample answer ≈ 93.75×, notes ≈ 94×) and 15T / 8B = 1,875 tokens/param (notes say ≈ 1,900): consistent after rounding.
+  - CS-8 Q3(e) has a typo "sear" for "search"; the notes' summary table lost its column alignment in text extraction (no factual error).
