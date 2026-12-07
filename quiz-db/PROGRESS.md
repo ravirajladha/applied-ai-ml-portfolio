@@ -47,10 +47,10 @@ Category `courses` (ladder_level 6), section `llm4genai`, 11 subjects in structu
 
 | Module | Subject | Count | Status |
 |--------|---------|-------|--------|
-| M1 | llmc-foundations | 96 | done, pushed |
-| M2 | llmc-pretraining | 98 | done, pushed |
-| M3 | llmc-architecture | 92 | done, pushed |
-| M4-5 | llmc-inference | 99 | done, pushed |
+| M1 | llmc-foundations | 96 → 116 | done, pushed (top-up 07-Dec) |
+| M2 | llmc-pretraining | 98 → 123 | done, pushed (top-up 07-Dec) |
+| M3 | llmc-architecture | 92 → 138 | done, pushed (top-up 07-Dec) |
+| M4-5 | llmc-inference | 99 → 154 | done, pushed (top-up 07-Dec) |
 | M6 | llmc-finetuning | 96 | done, pushed |
 | M6 | llmc-alignment | 91 | done, pushed |
 | M7 | llmc-prompting | 100 | done, pushed |
@@ -59,7 +59,14 @@ Category `courses` (ladder_level 6), section `llm4genai`, 11 subjects in structu
 | M10 | llmc-eval | 92 | done, pushed |
 | M11 | llmc-safety | 92 | done, pushed |
 
-All 11 were pushed together in `4a44ea7` (1,061 questions).
+All 11 were pushed together in `4a44ea7` (1,061 questions).
+
+**Current-batch top-up, 07-Dec-2026, pushed `542b4e6`.** New material: the CS-4 deck and its numerical-examples deck, CS 5, CS 6, CS 7, CS-8 Sample QA, the learner's Session 4-8 notes and the Kaplan vs Chinchilla notes PDF. Extracts are in `C:/dev/quizdb-tools/llm-src/decks2/`; the writer brief is `C:/dev/quizdb-tools/llm-topup-brief.md`. +146: llmc-architecture +46, llmc-inference +55 (new topics `chat-templates`, `mqa-gqa-mla`), llmc-pretraining +25 (scaling laws), llmc-foundations +20 (LM head, weight tying). Each spec has a "Current-batch top-up (Dec-2026)" section. Material slips the explanations state:
+- **CS-4 numerical examples:** attention weights are rounded before multiplying by V, so several outputs are off by 0.01 (exact values used). Step 4 says "scale by d_k" (it is sqrt(d_k)). RMSNorm speed-up is now 7-64% (old batch said ~7-15%). Active experts are fixed per model (the old batch said thinking mode uses more).
+- **CS 5:** the T = 1.5 slide (gold 40% → 20%, magic 3% → 15%) is impossible; the real values are about 30.8% / 5.5%, and the slide's logits don't give 40% / 3% either. 1/36 is printed 2.77% (2.78%).
+- **CS 6:** the KV table mixes GiB (cache) with decimal GB (weights); Qwen3-8B totals about 21.2 GB, not 20.9. "Quantization needs fewer FLOPs" holds only when activations are quantized too (W8A8/FP8), not for weight-only W4A16.
+- **CS 7:** "b = number of bytes" should be bits; `round(11.76 × -1.93)` should be 11.76 × -1.95 (the final -23 / -1.96 are right). MLA is "~10×" on slides 32-33 and "≈55×" on slide 49 (DeepSeek-V2: 32,768/576 ≈ 56.9×). Slide 33 credits MLA with per-head Q; the real point is per-head K/V.
+- **CS-8 Sample QA:** Chinchilla's equal growth is √10 = 3.16×, not 3.1×. "Same compute as Gopher" is 17% off by 6ND (5.04e23 vs 5.88e23). Kaplan's 5×/2× rounds 5.4×/1.9×. Q1's tying benefits (generalisation, convergence) are tendencies; tying does not cut logit FLOPs.
 
 Course-material quirks the explanations point out:
 - The BM25 slide drops the (k+1) factor and states the wrong final ranking.
@@ -69,7 +76,7 @@ Course-material quirks the explanations point out:
 
 Topics the slides barely cover use standard practice, flagged in each spec: differential privacy, Self-RAG token names, text-to-SQL safety.
 
-**Next (course banks):** top up course banks as new material arrives. **next:** cloud-native Lecture 7+ decks (S7-15 subjects), then edge Module 2+ slides and the edge Lab 1 (`machine-learning-on-the-edge/assignments/lab-1-foundations-of-edge-ai/`), then LLM sessions 4+. Plus the Known follow-ups below.
+**Next (course banks):** top up course banks as new material arrives. LLM sessions 4-8 are done (07-Dec). **next:** cloud-native Lecture 7+ decks (S7-15 subjects; not yet in `materials/` as of 07-Dec), then edge Module 2+ slides and the edge Lab 1 (`machine-learning-on-the-edge/assignments/lab-1-foundations-of-edge-ai/`), then LLM sessions 9+ (llmc-finetuning onward still old-batch only). Plus the Known follow-ups below.
 
 ## Course banks: NLP Applications (AIMLCZG519), started 16-Nov-2026
 
@@ -197,3 +204,4 @@ Image-only slides (technologies pyramid, DevOps dimensions, DataOps architecture
 | 20-Nov-2026 | Edge webinar 1 top-up (+60 across edge-deployment/optimization/benchmarking) and round 3 pass 4 (+240 conceptual mcq/tf/fill across py-conditions, py-dicts, py-strings, py-classes, pd-cleaning, pd-dataframes). 9,891 total. Pushed `c5fa429`, DB reloaded (student row kept). |
 | 21-Nov-2026 | Round 3 pass 5: +125 conceptual mcq/tf/fill across py-conditions, py-lists, plotting, py-variables. 10,016 total. Pushed `a0a7e4f`, DB reloaded (student row kept). |
 | 06-Dec-2026 | Cloud-native current-batch top-up (Lectures 1-6, S4-5 transcripts, CS01-06 notes, tech-debt paper, Assignment 1): +172 across cnas-apis, cnas-api-styles, cnas-cloudnative, cnas-data-pipelines, cnas-ml-pipelines; 4 new topics. 10,188 total. Pushed `95a0c6e`, DB reloaded (student row kept). |
+| 07-Dec-2026 | LLM course current-batch top-up (CS-4..CS-8 decks, Session 4-8 notes, scaling-laws notes): +146 across llmc-architecture, llmc-inference, llmc-pretraining, llmc-foundations; 2 new topics. 10,334 total. Pushed `542b4e6`, DB reloaded (student row kept). |
