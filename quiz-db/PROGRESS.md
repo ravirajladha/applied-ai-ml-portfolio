@@ -59,13 +59,20 @@ Category `courses` (ladder_level 6), section `llm4genai`, 11 subjects in structu
 | M10 | llmc-eval | 92 | done, pushed |
 | M11 | llmc-safety | 92 | done, pushed |
 
-All 11 were pushed together in `4a44ea7` (1,061 questions).
-
-**Current-batch top-up, 07-Dec-2026, pushed `542b4e6`.** New material: the CS-4 deck and its numerical-examples deck, CS 5, CS 6, CS 7, CS-8 Sample QA, the learner's Session 4-8 notes and the Kaplan vs Chinchilla notes PDF. Extracts are in `C:/dev/quizdb-tools/llm-src/decks2/`; the writer brief is `C:/dev/quizdb-tools/llm-topup-brief.md`. +146: llmc-architecture +46, llmc-inference +55 (new topics `chat-templates`, `mqa-gqa-mla`), llmc-pretraining +25 (scaling laws), llmc-foundations +20 (LM head, weight tying). Each spec has a "Current-batch top-up (Dec-2026)" section. Material slips the explanations state:
-- **CS-4 numerical examples:** attention weights are rounded before multiplying by V, so several outputs are off by 0.01 (exact values used). Step 4 says "scale by d_k" (it is sqrt(d_k)). RMSNorm speed-up is now 7-64% (old batch said ~7-15%). Active experts are fixed per model (the old batch said thinking mode uses more).
-- **CS 5:** the T = 1.5 slide (gold 40% → 20%, magic 3% → 15%) is impossible; the real values are about 30.8% / 5.5%, and the slide's logits don't give 40% / 3% either. 1/36 is printed 2.77% (2.78%).
-- **CS 6:** the KV table mixes GiB (cache) with decimal GB (weights); Qwen3-8B totals about 21.2 GB, not 20.9. "Quantization needs fewer FLOPs" holds only when activations are quantized too (W8A8/FP8), not for weight-only W4A16.
-- **CS 7:** "b = number of bytes" should be bits; `round(11.76 × -1.93)` should be 11.76 × -1.95 (the final -23 / -1.96 are right). MLA is "~10×" on slides 32-33 and "≈55×" on slide 49 (DeepSeek-V2: 32,768/576 ≈ 56.9×). Slide 33 credits MLA with per-head Q; the real point is per-head K/V.
+All 11 were pushed together in `4a44ea7` (1,061 questions).
+
+
+
+**Current-batch top-up, 07-Dec-2026, pushed `542b4e6`.** New material: the CS-4 deck and its numerical-examples deck, CS 5, CS 6, CS 7, CS-8 Sample QA, the learner's Session 4-8 notes and the Kaplan vs Chinchilla notes PDF. Extracts are in `C:/dev/quizdb-tools/llm-src/decks2/`; the writer brief is `C:/dev/quizdb-tools/llm-topup-brief.md`. +146: llmc-architecture +46, llmc-inference +55 (new topics `chat-templates`, `mqa-gqa-mla`), llmc-pretraining +25 (scaling laws), llmc-foundations +20 (LM head, weight tying). Each spec has a "Current-batch top-up (Dec-2026)" section. Material slips the explanations state:
+
+- **CS-4 numerical examples:** attention weights are rounded before multiplying by V, so several outputs are off by 0.01 (exact values used). Step 4 says "scale by d_k" (it is sqrt(d_k)). RMSNorm speed-up is now 7-64% (old batch said ~7-15%). Active experts are fixed per model (the old batch said thinking mode uses more).
+
+- **CS 5:** the T = 1.5 slide (gold 40% → 20%, magic 3% → 15%) is impossible; the real values are about 30.8% / 5.5%, and the slide's logits don't give 40% / 3% either. 1/36 is printed 2.77% (2.78%).
+
+- **CS 6:** the KV table mixes GiB (cache) with decimal GB (weights); Qwen3-8B totals about 21.2 GB, not 20.9. "Quantization needs fewer FLOPs" holds only when activations are quantized too (W8A8/FP8), not for weight-only W4A16.
+
+- **CS 7:** "b = number of bytes" should be bits; `round(11.76 × -1.93)` should be 11.76 × -1.95 (the final -23 / -1.96 are right). MLA is "~10×" on slides 32-33 and "≈55×" on slide 49 (DeepSeek-V2: 32,768/576 ≈ 56.9×). Slide 33 credits MLA with per-head Q; the real point is per-head K/V.
+
 - **CS-8 Sample QA:** Chinchilla's equal growth is √10 = 3.16×, not 3.1×. "Same compute as Gopher" is 17% off by 6ND (5.04e23 vs 5.88e23). Kaplan's 5×/2× rounds 5.4×/1.9×. Q1's tying benefits (generalisation, convergence) are tendencies; tying does not cut logit FLOPs.
 
 Course-material quirks the explanations point out:
@@ -76,7 +83,7 @@ Course-material quirks the explanations point out:
 
 Topics the slides barely cover use standard practice, flagged in each spec: differential privacy, Self-RAG token names, text-to-SQL safety.
 
-**Next (course banks):** top up course banks as new material arrives. LLM sessions 4-8 are done (07-Dec). **next:** cloud-native Lecture 7+ decks (S7-15 subjects; not yet in `materials/` as of 07-Dec), then edge Module 2+ slides and the edge Lab 1 (`machine-learning-on-the-edge/assignments/lab-1-foundations-of-edge-ai/`), then LLM sessions 9+ (llmc-finetuning onward still old-batch only). Plus the Known follow-ups below.
+**Next (course banks):** top up course banks as new material arrives. LLM sessions 4-8 are done (07-Dec). **next:** cloud-native Lecture 7+ decks (S7-15 subjects; not yet in `materials/` as of 07-Dec), then edge Module 2+ slides (none as of 07-Dec; edge Lab 1 is done, 07-Dec), then edge Lab 1 Task 2 numbers once the learner fills them in (questions test concepts only), then LLM sessions 9+ (llmc-finetuning onward still old-batch only). Plus the Known follow-ups below.
 
 ## Course banks: NLP Applications (AIMLCZG519), started 16-Nov-2026
 
@@ -108,20 +115,30 @@ Section `mledge` under `courses`, 8 subjects (one per handout module) in structu
 
 | Module | Subject | Count | Status |
 |--------|---------|-------|--------|
-| M1 | edge-foundations | 145 | done, pushed (top-up 17-Nov) |
+| M1 | edge-foundations | 145 → 160 | done, pushed (top-up 17-Nov, Lab 1 07-Dec) |
 | M2 | edge-hardware | 102 | done, pushed (top-up 17-Nov) |
-| M3 | edge-data-iot | 95 | done, pushed |
-| M4 | edge-deployment | 114 | done, pushed (webinar top-up 19-Nov) |
+| M3 | edge-data-iot | 95 → 115 | done, pushed (Lab 1 top-up 07-Dec) |
+| M4 | edge-deployment | 114 → 139 | done, pushed (webinar top-up 19-Nov, Lab 1 07-Dec) |
 | M5 | edge-mlops | 95 | done, pushed |
-| M6 | edge-optimization | 115 | done, pushed (webinar top-up 19-Nov) |
+| M6 | edge-optimization | 115 → 135 | done, pushed (webinar top-up 19-Nov, Lab 1 07-Dec) |
 | M7 | edge-security | 94 | done, pushed |
-| M8 | edge-benchmarking | 120 | done, pushed (webinar top-up 19-Nov) |
+| M8 | edge-benchmarking | 120 → 145 | done, pushed (webinar top-up 19-Nov, Lab 1 07-Dec) |
 
 **Top-up, 17-Nov-2026, pushed `50aea96`.** New material: the CS1 slides (Module 1, 39 slides), transcripts for S1-3 and the learner's S1-3 notes (extracts in `C:/dev/quizdb-tools/edge-src/new/`). edge-foundations went 90 → 145 (+55, 21 edited), edge-hardware 90 → 102 (+12).
 - **Framework resolved:** the paper's "five-question deployment framework" is BLERP (bandwidth, latency, economics, reliability, privacy) applied letter by letter; connectivity sits under Reliability. The decision questions now use BLERP.
 - **Still unconfirmed:** the five pipeline stages (acquisition → preprocessing → inference → post-processing → action) appear in no slide or transcript. The course teaches sensing → inference → actuation plus a five-step development lifecycle. The bank keeps the five stages as a refinement because the papers ask for five.
 - **Material slips:** the S2 recording is dated 31-Oct-2026 (notes say ~8-Nov). The professor said "activation" for actuation, "transmitting signal" for transforming signals, and "LoRa, low range". Optimisation was announced for S13-14 (the handout says S11-12). The slide framework list includes the retired Google Cloud IoT Core, and Azure Data Box Edge is now Azure Stack Edge.
 - When the Module 2+ slides arrive, top up the other `edge-*` subjects the same way.
+
+**Lab 1 top-up, 07-Dec-2026, pushed `1e59282`.** Source: Lab Experiment 1 (EC-1) brief, the learner's report, code and Extensions A-E, and the Task 2 Edge Impulse guide (`machine-learning-on-the-edge/assignments/lab-1-foundations-of-edge-ai/`; brief text in `C:/dev/quizdb-tools/edge-src/lab1/brief.txt`; writer brief `C:/dev/quizdb-tools/edge-lab1-brief.md`). +105: edge-deployment +25 (new topic `serving-api`), edge-benchmarking +25, edge-optimization +20, edge-data-iot +20 (Task 2 magic wand), edge-foundations +15 (R1-R5). Each spec has a "Lab 1 top-up (Dec-2026)" section. Material slips the explanations state:
+  - The brief says ~5,900 parameters; the model has 50,618 (43,706 with 'valid' padding).
+  - It saves `mnist_model.keras` but prints `mnist_model/`, asks for a "SavedModel directory size", and Extension A loads the non-existent `'mnist_model'`. The task list says `/predict`; the code uses `/infer`.
+  - The warm-up comment says "JIT compilation"; the TFLite interpreter does not JIT.
+  - The server's `payload_bytes` is len×4 = 3,136 B, while the real JSON body is 5,687 B. "Network overhead" on localhost is serialisation plus HTTP stack, not network.
+  - The brief's server shares one interpreter across FastAPI's thread pool (HTTP 500 under concurrency), and its client uses a bare `except:`.
+  - "4-15× smaller" mixes in the .keras optimizer state; quantization alone is ~3.7×.
+  - R5 asks for a "5-question framework" but "four constraints"; the course framework is BLERP.
+  - Task 2 numbers are not filled in yet, so its questions test concepts (39 features is given as an example only).
 
 **Webinar top-up, 19/20-Nov-2026, pushed `c5fa429`.** Source: Webinar Experiment 1, edge vs cloud inference (`machine-learning-on-the-edge/webinars/01 Edge AI Experiment 1/`, guide + notebook). +20 each to edge-deployment (TFLite/LiteRT interpreter, FastAPI serving), edge-optimization (param counts, dynamic-range quant, the 11.39x ratio) and edge-benchmarking (warm-up, median/P95 vs mean, RTT vs server time, payload bytes, localhost bias). Material slips stated in the explanations and specs:
   - The 11.39x .keras → .tflite ratio is file-to-file: 3.15x from dropping the Adam state and metadata times 3.62x from int8. It is not the quantization gain.
@@ -205,3 +222,4 @@ Image-only slides (technologies pyramid, DevOps dimensions, DataOps architecture
 | 21-Nov-2026 | Round 3 pass 5: +125 conceptual mcq/tf/fill across py-conditions, py-lists, plotting, py-variables. 10,016 total. Pushed `a0a7e4f`, DB reloaded (student row kept). |
 | 06-Dec-2026 | Cloud-native current-batch top-up (Lectures 1-6, S4-5 transcripts, CS01-06 notes, tech-debt paper, Assignment 1): +172 across cnas-apis, cnas-api-styles, cnas-cloudnative, cnas-data-pipelines, cnas-ml-pipelines; 4 new topics. 10,188 total. Pushed `95a0c6e`, DB reloaded (student row kept). |
 | 07-Dec-2026 | LLM course current-batch top-up (CS-4..CS-8 decks, Session 4-8 notes, scaling-laws notes): +146 across llmc-architecture, llmc-inference, llmc-pretraining, llmc-foundations; 2 new topics. 10,334 total. Pushed `542b4e6`, DB reloaded (student row kept). |
+| 07-Dec-2026 | Edge Lab 1 top-up (brief, report, Extensions A-E, Task 2 guide): +105 across edge-deployment, edge-benchmarking, edge-optimization, edge-data-iot, edge-foundations; 1 new topic. 10,439 total. Pushed `1e59282`, DB reloaded (student row kept). |
