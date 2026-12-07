@@ -1009,4 +1009,175 @@ fp32   197.73 --/3.62 (int8 + tflite)----->  54.65 .tflite
         "Which model did each path run?",
         "To measure what quantization did to latency, time a float32 .tflite and the int8 .tflite with the same in-process loop on the target device. Size, speed and transport are three different ratios; mixing them up gives headline numbers that do not survive review.",
         topic="opt-metrics", level=4),
+    # ---- top-up Dec-2026: Lab 1 (EC-1) measured numbers, Extensions A and C
+    fill("In Lab 1's CNN, the MaxPooling2D and Flatten layers each have ____ trainable parameters (a number).", "0",
+         "They pick or rearrange values; do they learn anything?",
+         "Pooling keeps the max of each 2x2 patch and Flatten reshapes 14x14x8 into 1,568 values; neither has weights. Yet together they decide the input size of the next Dense layer, which holds 99.2% of the model's 50,618 parameters.",
+         topic="compression-why", level=1),
+    mcq("In Lab 1 Extension A, the converter is given a `representative_dataset` of 200 training images. What does it do with them?",
+        ["Runs them through the float model, records the range (min/max) of every activation tensor, and picks each tensor's int8 scale and zero point from it",
+         "Retrains the model on those 200 images in int8",
+         "Uses their labels to check accuracy after conversion",
+         "Stores them inside the .tflite file as test data"], 0,
+        "Weights have known ranges; activations only exist when data flows through.",
+        "Calibration only observes: no weight changes, no labels are read, nothing is stored in the file. The ranges it sees become the activations' scales and zero points, so the images should look like real deployment inputs. Step 2's dynamic-range model skipped this because it never fixes activation ranges ahead of time.",
+        analogy="Like a load test that records peak values so you can size your buffers: you watch real traffic, you do not change the code.",
+        diagram="""
+200 images -> float model -> watch every activation
+   conv out  range [0, 5.1]  -> scale, zero_point
+   dense out range [0, 8.7]  -> scale, zero_point
+weights: untouched (already quantized from their own range)
+""",
+        topic="quant-ptq-qat", level=1),
+    tf("Many small microcontrollers (for example a Cortex-M0+) have no floating-point unit, so float32 maths runs in slow software emulation; that is one reason TinyML models are quantized to full int8.", True,
+       "No FPU means no float instructions in hardware.",
+       "Without an FPU, every float multiply becomes a library routine of many instructions, while int8 maths runs natively (and with SIMD on Cortex-M4/M7). Full int8 also cuts activation RAM 4x, which matters as much on a chip with 256 KB of SRAM. This is the integer-only hardware Lab 1 Extension A's model is built for.",
+       topic="compression-why", level=1),
+    tf("In Lab 1, converting the .keras model (622.7 KB) to a float32 .tflite with no optimization at all already gave a file about 3x smaller (201.2 KB), even though every weight was still 4 bytes.", True,
+       "What does the .keras file keep besides the weights?",
+       "The .keras file also stores Adam's two moment tensors per weight plus the config, roughly three copies of the 197.7 KB of weights; the .tflite keeps only what inference needs. Quantization then took 201.2 -> 54.6 KB (3.7x). Reporting the 11.4x total as 'what quantization did' merges two separate effects.",
+       topic="compression-why", level=1),
+    out("def params(side):                 # side = feature-map width after the conv\n"
+        "    conv = (3 * 3 * 1 + 1) * 8\n"
+        "    flat = (side // 2) ** 2 * 8       # after MaxPool(2)\n"
+        "    return conv + (flat * 32 + 32) + (32 * 10 + 10)\n"
+        "print(params(28), params(26))       # 'same' keeps 28, 'valid' gives 26",
+        ["50618 43706", "50618 50618", "43706 50618", "50618 173498"], 0,
+        "Padding changes no conv weights, but it changes what reaches Flatten.",
+        "'same' keeps the 28x28 map, MaxPool gives 14x14x8 = 1,568 inputs to Dense(32): 50,618 in total, Lab 1's model.summary(). 'valid' trims a 1-pixel border (26x26), pooling gives 13x13x8 = 1,352 and the total drops to 43,706. The conv layer is 80 either way, which makes '50618 50618' tempting. Forgetting the pool gives 173,498. None of these is near the brief's '~5,900'.",
+        question="Lab 1's CNN with padding='same' vs padding='valid'. What does this print?",
+        diagram="""
+same : 28x28x8 -pool-> 14x14x8 = 1,568 -> Dense 50,208
+valid: 26x26x8 -pool-> 13x13x8 = 1,352 -> Dense 43,296
+conv layer: 80 params in both cases
+""",
+        topic="compression-why", level=2),
+    mcq("The Lab 1 brief says the CNN has 'approximately 5,900' parameters, but model.summary() prints 50,618. What is the right conclusion?",
+        ["The brief's figure is a slip: Flatten (1,568) x Dense(32) alone is 50,176 weights, and even 'valid' padding gives 43,706, so ~5,900 cannot match this architecture",
+         "Keras counts every weight twice (forward and backward pass), so the real number is about 25,000",
+         "5,900 is the count after dynamic-range quantization removes the small weights",
+         "5,900 counts only trainable parameters; the rest are non-trainable optimizer slots"], 0,
+        "Recount the biggest layer by hand.",
+        "Quantization changes the bytes per weight, not the number of weights, and Adam's slots never appear in model.summary(). Trust the summary and check it: 80 + 50,208 + 330. A memory estimate built on 5,900 would be 8.6x too small (23.6 KB instead of 197.7 KB at FP32), so flag a source's wrong number and show the arithmetic, as the Lab 1 report did.",
+        topic="opt-metrics", level=2),
+    fill("Lab 1 Extension A forces an integer-only model with `converter.target_spec.supported_ops = [tf.lite.OpsSet.____]`.", "TFLITE_BUILTINS_INT8",
+         "Built-in ops, 8-bit only.",
+         "TFLITE_BUILTINS_INT8 restricts the converter to int8 kernels, so the graph has no float compute ops. The default set, TFLITE_BUILTINS, allows float fallbacks. inference_input_type / inference_output_type then decide whether the model's own input and output are float or (u)int8.",
+         topic="quant-ptq-qat", level=2),
+    mcq("Extension A measured: dynamic-range 54.6 KB, 0.0210 ms; full INT8 54.9 KB, 0.0111 ms. Which explanation fits both numbers?",
+        ["The weights were int8 in both files and activations are created at run time, so the file cannot shrink; full INT8 is faster because every kernel runs integer maths with no per-call float conversion",
+         "Full INT8 stores the activations in the file, which makes it larger, and they are pre-computed, which makes it faster",
+         "The 200 calibration images are stored in the full-INT8 file (+0.3 KB), and caching them speeds up inference",
+         "Full INT8 uses 4-bit weights, so it should be smaller; the size result is a measurement error"], 0,
+        "Which tensors live in the file, and which exist only while the model runs?",
+        "Activations are produced from each input, so no mode can store them; the extra 0.3 KB is activation scales and zero points. Dynamic-range kernels quantize activations on the fly or dequantize weights to float on every call; full INT8 skips that, about 1.9x faster here. Its real wins are speed, 4x smaller activation RAM and integer-only hardware, not file size.",
+        diagram="""
+in the file (both) : int8 weights + scales + graph
+in RAM at run time : activations
+  dynamic-range    : float32 activations, convert per call
+  full INT8        : int8 activations, integer kernels only
+""",
+        topic="quant-ptq-qat", level=2),
+    out("import numpy as np\n"
+        "scale, zp = 1 / 255, 0               # model_int8 input: uint8, range [0, 1]\n"
+        "x = np.array([0, 84, 255]) / 255     # three normalised MNIST pixels\n"
+        "q = np.clip(np.round(x / scale + zp), 0, 255).astype(np.uint8)\n"
+        "print(q.tolist(), q.nbytes)",
+        ["[0, 84, 255] 3", "[0, 0, 1] 3", "[0, 84, 255] 12", "[-128, -44, 127] 3"], 0,
+        "With scale 1/255 and zero point 0, dividing by the scale undoes the /255 of training.",
+        "x / (1/255) = x × 255, so the quantized input is exactly the original pixel byte, one byte each (784 B per image instead of 3,136 B as float32). Casting x straight to uint8 (the '[0, 0, 1]' option) skips the scale and wipes out the image. '[-128, -44, 127]' is what an int8 input with zero point -128 would hold for the same range.",
+        question="Extension A's runner quantizes the input for the uint8 model with q = x / scale + zero_point. What does this print?",
+        topic="quant-math", level=2),
+    fill("Extension C on the 10,000-image test set: full INT8 97.63% vs FP32 97.61%. The 0.02-point gain is ____ images (a number).", "2",
+         "0.02% of 10,000.",
+         "0.0002 × 10,000 = 2 images: noise, not proof that int8 is 'more accurate'. Rounding nudges a few borderline predictions either way. The right reading is 'no measurable accuracy cost'; a different calibration set could flip the sign.",
+         topic="opt-metrics", level=2),
+    mcq("You convert with Optimize.DEFAULT plus a representative dataset but WITHOUT `supported_ops = [TFLITE_BUILTINS_INT8]`, and the model contains an op that has no int8 kernel. What happens, compared with setting it?",
+        ["Without it, the converter quietly keeps that op in float (with quantize/dequantize around it) and succeeds; with TFLITE_BUILTINS_INT8 the conversion fails with an error, so you find out before shipping to integer-only hardware",
+         "Both conversions fail with the same error",
+         "Without it every op stays float32; with it the unsupported op is deleted from the graph",
+         "Both succeed and produce identical, fully integer models"], 0,
+        "One setting is a preference, the other a requirement.",
+        "A representative dataset alone gives 'integer with float fallback': fine on a phone CPU, a problem on a Coral Edge TPU or an FPU-less MCU, where the float op runs on the host CPU or not at all. TFLITE_BUILTINS_INT8 turns the silent fallback into a loud failure. Lab 1's tiny CNN converts cleanly either way, because all its ops have int8 kernels.",
+        analogy="Like compiling with -Werror: the same warning that scrolled past unnoticed now stops the build before it ships.",
+        topic="quant-ptq-qat", level=3),
+    mcq("A team gives Lab 1's dynamic-range `model.tflite` (int8 weights, float activations) to a Coral Edge TPU and to a phone NPU. Why do both disappoint?",
+        ["Integer-only accelerators need int8 activations as well as int8 weights; ops with float activations are not mapped to the accelerator and run on the host CPU (or compilation fails), so the model must be full-integer quantized",
+         "Dynamic-range models are too large for an accelerator's memory",
+         "Accelerators require float16 weights",
+         "Edge TPUs and NPUs only run models trained with QAT"], 0,
+        "Which number format do those chips' multiply units accept?",
+        "The Edge TPU compiler maps only fully int8 ops and leaves the rest on the CPU; many NPU delegates behave the same way. Dynamic-range works well on a CPU, which is why Step 2 looks fine on a laptop. For integer hardware use Extension A's recipe: representative dataset + TFLITE_BUILTINS_INT8. QAT is one way to get a good int8 model, not a hardware requirement.",
+        topic="quant-ptq-qat", level=3),
+    out("import numpy as np\n"
+        "q = np.zeros(10, dtype=np.uint8); q[7] = 255; q[1] = 1   # uint8 softmax output\n"
+        "scale, zp = 1 / 256, 0\n"
+        "p = (q.astype(np.float32) - zp) * scale\n"
+        "print(int(np.argmax(p)), float(p.max()), float(p.sum()))",
+        ["7 0.99609375 1.0", "7 1.0 1.0", "7 255.0 256.0", "1 0.99609375 1.0"], 0,
+        "real = (q - zero_point) × scale, and q tops out at 255.",
+        "q = 255 becomes 255/256 = 0.996, the highest confidence a uint8 softmax can express: it can never print 1.0 or the float model's 0.9999. The scores still sum to 1. Skipping the dequantize step gives the raw 255 and 256.",
+        question="Dequantizing the full-int8 model's uint8 softmax output (scale 1/256, zero point 0, the usual quantized-softmax parameters). What does this print?",
+        topic="quant-math", level=3),
+    out("import numpy as np\n"
+        "y = np.array([0] * 90 + [1] * 10)                  # 1 = pedestrian (rare)\n"
+        "fp32 = y.copy(); fp32[[0, 1, 2]] = 1               # 3 false alarms\n"
+        "int8 = y.copy(); int8[[95, 96, 97]] = 0            # 3 missed pedestrians\n"
+        "for name, p in [('fp32', fp32), ('int8', int8)]:\n"
+        "    acc = (p == y).mean()\n"
+        "    recall = (p[y == 1] == 1).mean()\n"
+        "    print(name, float(acc), float(recall))",
+        ["fp32 0.97 1.0\nint8 0.97 0.7", "fp32 0.97 1.0\nint8 0.97 1.0", "fp32 0.97 0.97\nint8 0.97 0.97", "fp32 1.0 0.97\nint8 0.7 0.97"], 0,
+        "Recall looks only at the rows where y == 1.",
+        "Both models get 97 of 100 right, but FP32's errors are false alarms while INT8 misses 3 of the 10 pedestrians: recall 0.7. Overall accuracy hides it because pedestrians are only 10% of the data. That is the Lab 1 Extension C answer to 'when is INT8 unacceptable?': for a safety class, compare per-class recall (false negatives), not the headline accuracy.",
+        question="Two models with the same overall accuracy on a pedestrian test set. What does this print?",
+        topic="opt-metrics", level=3),
+    mcq("Extension C asks: 'At what accuracy threshold would INT8 quantization become unacceptable for a given application?' Which answer is strongest?",
+        ["There is no universal number; the application sets it. A digit reader can accept a 1-2 point drop for 4x less memory; a pedestrian or arrhythmia detector should accept no measurable drop in recall on the critical class, checked per class before deployment",
+         "Any drop above 1 percentage point is unacceptable for every application",
+         "INT8 is acceptable as long as overall test accuracy stays above 90%",
+         "INT8 is never acceptable for safety systems, so they must run FP32"], 0,
+        "Who pays for a mistake, and for which kind of mistake?",
+        "Thresholds come from the cost of errors, not a rule of thumb. A fixed 1-point rule rejects harmless drops and can accept harmful ones when overall accuracy hides a collapse in one class. 'Never INT8 for safety' is also wrong: many safety products run int8 after per-class validation, QAT or mixed precision.",
+        topic="opt-metrics", level=3),
+    mcq("The Lab 1 brief says a .tflite file is 'typically 4-15x smaller than the original SavedModel'. Which reading is correct?",
+        ["Only about 4x can come from FP32 -> INT8 precision (3.7x measured); anything beyond depends on extras the source file carries, such as optimizer state, so the range describes the source format, not TFLite",
+         "TFLite's FlatBuffer format compresses the weights like zip, giving up to 15x",
+         "Dynamic-range INT8 gives 4x and full INT8 adds another 3.75x by quantizing the activations, up to 15x",
+         "The ratio grows with model size, so large models reach 15x from quantization alone"], 0,
+        "4 bytes -> 1 byte is the ceiling for precision alone.",
+        "Lab 1's measured chain: .keras 622.7 KB -> FP32 .tflite 201.2 KB (3.1x, no quantization) -> INT8 .tflite 54.6 KB (3.7x). A model saved without optimizer state would show only about 4x. FlatBuffers are not compressed, and full INT8 does not shrink the file further (Extension A: 54.9 KB).",
+        diagram="""
+.keras     622.7 KB  (weights + Adam m, v + config)
+  | /3.1   drop optimizer state, no quantization
+FP32 .tflite 201.2 KB
+  | /3.7   int8 weights  (ceiling 4x)
+INT8 .tflite  54.6 KB    total 11.4x
+""",
+        topic="compression-why", level=3),
+    tf("In a full-INT8 TFLite model the biases are stored as int32, with scale = input scale × weight scale, which is one reason the file is not smaller than the dynamic-range version.", True,
+       "What does the bias get added to?",
+       "A bias is added to the int32 accumulator of int8 × int8 products, so it must be in the same units: int32 with scale s_in × s_w and zero point 0. That is 4 bytes per bias, the same as the float32 bias in the dynamic-range file. In Lab 1 there are only 50 biases (8 + 32 + 10), so most of Extension A's extra 0.3 KB is activation scales and zero points.",
+       topic="quant-math", level=3),
+    tf("If you forget to dequantize the uint8 output of Lab 1's full-int8 model, the predicted class (argmax) changes.", False,
+       "Is (q - zero_point) × scale order-preserving when scale > 0?",
+       "Dequantization is monotonic, so the largest q is still the largest probability and an accuracy test still passes; that is why this bug survives testing. What breaks is anything that reads the value: a 'confidence > 0.9' rule sees 255, logs show integers, and averaging scores with a float model mixes scales. Dequantize at the edge of your inference wrapper, as the lab's Runner class does.",
+       topic="quant-math", level=4),
+    mcq("For the full-int8 model, a teammate skips the runner's quantize step and writes the raw MNIST bytes (0-255, uint8) straight into the input tensor. Predictions are identical. What is the right verdict?",
+        ["It works only because this model's input scale is exactly 1/255 with zero point 0, so x / scale + zp equals the raw byte; read scale and zero point from get_input_details() instead, because recalibration or different normalisation changes them and the shortcut then breaks silently",
+         "It is the correct general method: uint8 inputs always take raw sensor bytes",
+         "It cannot work; uint8 models reject raw bytes with a ValueError",
+         "It works because TFLite rescales any uint8 input to [0, 1] internally"], 0,
+        "Compute x / scale + zero_point for x = byte / 255.",
+        "Calibration saw inputs spanning exactly [0, 1], so scale = 1/255 and zero point 0 make q = byte; the same coincidence made Extension E's 784-byte uint8 body an exact input. Normalise with a mean and std, or calibrate on images that never reach 1.0, and the parameters change; hard-coded raw bytes then feed the wrong scale with no error. Treat quantization parameters as part of the model's interface.",
+        analogy="Like hard-coding a timezone offset that happens to be zero on the dev server: correct until the first deploy somewhere else.",
+        topic="quant-math", level=4),
+    mcq("Full INT8 keeps overall accuracy, but recall on a rare 'crack' class of a factory defect model drops from 0.96 to 0.81. Which pair of fixes targets the cause?",
+        ["Quantization-aware training (fine-tune with fake-quant so the weights adapt to rounding) or mixed precision (keep the most sensitive layers, often the first and last, in float or with 16-bit activations), then re-check per-class recall",
+         "Add more calibration images of the majority 'no defect' class only",
+         "Lower the confidence threshold until overall accuracy matches FP32 again",
+         "Switch from per-channel to per-tensor weight quantization to reduce the number of scales"], 0,
+        "Make the model robust to rounding, or stop rounding where it hurts.",
+        "QAT lets training see the INT8 rounding; mixed precision keeps sensitive layers precise (TFLite's 16x8 mode keeps activations in int16). A calibration set helps only if it covers the rare class, so adding 'no defect' images goes the wrong way. A lower threshold trades misses for false alarms without fixing the model, and per-tensor scales add error. Measure each layer's sensitivity first to choose what stays in higher precision.",
+        topic="quant-ptq-qat", level=4),
 ]

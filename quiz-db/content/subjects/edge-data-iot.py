@@ -749,5 +749,178 @@ tablet --REST----+  (GET /status)
 fieldbus capacity        =   250 kbit/s
 => extract features on each sensor
 """),
+    # ---- top-up Dec-2026: Lab 1 Task 2 (Edge Impulse magic wand) and payload formats
+    fill("Lab 1 Task 2 records each magic-wand gesture for 2 s at 62.5 Hz. That gives ____ samples per accelerometer axis (a number).", "125",
+         "Rate × duration.",
+         "62.5 × 2 = 125 samples on each of accX, accY and accZ: 375 numbers per sample. 62.5 Hz is plenty for hand gestures, whose motion sits at a few Hz (Nyquist needs more than twice the highest frequency you care about).",
+         topic="ingestion", level=1),
+    mcq("Why does Task 2 use a Spectral Analysis block (frequency-domain features) for the magic-wand gestures?",
+        ["Each gesture is a repeated motion, so how fast and on which axis the phone oscillates separates the classes better than raw samples, and it gives a small fixed-size feature vector",
+         "Frequency features remove the need for any training data",
+         "The phone's accelerometer can only output frequencies",
+         "Spectral features make the model larger and therefore more accurate"], 0,
+        "Up-down, left-right and circle all repeat.",
+        "Waving the phone about twice a second puts energy near 2 Hz on the axis of motion; idle has almost none. The spectral block turns 375 raw numbers into a few dozen (power per frequency band, per axis), so the classifier can be a tiny Dense network.",
+        topic="feature-extraction", level=1),
+    mcq("After 'Generate features', Edge Impulse shows the feature explorer. What does it show, and what is a good sign?",
+        ["Each window's feature vector as one point (reduced to 2-3 dimensions), coloured by label; tight, well-separated clusters per class mean a small classifier will do well",
+         "The raw accelerometer traces of every sample stacked on one chart",
+         "The neural network's weights after training",
+         "The model's accuracy when running on the phone"], 0,
+        "It is available before any training has happened.",
+        "The explorer checks the features, not the model. Overlapping clusters (say up-down mixed with left-right) warn you before training that the features or the data need work: record more varied samples or change the DSP parameters. Clear separation here usually predicts a clean confusion matrix later.",
+        topic="feature-extraction", level=1),
+    tf("With 20 samples per class for 4 classes and Edge Impulse's 80/20 train/test split, each class ends up with about 16 training and 4 test samples.", True,
+       "80 samples in total.",
+       "64 train and 16 test. The 4 test samples per class never take part in training, so Model testing gives an honest score. With so few, one misclassified test sample moves that class's accuracy by 25 points, so read the numbers as rough.",
+       topic="ingestion", level=1),
+    tf("When Task 2's on-phone model keeps classifying gestures after the phone is switched to airplane mode, that shows inference is running on the phone itself.", True,
+       "With no network, where else could the answer come from?",
+       "The browser downloaded the DSP block and model before the radio went off, so every result now comes from the phone. It is the same evidence as R4 in Task 1, where local_inference.py kept working with the server stopped. No motion data leaves the phone.",
+       topic="use-cases", level=1),
+    fill("Task 2's 'Mobile phone' deployment runs the DSP block and the model inside the phone's browser, compiled to ____ (one word).", "WebAssembly",
+         "Often shortened to Wasm.",
+         "Edge Impulse compiles the whole impulse (DSP + neural network) to WebAssembly, which the browser runs at near-native speed on the phone's CPU. The phone becomes the edge device: it reads its own accelerometer and classifies locally.",
+         topic="use-cases", level=1),
+    out("def n_windows(sample_ms, window_ms=2000, step_ms=80):\n"
+        "    return (sample_ms - window_ms) // step_ms + 1\n"
+        "print(n_windows(2000), n_windows(10000))\n"
+        "print(f\"{(2000 - 80) / 2000:.0%}\")",
+        ["1 101\n96%", "25 125\n96%", "1 101\n4%", "1 5\n96%"], 0,
+        "A window must fit inside the sample, then it slides by the increase.",
+        "A 2 s training sample holds exactly one 2 s window; a 10 s recording gives (10,000 - 2,000) / 80 + 1 = 101 windows, each sharing 96% of its data with the previous one. So in Task 2 each training sample yields one feature vector, while continuous classification produces a fresh result every 80 ms. '1 5' treats the windows as tumbling.",
+        question="Edge Impulse windowing: 2000 ms window, 80 ms window increase. What does this print?",
+        diagram="""
+10 s sample |----------------------------------------|
+w1          |--2 s--|
+w2           |--2 s--|            (80 ms later)
+...
+w101                                      |--2 s--|
+""",
+        topic="windows", level=2),
+    fill("With a 2000 ms window and an 80 ms window increase, consecutive windows share ____ ms of data (a number).", "1920",
+         "Window minus step.",
+         "2,000 - 80 = 1,920 ms overlap. Every moment of motion lands in 25 windows, which gives stable predictions 12.5 times a second, at 25x the DSP and inference work of non-overlapping windows. The increase is a cost knob as much as a responsiveness knob.",
+         topic="windows", level=2),
+    out("fs, n_fft = 62.5, 16\n"
+        "print(fs / n_fft, n_fft // 2, fs / 2)",
+        ["3.90625 8 31.25", "0.256 8 31.25", "3.90625 16 62.5", "3.90625 8 62.5"], 0,
+        "Bin spacing = fs / N; a real signal has N/2 useful bins up to fs/2.",
+        "Each bin is 3.9 Hz wide, and 8 bins run up to the Nyquist frequency of 31.25 Hz. Coarse, but enough for gestures: we only need to tell ~2 Hz waving from stillness and from fast shaking, and fewer bins mean fewer features and a smaller model. A larger FFT length buys finer bins at the price of more features.",
+        question="Spectral Analysis with FFT length 16 on 62.5 Hz accelerometer data. What does this print?",
+        topic="feature-extraction", level=2),
+    mcq("In Task 2's raw plots, what should a `circle` sample look like compared with `up-down`?",
+        ["Two axes oscillating at the same rate, about a quarter-cycle (90°) apart, instead of one axis oscillating on its own",
+         "All three axes flat, like idle",
+         "One axis oscillating at twice the rate of up-down",
+         "Two axes moving exactly in step (0° apart)"], 0,
+        "x = cos, y = sin traces a circle.",
+        "A circle is two perpendicular oscillations shifted by 90°: when one axis peaks, the other crosses zero. Two axes in step would trace a diagonal line, not a circle. In the spectral features, circle shows a peak at the same frequency on two axes, while up-down and left-right each show one, which is how the classes separate.",
+        diagram="""
+ t:      0    T/4   T/2   3T/4   T
+ x=cos: +1     0    -1     0    +1
+ y=sin:  0    +1     0    -1     0
+ up-down: only one axis moves
+""",
+        topic="feature-extraction", level=2),
+    mcq("Task 2 keeps the Spectral Analysis block's default low-pass filter. Why filter the magic-wand signal before computing features?",
+        ["Gestures live at a few Hz; a low-pass filter removes higher-frequency hand tremor and sensor noise, so the features describe the gesture rather than the jitter",
+         "It removes gravity from the signal",
+         "It raises the effective sampling rate above 62.5 Hz",
+         "It compresses the data so it uploads faster"], 0,
+        "Which frequencies carry the gesture, and which carry noise?",
+        "A deliberate wave is slow (roughly 1-5 Hz); tremor, vibration and sensor noise sit higher. Filtering first keeps that noise out of the spectral bins. Removing gravity (a constant, 0 Hz offset) would need a high-pass filter or mean subtraction, the opposite choice, and no filter can add samples.",
+        topic="feature-extraction", level=2),
+    tf("The .tflite file downloaded from Edge Impulse in Task 2 contains both the Spectral Analysis block and the classifier, so it takes the raw accelerometer window (375 values) as input.", False,
+       "Check the input shape in Netron.",
+       "The .tflite holds only the neural network (FullyConnected layers and a Softmax). Its input is the spectral feature vector, for example [1, 39] int8 with a scale and zero point. The DSP block runs before it, inside Edge Impulse's SDK or WebAssembly build.",
+       topic="feature-extraction", level=2),
+    mcq("In Task 2, what leaves the phone during cloud 'Live classification', compared with the on-phone deployment?",
+        ["Live classification uploads the raw accelerometer data and the cloud runs the DSP and model; the on-phone build runs both in the browser (WebAssembly), so nothing needs to leave the phone",
+         "Both upload only the predicted label",
+         "Live classification uploads only features; the on-phone build uploads raw data for logging",
+         "Both run in the cloud; the phone only displays the result"], 0,
+        "Which one keeps working in airplane mode?",
+        "Live classification is Task 1's cloud path with gestures instead of MNIST digits: raw sensor data travels, the answer comes back. The WebAssembly build downloads the DSP and model once and then classifies locally, so it keeps working offline and no motion data leaves the device.",
+        diagram="""
+cloud: phone --raw 375 values--> EI cloud [DSP + NN] --label--> phone
+edge : phone [DSP + NN in WebAssembly] --> label   (no upload)
+""",
+        topic="use-cases", level=2),
+    out("import numpy as np\n"
+        "fs = 62.5\n"
+        "t = np.arange(125) / fs                       # one 2 s 'up-down' sample\n"
+        "acc = {'x': 0 * t, 'y': 9.0 * np.sin(2 * np.pi * 2.0 * t), 'z': 9.8 + 0 * t}\n"
+        "for axis, sig in acc.items():\n"
+        "    print(axis, round(float(sig.std()), 2))\n"
+        "spec = np.abs(np.fft.rfft(acc['y']))\n"
+        "print(float(np.fft.rfftfreq(125, 1 / fs)[spec.argmax()]))",
+        ["x 0.0\ny 6.36\nz 0.0\n2.0", "x 0.0\ny 9.0\nz 9.8\n2.0", "x 0.0\ny 6.36\nz 9.8\n0.5", "x 0.0\ny 6.36\nz 0.0\n4.0"], 0,
+        "std measures movement around the mean; the FFT peak is the waving rate.",
+        "Gravity's constant 9.8 on z adds nothing to the standard deviation, while the waving axis gives 9/√2 ≈ 6.36. The FFT peak is at 2.0 Hz (bin spacing 62.5/125 = 0.5 Hz, so 2 Hz is bin 4; '4.0' confuses the bin index with the frequency). A left-right sample would show the same peak on a different axis: that is the signature the spectral block hands to the classifier.",
+        question="A simulated Task 2 'up-down' sample. What does this print?",
+        topic="feature-extraction", level=3),
+    mcq("Netron shows that the downloaded Task 2 .tflite has input shape [1, 39], int8. A developer wants to run it on a microcontroller by feeding it accelerometer readings. What must they do?",
+        ["Run the same Spectral Analysis DSP (same filter, FFT length and scaling) on each 2 s window and feed its 39 features, quantized with the input's scale and zero point; the DSP is not inside the .tflite, and Edge Impulse's C++ SDK export ships it next to the model",
+         "Feed the first 39 raw samples of the window",
+         "Nothing: TFLite resamples raw input to 39 values automatically",
+         "Retrain the model on raw data, because a .tflite cannot accept features"], 0,
+        "What did the network see during training?",
+        "The model was trained on spectral features, so they are its input contract. Raw samples in the same shape give garbage with no error. This is the train/serve preprocessing rule again: deploy the DSP code and its parameters together with the model, and test both on a recorded sample.",
+        analogy="Like an endpoint that expects a parsed, validated DTO: posting the raw request body to it still 'works' and returns nonsense.",
+        diagram="""
+raw 375 values -> [Spectral DSP] -> 39 features -> [.tflite NN] -> 4 scores
+                  not in the .tflite
+""",
+        topic="feature-extraction", level=3),
+    out("import json\n"
+        "import numpy as np\n"
+        "rng = np.random.default_rng(0)\n"
+        "img = rng.integers(0, 256, 784).astype(np.uint8)        # a 28x28 grey image\n"
+        "f32 = (img / 255).astype(np.float32)\n"
+        "as_json = json.dumps({'data': f32.tolist()})\n"
+        "print(len(as_json), len(f32.tobytes()), len(img.tobytes()))",
+        ["15723 3136 784", "5687 3136 784", "3136 3136 784", "15723 784 784"], 0,
+        "JSON writes each float as decimal text; float32 is 4 bytes per pixel; uint8 is 1.",
+        "As JSON every pixel becomes text like 0.3294117748737335, about 20 characters with the separator: 15,723 B, 5x the 3,136 B of raw float32. Lab 1's real digit gave only 5,687 B because most MNIST pixels are 0, written as '0.0': JSON size depends on the content, binary size does not. The uint8 body (784 B) is 20x smaller and exact, because the pixels started as integers.",
+        question="One random 28x28 grey image sent three ways (JSON floats, float32 bytes, uint8 bytes). What does this print?",
+        topic="ingestion", level=3),
+    mcq("In Lab 1 Extension E, step C5 sent 784 uint8 bytes instead of 784 float32 values and the server divided by 255. Why is this lossless for MNIST but not a general rule for sensor data?",
+        ["MNIST pixels are 0-255 integers before normalisation, so dividing by 255 on the server rebuilds the training input exactly; real-valued readings (e.g. 9.81 m/s²) need a chosen scale, which adds rounding error",
+         "uint8 is always lossless because the server can convert it to float64",
+         "It is lossy for MNIST too; the accuracy just happened not to change",
+         "HTTP compresses binary bodies, which restores the lost digits"], 0,
+        "What was the data before training divided it by 255?",
+        "The images are bytes; scaling to [0, 1] adds no information, so sending the byte and dividing later is exact. For an accelerometer you pick a resolution (say 0.1 m/s² per step) and accept the rounding, or send float16/float32. Either way a binary body needs an agreed shape, dtype and byte order, because raw bytes carry no schema, unlike JSON.",
+        analogy="Like storing money as integer paise: exact for rupee amounts, but a sensor reading in metres per second squared has no natural integer unit.",
+        topic="ingestion", level=3),
+    mcq("Task 2's impulse has 'zero-pad data' switched on, and one recorded sample is only 1.8 s long. What does zero-padding do, and what is the hidden risk for accelerometer data?",
+        ["It pads the short sample with zeros up to the 2 s window so it still yields a window; but an accelerometer at rest reads about 9.8 m/s² on the gravity axis, so the padded 0.2 s is a sudden drop to 0 that adds a step (broad spectral energy) the real gesture never had",
+         "It deletes the sample, because padding is only used at inference",
+         "It stretches the 1.8 s sample in time to 2 s, so the gesture looks 10% slower",
+         "It pads with copies of the last value, so there is no artefact at all"], 0,
+        "Zero is not 'no motion' for an accelerometer.",
+        "Without padding, samples shorter than the window are dropped. With it they are kept, but zero is not a neutral value: an idle phone reads about (0, 0, 9.8), and a jump from 9.8 to 0 spreads power across many FFT bins. A few padded samples are usually harmless; many short recordings can teach the model an artefact. Record full-length samples, or look for outliers in the feature explorer.",
+        topic="windows", level=4),
+    mcq("A classmate records ONE 60 s recording per class, slices it into 2 s windows with an 80 ms increase, and splits the windows randomly 80/20 into train and test. Test accuracy is 100%. Why is that number untrustworthy?",
+        ["Overlapping windows share up to 96% of their data, so almost every test window has a near-copy in training; split by recording (or by time block) so the test data is motion the model never saw",
+         "80/20 is the wrong ratio; it must be 50/50",
+         "Windows longer than 1 s cannot be split",
+         "100% accuracy proves the features are perfect"], 0,
+        "How different is window k from window k + 1?",
+        "Randomly splitting overlapping windows leaks the test set into training, so the model is graded on data it has effectively memorised. Edge Impulse splits by sample for this reason, and Task 2 avoids the problem because each 2 s sample is a single window. The same leak appears in industry when time series are split by row instead of by time or by device.",
+        analogy="Like testing a cache by reading back the keys you wrote a moment ago: a 100% hit rate says nothing about real traffic.",
+        topic="ingestion", level=4),
+    out("fs, axes, f32 = 62.5, 3, 4\n"
+        "raw = fs * axes * f32                    # B/s, stream the raw signal\n"
+        "n_features, step_s = 39, 0.080          # one feature vector per window step\n"
+        "features = n_features * f32 / step_s     # B/s\n"
+        "labels = 1 / step_s                      # 1-byte label per window\n"
+        "print(raw, round(features, 1), labels)",
+        ["750.0 1950.0 12.5", "750.0 156.0 12.5", "750.0 1950.0 25.0", "3000.0 1950.0 12.5"], 0,
+        "There is one window (and one feature vector) every 80 ms, not every 2 s.",
+        "Raw: 62.5 × 3 axes × 4 B = 750 B/s. One feature vector is only 156 B, but with an 80 ms increase there are 12.5 per second: 1,950 B/s, MORE than the raw signal, because overlapping windows describe the same data 25 times. Labels cost 12.5 B/s. 'Send features, not raw' assumes non-overlapping windows; with heavy overlap, send labels or events, or send raw and compute features upstream.",
+        question="A phone classifies every 80 ms. Bytes per second for raw data, 39 float features per window, or a 1-byte label. What does this print?",
+        topic="bandwidth", level=4),
     # --- end ---
 ]
