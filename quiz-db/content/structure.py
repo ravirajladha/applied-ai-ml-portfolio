@@ -5,19 +5,19 @@ Subjects with status 'planned' exist in the tree but have no questions yet.
 
 CATEGORIES = [
     # slug, name, ladder_level, description
-    ("foundations", "Foundations: Python & Data Tools", 0,
+    ("foundations", "Stage 0 · Python & Data Tools", 0,
      "Prerequisites. Read, run and tweak Python; then NumPy and Pandas."),
-    ("ml-fundamentals", "L1 · ML Fundamentals", 1,
+    ("ml-fundamentals", "Stage 1 · ML Fundamentals", 1,
      "What learning from data means, how models are tested, and how they fail."),
-    ("dl-fundamentals", "L2 · Deep Learning Fundamentals", 2,
+    ("dl-fundamentals", "Stage 2 · Deep Learning Fundamentals", 2,
      "Neurons, loss, gradient descent and how a network trains."),
-    ("text-to-llms", "L3 · Text → LLMs", 3,
+    ("text-to-llms", "Stage 3 · Text → LLMs", 3,
      "Tokens, embeddings, attention: how text becomes something a model can use."),
-    ("llm-engineering", "L4 · LLM Engineering", 4,
+    ("llm-engineering", "Stage 4 · LLM Engineering", 4,
      "Prompting, RAG and fine-tuning: where most AI engineer work happens."),
-    ("shipping", "L5 · Shipping It", 5,
+    ("shipping", "Stage 5 · Shipping It", 5,
      "Serving, monitoring and running models in production."),
-    ("courses", "Courses: BITS WILP Electives", 6,
+    ("courses", "Courses · BITS WILP Electives", 6,
      "Exam-focused banks built from Ravi's course material (slides, notes, past papers)."),
 ]
 
@@ -44,7 +44,7 @@ SECTIONS = [
 
 SUBJECTS = [
     # slug, section_slug, name, description, status
-    ("py-basics", "python-core", "Running Python & print", "Running code, print, comments.", "ready"),
+    ("py-basics", "python-core", "Running Python & Printing", "Running code, print, comments.", "ready"),
     ("py-variables", "python-core", "Variables & Types", "Names, int/float/str/bool, type().", "ready"),
     ("py-strings", "python-core", "Strings", "Indexing, slicing, f-strings, methods.", "ready"),
     ("py-lists", "python-core", "Lists", "Ordered, changeable collections.", "ready"),
@@ -54,7 +54,7 @@ SUBJECTS = [
     ("py-functions", "python-core", "Functions", "def, parameters, return.", "ready"),
     ("py-comprehensions", "python-core", "Comprehensions", "One-line list and dict building.", "ready"),
     ("py-errors", "python-core", "Errors & Exceptions", "Reading tracebacks, try / except.", "ready"),
-    ("py-classes", "python-core", "Classes (just enough)", "Objects, __init__, self, methods.", "ready"),
+    ("py-classes", "python-core", "Classes", "Objects, __init__, self, methods.", "ready"),
 
     ("np-arrays", "python-data", "NumPy Arrays", "Creating arrays, shape, dtype.", "ready"),
     ("np-operations", "python-data", "NumPy Operations", "Vectorised maths, broadcasting, axis.", "ready"),
@@ -80,7 +80,7 @@ SUBJECTS = [
     ("tf-generation", "transformers", "How LLMs Generate", "Next-token prediction, temperature, context window.", "ready"),
 
     ("llm-prompting", "llm-apps", "Prompting", "System prompts, few-shot, structured output.", "ready"),
-    ("llm-rag", "llm-apps", "RAG", "Retrieve then generate.", "ready"),
+    ("llm-rag", "llm-apps", "Retrieval-Augmented Generation (RAG)", "Retrieve then generate.", "ready"),
     ("llm-finetuning", "llm-apps", "Fine-tuning & LoRA", "When and how to change the weights.", "ready"),
 
     ("ops-serving", "mlops", "Serving Models", "APIs, latency, batch vs real-time.", "ready"),
@@ -88,7 +88,7 @@ SUBJECTS = [
     ("llmc-foundations", "llm4genai", "LLM Foundations (M1)", "Language models, tokenization, embeddings, positional encoding.", "ready"),
     ("llmc-pretraining", "llm4genai", "Pre-training & Scaling (M2)", "CLM objectives, data pipeline, scaling laws, CPT.", "ready"),
     ("llmc-architecture", "llm4genai", "Architecture & MoE (M3)", "Transformer review, attention variants, Mixture of Experts.", "ready"),
-    ("llmc-inference", "llm4genai", "Inference & Optimisation (M4-M5)", "Decoding, prefill/decode, KV cache, PagedAttention, FlashAttention, quantization, speculative decoding.", "ready"),
+    ("llmc-inference", "llm4genai", "Inference & Optimization (M4-M5)", "Decoding, prefill/decode, KV cache, PagedAttention, FlashAttention, quantization, speculative decoding.", "ready"),
     ("llmc-finetuning", "llm4genai", "Fine-tuning & PEFT (M6)", "IFT, Self-Instruct, adapters, LoRA, QLoRA, merging.", "ready"),
     ("llmc-alignment", "llm4genai", "Preference Alignment (M6)", "RLHF, reward models, PPO, GRPO, DPO.", "ready"),
     ("llmc-prompting", "llm4genai", "Prompting, Reasoning & Structured Data (M7)", "Prompt design, ICL, CoT, ToT, self-consistency, ReAct, function calling, tables.", "ready"),
@@ -106,14 +106,14 @@ SUBJECTS = [
     ("nlpa-ie", "nlpapps", "Information Extraction (S13-S14)", "NER, relation extraction, events and time.", "ready"),
     ("nlpa-efficient", "nlpapps", "Scalable & Efficient NLP (S15)", "Model compression, efficient architectures, inference and deployment.", "ready"),
 
-    ("edge-foundations", "mledge", "Edge AI Foundations (M1, S1-S2)", "Cloud vs edge vs fog, the edge-cloud continuum, the Edge AI pipeline and the deployment decision framework.", "ready"),
-    ("edge-hardware", "mledge", "Edge Hardware & Systems (M2, S3-S4)", "Hardware tiers, accelerators, edge platforms, co-design, RTOS and hardware economics.", "ready"),
-    ("edge-data-iot", "mledge", "Edge Data & IoT Integration (M3, S5-S6)", "Ingestion, streaming windows, feature extraction, data fusion, MQTT and edge analytics.", "ready"),
-    ("edge-deployment", "mledge", "Model Lifecycle & Deployment (M4, S7-S8)", "Edge ML pipeline, TFLite/ONNX Runtime/OpenVINO/TensorRT, containers and orchestration.", "ready"),
-    ("edge-mlops", "mledge", "Edge MLOps & Management (M5, S9-S10)", "CI/CD and registries, drift detection and PSI, OTA updates, shadow and A/B deployment.", "ready"),
-    ("edge-optimization", "mledge", "Model Optimization for the Edge (M6, S11-S12)", "Quantization, pruning, distillation, NAS, lightweight architectures, SLMs and compilers.", "ready"),
-    ("edge-security", "mledge", "Edge Security & Trust (M7, S13-S14)", "Federated learning, differential privacy, model extraction, TEEs, secure boot and secure channels.", "ready"),
-    ("edge-benchmarking", "mledge", "Benchmarking & Future Directions (M8, S15-S16)", "Latency/throughput/power metrics, MLPerf Tiny, Pareto selection, TinyML and edge GenAI trends.", "ready"),
+    ("edge-foundations", "mledge", "Edge AI Foundations (M1)", "Cloud vs edge vs fog, the edge-cloud continuum, the Edge AI pipeline and the deployment decision framework.", "ready"),
+    ("edge-hardware", "mledge", "Edge Hardware & Systems (M2)", "Hardware tiers, accelerators, edge platforms, co-design, RTOS and hardware economics.", "ready"),
+    ("edge-data-iot", "mledge", "Edge Data & IoT Integration (M3)", "Ingestion, streaming windows, feature extraction, data fusion, MQTT and edge analytics.", "ready"),
+    ("edge-deployment", "mledge", "Model Lifecycle & Deployment (M4)", "Edge ML pipeline, TFLite/ONNX Runtime/OpenVINO/TensorRT, containers and orchestration.", "ready"),
+    ("edge-mlops", "mledge", "Edge MLOps & Management (M5)", "CI/CD and registries, drift detection and PSI, OTA updates, shadow and A/B deployment.", "ready"),
+    ("edge-optimization", "mledge", "Model Optimization for the Edge (M6)", "Quantization, pruning, distillation, NAS, lightweight architectures, SLMs and compilers.", "ready"),
+    ("edge-security", "mledge", "Edge Security & Trust (M7)", "Federated learning, differential privacy, model extraction, TEEs, secure boot and secure channels.", "ready"),
+    ("edge-benchmarking", "mledge", "Benchmarking & Future Directions (M8)", "Latency/throughput/power metrics, MLPerf Tiny, Pareto selection, TinyML and edge GenAI trends.", "ready"),
     ("cnas-apis", "cloudnative", "API Basics: HTTP, REST & OpenAPI (S1)", "Sync vs async APIs, HTTP request/response, REST constraints, OpenAPI and the API lifecycle.", "ready"),
     ("cnas-api-styles", "cloudnative", "GraphQL, gRPC & API Versioning (S1)", "GraphQL queries, RPC and gRPC with protobuf, REST vs GraphQL vs gRPC, semantic versioning.", "ready"),
     ("cnas-cloudnative", "cloudnative", "Cloud-Native Applications (S2-S3)", "Cloud-enabled vs cloud-based vs cloud-native, microservices, serverless, DevOps, CI/CD and GitOps.", "ready"),
