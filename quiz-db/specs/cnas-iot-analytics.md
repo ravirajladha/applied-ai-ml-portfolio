@@ -51,6 +51,11 @@
 - Finer resolution assumed always better -> per-second can bury a trend in noise.
 - Serverless per-message function assumed right for stateful sliding windows -> functions are stateless and short-lived.
 - CoAP assumed to run over TCP like HTTP -> it runs over UDP.
+- Moving average used to clean spike noise -> it smears the spike over the window; a rolling median removes it.
+- Mean imputation assumed to keep the spread -> it shrinks the standard deviation and weakens correlations.
+- Latency budget checked against the median -> one request in twenty can blow it; design for p95/p99.
+- 'Toggle' commands with retries -> a duplicate flips the state back; send target state plus a command ID.
+- One shared credential for the whole fleet -> one stolen device compromises all; per-device certificates or tokens.
 
 ## Interview angle
 1. **"Walk me through the four types of analytics for one product."** Reels: descriptive = views and likes; diagnostic = why engagement dropped; predictive = trending topics; prescriptive = tips to raise watch time.
@@ -72,3 +77,11 @@
 - No past papers; scenario style modelled on BITS WILP papers (Pune smart city, Bengaluru deliveries, agritech cooperatives, ₹ costs).
 - **Standard practice (slides thin or image-only):** MQTT/CoAP/HTTP comparison, ThingsBoard access tokens, telemetry vs attributes, RPC and Gateway MQTT API, ThingsBoard architecture, AWS IoT components (IoT Core, rules engine, Device Shadow, registry, certificates), serverless functions in IoT, forward fill and interpolation, Tukey whiskers.
 - **Slide issues:** prescriptive analytics is captioned "what might happen" (standard: what should we do); the box-plot slide says whiskers extend to the minimum and maximum, and the next slide places them at the fences, while the Tukey convention stops them at the most extreme point inside the fences. Questions follow the standard and say so.
+
+### Round-2 deepening (08-Dec-2026)
+- +25 questions (100 -> 125): 2 L1, 6 L2, 9 L3, 8 L4 (marked "Round-2 deepening" in the bank).
+- From the slides: the three goals of data analytics (predict, patterns, relationships), cognitive analytics across all data types and levels, the monsoon diagnostic example, MEC, validation rules and rate-limiting for inconsistent and duplicate data, the voice-command duplicate example, the 'collect' stage buffer, the 'predictive models' imputation option, the network layer's security duties.
+- Standard practice: MQTT topic wildcards (+, #), AWS IoT rule SQL with topic filters, ThingsBoard telemetry `ts` in milliseconds, rolling median vs moving average, idempotent commands with IDs, per-device X.509 identities, function concurrency by Little's law, nearest-rank and NumPy percentile methods, the variance shrinkage of mean imputation.
+- Scenario patterns added: gateway buffer size for a 6-hour outage, monthly data volume for 2,000 sensors, build vs buy break-even in ₹ (1,500 devices), edge vs cloud decision from p50/p95 latency, reconnect-storm concurrency vs a limit, MQTT vs HTTP for a van fleet, When-Then alert repetition, spot the misplaced layer responsibility, a four-level analytics ladder for smart meters.
+- No new topics; no new slide errors found.
+

@@ -50,6 +50,12 @@
 - Blue/green colours taken from the slide -> the slide calls blue "staging" and green "production"; most sources call blue the current live version and green the new one. The idea is two identical environments and an instant switch.
 - Canary percentage assumed exact with plain replica counts -> the share follows the replica ratio.
 - Baking .env or API keys into the RAG image -> secrets leak to anyone who can pull it.
+- `EXPOSE` thought to publish a port -> it is documentation; `-p host:container` (or a Service) publishes it.
+- App bound to 127.0.0.1 inside the container -> unreachable through `-p` or a Service; bind 0.0.0.0.
+- `RUN rm` in a later layer thought to shrink the image -> the earlier layer still ships.
+- Liveness probe used for slow start-up or dependency checks -> restart loops and cluster-wide restarts.
+- Kubernetes Secrets thought encrypted because base64 -> base64 is an encoding.
+- Scheduler thought to place pods by actual usage -> it books requests.
 
 ## Interview angle
 1. **"What happens when you run kubectl apply -f deployment.yaml?"** kubectl sends it to the API server, which validates it and stores it in etcd; the Deployment controller creates a ReplicaSet, the ReplicaSet controller creates pods, the scheduler assigns each to a node, and that node's kubelet asks the runtime to pull the image and start the containers.
@@ -68,3 +74,11 @@
 - No past papers; scenario style modelled on BITS WILP papers (Bengaluru food-delivery startup, Pune smart-city, ₹ costs, by-hand rollout counts).
 - **Standard practice (slides thin):** Dockerfile layer caching, CMD vs ENTRYPOINT, multi-stage builds, image tags and registries, RollingUpdate maxSurge/maxUnavailable arithmetic and rounding, readiness and Service endpoints, label selectors, etcd quorum, scheduler filtering, CrashLoopBackOff, canary traffic share by replica ratio and the RAG app's secrets and weights handling are written from the Kubernetes and Docker documentation and R3 Cloud Native Patterns.
 - **Slide errors and gaps flagged:** (1) the blue/green slide labels blue "staging" and green "production"; the common convention is blue = current live, green = new, so questions test the idea, not the colours. (2) The slide's Deployment YAML has no `spec.selector`; apps/v1 requires `selector.matchLabels` matching the template labels. (3) The slide's container example holds both a Node.js app and MySQL; standard practice is one main process per container. (4) "Docker runs on any hardware (OS and hardware)" overstates it: the CPU architecture and kernel must match. (5) "Ramped replaces one node at a time" is loose: Kubernetes replaces pods in batches set by maxSurge/maxUnavailable. (6) The RAG slide names a specific vendor LLM; questions say "a hosted LLM" instead.
+
+### Round-2 deepening (08-Dec-2026)
+- +38 questions (85 -> 123), added as 4 L1, 11 L2, 13 L3, 10 L4 (marked "Round-2 deepening" in the bank).
+- From the slides: the four pillars of cloud-native development, Docker Desktop, zero-downtime ("hot") deployment, the slide's controllers (ReplicaSet vs Deployment controller), the Pod YAML's `apiVersion: v1` vs the Deployment's `apps/v1`, basic deployment for very small apps.
+- Standard practice (Kubernetes and Docker docs): Service types (ClusterIP, NodePort, LoadBalancer), `minikube service` and `minikube image load`, port mapping and EXPOSE, run-time env overriding image ENV, the container's writable layer, binding to 0.0.0.0, dependency-first layer ordering, `RUN rm` not shrinking images, shell-form CMD and SIGTERM, liveness vs readiness vs startup probes, requests vs limits (CPU throttling, OOMKilled), scheduler booking requests, HPA replica formula, ConfigMap vs Secret (base64 is not encryption), node failure and the ~5 min default eviction, topology spread, containers vs microVMs for untrusted code.
+- Scenario patterns added: VM vs container density on a 64 GB host, HPA replica math with min/max clamps, rolling-update duration by batches, canary error-rate comparison (rates, not counts), blue/green by flipping a Service selector, spot-the-flaw YAML and Dockerfiles (Service selector typo, wrong apiVersion, COPY before pip install, 127.0.0.1 binding, shell-form CMD), strategy choice for a tiny internal tool.
+- No new topics; no new slide errors beyond those listed above.
+
