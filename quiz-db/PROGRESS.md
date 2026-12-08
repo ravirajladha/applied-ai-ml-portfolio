@@ -50,8 +50,8 @@ Category `courses` (ladder_level 6), section `llm4genai`, 11 subjects in structu
 | M1 | llmc-foundations | 96 → 116 | done, pushed (top-up 07-Dec) |
 | M2 | llmc-pretraining | 98 → 123 | done, pushed (top-up 07-Dec) |
 | M3 | llmc-architecture | 92 → 138 | done, pushed (top-up 07-Dec) |
-| M4-5 | llmc-inference | 99 → 154 | done, pushed (top-up 07-Dec) |
-| M6 | llmc-finetuning | 96 | done, pushed |
+| M4-5 | llmc-inference | 99 → 154 → 188 | done, pushed (top-ups 07-Dec, 08-Dec) |
+| M6 | llmc-finetuning | 96 → 127 | done, pushed (1A top-up 08-Dec) |
 | M6 | llmc-alignment | 91 | done, pushed |
 | M7 | llmc-prompting | 100 | done, pushed |
 | M8 | llmc-rag | 100 | done, pushed |
@@ -83,7 +83,9 @@ Course-material quirks the explanations point out:
 
 Topics the slides barely cover use standard practice, flagged in each spec: differential privacy, Self-RAG token names, text-to-SQL safety.
 
-**Next (course banks):** top up course banks as new material arrives. LLM sessions 4-8 are done (07-Dec). **next:** cloud-native Lecture 7+ decks (S7-15 subjects; not yet in `materials/` as of 08-Dec), then edge Lab 1 Task 2 numbers once the learner fills them in (questions test concepts only), then LLM sessions 9+ (llmc-finetuning onward still old-batch only; the LLM Assignment 1A docx and the assignment-variants PDF in Downloads, 06-Dec, are unused and could top up llmc-finetuning/llmc-pretraining). Edge M1-M8 slides are done (08-Dec). Plus the Known follow-ups below.
+**Assignment top-up, 08-Dec-2026, pushed `8263e1d`.** llmc-finetuning +31 from the Assignment 1A brief and the Enterprise Variants guide (new topic `cpt-practice`). It was written on 07-Dec but had stayed on disk only, and it is now pushed. llmc-inference +34 from Assignment 1B Part C: decoding table, speculative decoding with a Qwen2.5-0.5B draft, 4-bit NF4, cost per 1M tokens. Both specs list the brief's slips: bf16 on a T4, the 10.8 random-start loss, no BOS in Qwen, Adapter C's α/r = 1, the cost formula assuming batch 1.
+
+**Next (course banks):** top up course banks as new material arrives. LLM sessions 4-8 and Assignments 1A/1B are done. **next:** cloud-native Lecture 7+ decks (S7-15 subjects; not yet in `materials/` as of 08-Dec). After that, the edge Lab 1 Task 2 numbers once the learner fills them in (questions test concepts only), then LLM sessions 9+ (llmc-alignment onward are still old-batch only). Assignment 1A/1B run outputs (the `llm/assignment-1a` worktree) could later add questions on real numbers. Edge M1-M8 slides are done (08-Dec). Plus the Known follow-ups below.
 
 ## Course banks: NLP Applications (AIMLCZG519), started 16-Nov-2026
 
@@ -206,6 +208,7 @@ All 9 were pushed together in `ba42aa3` (834 questions, 8,922 total; the commit 
 Image-only slides (technologies pyramid, DevOps dimensions, DataOps architectures, Bedrock, IoT stacks) and handout-only topics (MMLU, RAG metrics, speech APIs, device APIs) were written from standard practice; each spec says which.
 
 ## Known follow-ups
+- The seed creates student 1 (Ravi) itself, so restoring a students dump fails with a duplicate key; use `REPLACE INTO students ...` to keep the original row.
 - Writers stall if they write a whole question block in one edit. Tell them to append at most 10 questions per edit.
 - New questions in dl-neuron and dl-loss-gd are about 42-45% `out`, and in plotting about 57% `out` (targets 35% / 30%). A later pass can turn some into code mcqs.
 - The Python core banks are too `out`-heavy (STANDARD.md wants about 35%). Round 3 appends conceptual mcq/tf/fill, never converts. Pass 1 (18-Nov-2026, `f1056e8`): +40 each to py-conditions (now 62% out), py-dicts (56%), py-strings (54%), py-lists (52%). Pass 2 (18-Nov-2026, `fc57c1c`): +40-41 each to py-classes (233, 51% out), py-variables (195, 48%), py-functions (190, 46%), py-loops (189, 44%), py-errors (208, 42%), py-basics (188, 42%), py-comprehensions (176, 41%). Pass 3 (18-Nov-2026, `2745db9`): +40 each to np-arrays (243, 37% out), np-operations (255, 35%), pd-dataframes (234, 50%), pd-cleaning (248, 52%). Pass 4 (19/20-Nov-2026, `c5fa429`): +40 each to py-conditions (231, 52% out), py-dicts (226, 46%), py-strings (233, 45%), py-classes (273, 43%), pd-cleaning (288, 45%), pd-dataframes (274, 42%). Pass 5 (21-Nov-2026, `a0a7e4f`): +30 py-conditions (261, 46% out), +30 py-lists (228, 45%), +40 plotting (192, 46%), +25 py-variables (220, 43%). Every bank is now at or below ~46% out. **Type-mix work is done** unless a later pass wants to push toward 35%. Remaining slightly high: py-functions 46%, dl-loss-gd 45%. Unrun facts to spot-check: PyTorch `state_dict` aliasing, `model.eval()` vs `no_grad()`, forward-hook `handle.remove()` (py-loops/py-functions L4), TabError and stale .pyc answers (py-basics L4).
@@ -234,3 +237,4 @@ Image-only slides (technologies pyramid, DevOps dimensions, DataOps architecture
 | 07-Dec-2026 | LLM course current-batch top-up (CS-4..CS-8 decks, Session 4-8 notes, scaling-laws notes): +146 across llmc-architecture, llmc-inference, llmc-pretraining, llmc-foundations; 2 new topics. 10,334 total. Pushed `542b4e6`, DB reloaded (student row kept). |
 | 07-Dec-2026 | Edge Lab 1 top-up (brief, report, Extensions A-E, Task 2 guide): +105 across edge-deployment, edge-benchmarking, edge-optimization, edge-data-iot, edge-foundations; 1 new topic. 10,439 total. Pushed `1e59282`, DB reloaded (student row kept). |
 | 08-Dec-2026 | Edge slides top-up (full M1-M8 deck + notes PDF): +295 across all 8 edge-* subjects; 3 new topics; 4 existing questions fixed. 10,734 total. Pushed `74c3acf`, DB reloaded (student row kept). |
+| 08-Dec-2026 | LLM assignment top-up: llmc-finetuning +31 (1A brief, was on disk only since 07-Dec) and llmc-inference +34 (1B Part C). 10,799 total. Pushed `8263e1d`, DB reloaded (student row kept). |
