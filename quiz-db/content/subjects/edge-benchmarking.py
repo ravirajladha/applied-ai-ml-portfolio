@@ -1229,4 +1229,318 @@ leave-one  : all-A | all-B | all-C       (interactions)
         "Work per op, and how many requests compete for the cores.",
         "The thread setting trades per-request latency against throughput and depends on op size. Lab 1's model is so small that thread overhead dominates; a MobileNet's convolutions are big enough to split. Under concurrent load, intra-op threads compete with other requests for the same cores. Measure the configuration you will deploy.",
         topic="bench-metrics", level=4),
+    # ---- top-up Dec-2026: M6 evaluation-metrics slides (deck pages 487-496) and the
+    # "Benchmarking and Future Directions I and II" notes (notes pages 302-379)
+    mcq("The Benchmarking I deck separates benchmark, profile, test and monitor. Which activity answers 'where does time, memory or energy go inside one run?'",
+        ["Profiling", "Benchmarking", "Testing / validation", "Monitoring"], 0,
+        "Per-operator times, flame graphs, traces.",
+        "A benchmark compares systems on a fixed workload under stated rules (latency percentiles, inferences/s, J per inference); a test answers pass/fail against a requirement; monitoring watches the field. A profiler shows where the time goes, but it perturbs the run, so you profile to find and benchmark to confirm.",
+        analogy="Like load-testing an API (benchmark) versus attaching a flame graph to find the slow function (profile).",
+        topic="bench-tools", level=1),
+    mcq("Timing MobileNetV2 inference alone, at batch 1 with a 224x224 input, is which level of benchmark in the deck?",
+        ["Macro", "Micro", "End-to-end", "Field monitoring"], 0,
+        "One whole model on one runtime, nothing around it.",
+        "Micro times one kernel (a 3x3 conv, an INT8 matmul) to find hardware ceilings; macro times a whole model on a runtime to compare models; end-to-end times camera -> resize -> NPU -> NMS -> MQTT publish, which is what the user feels. The deck: micro to pick hardware, macro to pick the model, end-to-end to sign off the product.",
+        diagram="""
+micro : [3x3 conv]
+macro : [MobileNetV2 inference]
+e2e   : camera -> resize -> [model] -> NMS -> MQTT
+        diagnostic power <-----> realism
+""",
+        topic="methodology", level=1),
+    tf("A latency number without its 'spec card' (hardware and power mode, thermal state, runtime and version, threads, model and precision, input and batch, what was timed and which statistic) cannot be reproduced, so the deck treats it as marketing.", True,
+       "Could another engineer rebuild the run?",
+       "Each field moved a measured number by 25% or more in the deck's own runs: power mode changes clocks, a hot start throttles, 1 vs 2 threads gave 1.3-1.5x, static INT8 ran slower than FP32, and the first call took 2x the median. If a reader cannot rebuild the run from the card, the number is not evidence.",
+       analogy="Like a bug report with no version, OS or steps to reproduce: nobody can act on it.",
+       topic="reports", level=1),
+    fill("Besides keyword spotting, visual wake words, image classification and anomaly detection, current MLPerf Tiny rounds add a fifth task: streaming ____ word detection. (one word)", "wake",
+         "'Hey ...' on a continuous audio stream.",
+         "Streaming wake word is scored on false positives and false negatives over continuous audio rather than one clip at a time. The MLPerf Tiny page mixes version labels (title v1.1, benchmarks v1.3, results v1.4), so cite the round you read.",
+         topic="bench-tools", level=1),
+    mcq("For an on-device LLM the deck says to report TTFT and TPOT separately. What are they?",
+        ["Time to first token (set by processing the prompt, prefill) and time per output token (set by decode)",
+         "Total tokens and tokens per terabyte",
+         "Training time and test time",
+         "Time to fetch the model and time to parse the prompt"], 0,
+        "One is paid once per prompt, the other once per generated token.",
+        "TTFT grows with prompt length because prefill processes every prompt token (compute-bound). TPOT is the gap between generated tokens (bandwidth-bound: every weight is read for each token). One 'tokens per second' figure hides which phase is slow; report both, with the prompt and context lengths.",
+        topic="edge-genai", level=1),
+    tf("Federated analytics has run in production: Google reports using it, with differential privacy, to discover new words typed on Gboard without collecting what users type.", True,
+       "A statistic, not a model.",
+       "Each phone sends a small noised report (a few bits to a few KB) instead of raw text or a megabyte model update, usually while idle and charging. The deck quotes ε = 0.315 for that deployment. The price: the same noise hides rare words, so heavy hitters only appear with many clients.",
+       topic="collab-trends", level=1),
+    fill("Patterson et al.'s '4Ms' for cutting the carbon of ML are Model, Machine, Mechanization and ____. (one word)", "Map",
+         "Where on the grid the work runs.",
+         "Map = the carbon intensity of where the work runs. For the edge the deck reads them as: Model = quantise, prune, distil; Machine = NPU or MCU class; Mechanization matters little on-device; Map = where the device charges and where the cloud step runs. The paper's large multipliers are estimates for data-centre training and multiply only if independent.",
+         topic="green-ai", level=1),
+    out("cap, i_act, i_sleep, period = 220, 5.0, 0.005, 200   # mAh, mA, mA, ms\n"
+        "for active in (60, 35):        # 50 or 25 ms inference + 10 ms pre/post\n"
+        "    d = active / period\n"
+        "    i_avg = d * i_act + (1 - d) * i_sleep\n"
+        "    print(active, round(i_avg, 2), round(cap / i_avg))",
+        ["60 1.5 146\n35 0.88 250", "60 1.5 146\n35 0.75 293", "60 5.0 44\n35 5.0 44", "60 1.5 146\n35 0.88 292"], 0,
+        "I_avg = duty × I_active + (1 − duty) × I_sleep.",
+        "A 30% duty cycle gives 1.50 mA and 146 h; cutting inference to 25 ms gives 17.5%, 0.88 mA and 250 h: 1.71x the life, not 2x, because pre/post-processing and sleep current stay. The deck also checks a textbook example: 60 ms every 200 ms is 30% and 300 ms per second, not the 35% / 350 ms printed in its source.",
+        question="The deck's duty-cycle example: 220 mAh cell, 5 mA active, 5 µA sleep, one wake every 200 ms. Average current (mA) and life (hours) before and after halving a 50 ms inference. What does this print?",
+        diagram="""
+mA
+5 |####                ####
+  |####                ####
+0 |####________________####____
+  0   60              200  260 ms
+""",
+        topic="energy-kpis", level=2),
+    tf("With 100 test images and accuracy near 90%, the 95% confidence interval is about ±5.9 points, so 'INT8 keeps 89% vs FP32 90%' on that set cannot show a real difference.", True,
+       "SE = sqrt(p(1 − p) / n).",
+       "SE = sqrt(0.9 × 0.1 / 100) = 0.03, and 1.96 × 0.03 = 5.9 points. About 1,000 images give ±1.9 and 10,000 give ±0.6. The deck admits its own Part I runs used 540 samples (±2.5), so 0.3-point differences there were noise. Compare two models on the same samples with a paired test such as McNemar's.",
+       topic="reports", level=2),
+    mcq("On the deck's CPU, MobileNetV3-Small does 106 images/s at batch 1 (p50 9.4 ms) and 460 images/s at batch 16. A single camera sends one frame at a time. What does batch 16 do to that camera's latency?",
+        ["Each frame now waits for its whole batch: 16 / 460 s ≈ 35 ms per batch, against 9.4 ms at batch 1",
+         "It falls to 1 / 460 s ≈ 2.2 ms per frame",
+         "It stays at 9.4 ms; batching only adds throughput",
+         "It falls to 9.4 / 16 ms"], 0,
+        "Little's law: items in flight = throughput × latency.",
+        "16 = 460/s × 35 ms. Batching is a trade, not a free win: it helps a gateway serving many sensors, not one camera stream. Small models gained most from batching (4.3x here) because per-call overhead dominates; ResNet-50 gained nothing (19 -> 17 images/s).",
+        analogy="Like a shuttle that waits to fill 16 seats: more passengers per hour, but the first one waits for the bus to fill.",
+        topic="bench-metrics", level=2),
+    tf("A closed-loop load test, which sends request k+1 only after request k finishes, under-represents stalls: during a 200 ms stall it simply issues fewer requests, so few samples record the wait.", True,
+       "How many requests does a closed loop send while the system is stuck?",
+       "This is coordinated omission. An open-loop test schedules arrivals independently and measures completion minus scheduled arrival, so queueing time is counted. A camera sampling every 33 ms regardless of the model is open loop; a user who taps and waits is closed loop. The arrival process belongs on the spec card.",
+       analogy="Like a load tester that politely waits for each response before sending the next: it never sees the queue real users build up.",
+       topic="methodology", level=2),
+    fill("The deck's tail rule asks for at least 10 samples beyond a percentile: N ≥ 10 / (1 − q). For p99 that is about ____ timed calls.", "1000",
+         "10 / 0.01.",
+         "p99 needs ~1,000 calls, p99.9 ~10,000 and p99.99 ~100,000. With 100 calls the 95% rank interval for p99 reaches rank 100, so a 'p99' from 100 calls is the maximum in disguise. The interval also assumes independent calls; correlated calls need more.",
+         topic="latency-stats", level=2),
+    mcq("The deck's dominance table uses latency and file size only: MobileNetV2 FP32 9.7 ms, 13.3 MB; MobileNetV2 INT8 18.5 ms, 3.6 MB; EfficientNet-B0 FP32 17.1 ms, 20.1 MB; ResNet-50 FP32 64.0 ms, 97.3 MB. EfficientNet-B0 and ResNet-50 are dominated by MobileNetV2 FP32, yet the deck says ResNet-50 'may still be right'. Why?",
+        ["Accuracy is not on the axes; dominance only holds over every metric that matters, so add accuracy (and RAM, energy) before rejecting a model",
+         "ResNet-50 is larger, so it is always more accurate",
+         "Dominated models should be kept as backups",
+         "The INT8 model dominates every other model because it is the smallest"], 0,
+        "What is missing from the table?",
+        "MobileNetV2 FP32 beats B0 and ResNet-50 on latency and size, but if only ResNet-50 meets the accuracy floor, a two-axis frontier is irrelevant. The INT8 MobileNetV2 is not dominated either (smaller but slower). The deck's rule: never one number, and never a frontier that leaves out an axis you care about.",
+        topic="pareto", level=2),
+    mcq("Which set of question-and-plot pairings matches the deck's advice?",
+        ["Latency spread -> histogram with log counts or an ECDF; is the hardware the limit? -> roofline; where does energy go? -> stacked bar by phase",
+         "Latency spread -> bar of the mean; is A faster than B? -> two bars; energy -> one total in joules",
+         "Latency spread -> box plot only; hardware limit -> vendor peak TOPS; time per op -> pie chart of FLOPs",
+         "Every question -> one table of means"], 0,
+        "Choose the plot from the question.",
+        "Each wrong pairing is one of the deck's 'common mistakes': a mean bar hides spread, two bars without intervals hide noise, vendor peak plotted as achieved hides utilisation, one energy total hides the sleep floor. A box plot can also hide a long tail that a log-count histogram or ECDF shows. For 'is A faster than B?' the deck wants a dot plot of the ratio with its interval.",
+        topic="reports", level=2),
+    fill("A 224 x 224 x 3 INT8 camera frame takes ____ bytes, already 57% of a 256 KB MCU's SRAM before any layer runs.", "150528",
+         "224 × 224 × 3.",
+         "150,528 B = 147 KB. That is why TinyML vision starts at 96 × 96 or smaller (MLPerf Tiny's visual wake words uses 96 × 96): a 96 × 96 greyscale frame is 9 KB. The input buffer, the tensor arena, the stack and the application all share the same SRAM.",
+         topic="tinyml", level=2),
+    tf("In the deck's test, a busy process on the SAME core as the model roughly doubled median latency (10.1 -> 21.9 ms), while the same process on another core raised the tail by only about 11%.", True,
+       "Who shares the core's time slices?",
+       "The scheduler time-slices the shared core. On an edge box a logger, MQTT client or video encoder on the inference core behaves like this burner. Controls: pin and isolate cores (cpuset, isolcpus), set priorities, and record the load average and top processes next to every result.",
+       analogy="Like a noisy-neighbour VM on a shared cloud host: your code did not change, your latency did.",
+       topic="methodology", level=2),
+    mcq("You compare models A and B on a Raspberry Pi with 200 timed runs each. Which ordering does the deck recommend?",
+        ["Interleave them (A, B, A, B ...) with the order randomised inside each pair, so drift and heating affect both equally; then repeat whole launches",
+         "All 200 A runs, then all 200 B runs, so each model's caches stay warm",
+         "Run A today and B tomorrow at the same time of day",
+         "Run the faster model 200 times and the other once"], 0,
+        "What else changes while 200 runs of A are going on?",
+        "The deck's 12 consecutive 500-run blocks in one process had medians from 9.7 to 11.5 ms (18% spread): time of run alone moves the number. Running A then B confounds the model with drift and thermal state. Pairing on the same minute, device and inputs removes that bias.",
+        analogy="Like an A/B test that randomises users to variants, instead of showing variant A on Monday and B on Tuesday.",
+        topic="methodology", level=2),
+    fill("A typical 20 ppm crystal drifts 20 × 10⁻⁶ × 3600 s ≈ ____ ms per hour (a number), more than two frames of a 30 fps camera.", "72",
+         "ppm × seconds.",
+         "0.000020 × 3,600 s = 0.072 s. Multimodal fusion must align streams by timestamps taken at the sensor or driver, not by arrival order, and re-sync clocks periodically. Test it by shifting one stream by Δ ms and plotting accuracy against Δ.",
+         topic="collab-trends", level=2),
+    out("pi, beta = 124.0, 22.4                  # GFLOP/s, GB/s (measured on the VM)\n"
+        "for name, I, got in [('conv3x3', 84, 69), ('depthwise', 2.2, 2.6), ('fc', 0.5, 4.5)]:\n"
+        "    roof = min(pi, beta * I)            # attainable GFLOP/s at intensity I\n"
+        "    print(name, round(roof, 1), round(100 * got / roof))\n"
+        "print(round(pi / beta, 1))              # ridge point, FLOP/B",
+        ["conv3x3 124.0 56\ndepthwise 49.3 5\nfc 11.2 40\n5.5",
+         "conv3x3 1881.6 4\ndepthwise 49.3 5\nfc 11.2 40\n5.5",
+         "conv3x3 124.0 56\ndepthwise 124.0 2\nfc 124.0 4\n5.5",
+         "conv3x3 124.0 56\ndepthwise 49.3 5\nfc 11.2 40\n0.2"], 0,
+        "Attainable = min(compute roof, bandwidth × intensity).",
+        "Dense 3x3 convs (I ≈ 84 FLOP/B) sit right of the ridge (5.5 FLOP/B) and reach 56% of the compute roof. Depthwise convs (I ≈ 2.2) are memory-bound with a 49 GFLOP/s roof, yet reach only 5% of it: far below both roofs means overhead or poor layout, not a hardware limit, so a faster chip would not help. The FC layer reaches 40% of its bandwidth roof.",
+        question="The deck's measured roofline (π = 124 GFLOP/s, β = 22.4 GB/s): roof and % reached for three operator types, then the ridge point. What does this print?",
+        diagram="""
+GFLOP/s      ridge 5.5 FLOP/B
+124 |          _______________ compute roof
+    |        /       conv3x3: 69
+ 49 |      /  <- roof at I = 2.2
+    |    /
+    |  /   depthwise 2.6, fc 4.5
+    +-------------------------> FLOP/byte
+""",
+        topic="bench-metrics", level=3),
+    out("e_inf = 0.018 * 3.3 * 0.025             # J: 18 mA at 3.3 V for 25 ms\n"
+        "dv2 = 3.3 ** 2 - 1.8 ** 2               # V_max^2 - V_min^2\n"
+        "c_min = 2 * e_inf / dv2                 # farads\n"
+        "print(round(e_inf * 1e6), round(dv2, 2), round(c_min * 1e6),\n"
+        "      round(100 * 0.5 * 100e-6 * dv2 / e_inf))",
+        ["1485 7.65 388 26", "1485 2.25 1320 8", "1485 7.65 194 52", "1485 7.65 388 100"], 0,
+        "E_cap = ½ C (V_max² − V_min²).",
+        "E = 0.018 × 3.3 × 0.025 = 1,485 µJ; C ≥ 2E / (V_max² − V_min²) = 388 µF, so the deck picks 470 µF for margin. A 100 µF part holds only 383 µJ, 26% of one inference: without checkpoints the MCU browns out mid-network every time. Using (V_max − V_min)² instead of the difference of squares gives the 1,320 µF slip; dropping the 2 gives 194.",
+        question="Battery-free TinyML: size the capacitor so one inference finishes between 3.3 V and 1.8 V without a checkpoint. Energy (µJ), V² difference, minimum C (µF) and the % of an inference a 100 µF part can power. What does this print?",
+        topic="tinyml", level=3),
+    out("p_c, t_loc = 2.0, 0.200          # W, s -> 0.40 J to decide locally\n"
+        "p_tx, s_mbit = 1.2, 0.8          # radio W, Mbit per frame\n"
+        "rtt, t_srv = 0.020, 0.010        # s\n"
+        "b_energy = p_tx * s_mbit / (p_c * t_loc)      # Mbit/s\n"
+        "b_time = s_mbit / (t_loc - rtt - t_srv)        # Mbit/s\n"
+        "print(round(b_energy, 2), round(b_time, 2))",
+        ["2.4 4.71", "4.71 2.4", "2.4 4.0", "0.42 0.21"], 0,
+        "Offload saves energy when P_tx·S/B < P_c·t_loc, and time when S/B + RTT + t_srv < t_loc.",
+        "Above 2.4 Mbit/s offloading costs less radio energy than the 0.40 J of local compute; only above 4.7 Mbit/s does it also finish sooner. In between it saves battery but adds latency. In a swarm B is not constant (distance, neighbours sharing the channel), so decide per call with a safe local fallback, and keep anything inside a control loop local. 4.0 ignores the RTT and server time.",
+        question="A drone decides whether to offload a frame. Break-even uplink bandwidth for energy and for latency. What does this print?",
+        diagram="""
+Mbit/s  0 ...... 2.4 ........ 4.7 .........>
+        local    | offload saves energy
+        wins     |            | ... and time
+""",
+        topic="collab-trends", level=3),
+    out("phases = {'sensor': (10, 3), 'infer': (25, 18), 'radio': (3, 45), 'sleep': (162, 0.005)}\n"
+        "q = {k: t * i for k, (t, i) in phases.items()}     # mA x ms per 200 ms cycle\n"
+        "tot = sum(q.values())\n"
+        "print(round(tot / 200, 2), round(tot * 3.3))        # mean mA, uJ per cycle at 3.3 V\n"
+        "print({k: round(100 * v / tot, 2) for k, v in q.items()})",
+        ["3.08 2032\n{'sensor': 4.87, 'infer': 73.07, 'radio': 21.92, 'sleep': 0.13}",
+         "3.08 2032\n{'sensor': 4.87, 'infer': 73.07, 'radio': 21.92, 'sleep': 0.04}",
+         "615.81 2032\n{'sensor': 4.87, 'infer': 73.07, 'radio': 21.92, 'sleep': 0.13}",
+         "3.08 2032\n{'sensor': 5.0, 'infer': 12.5, 'radio': 1.5, 'sleep': 81.0}"], 0,
+        "Charge per phase = time × current; a share divides by the total charge, not the total time.",
+        "615.8 mA·ms per 200 ms is 3.08 mA and 2,032 µJ per cycle, as on the slide. Inference is 73% of the charge and the 3 ms radio burst 22%, while sleep is 81% of the TIME but 0.13% of the charge (0.81 of 615.8 mA·ms). The slide prints 0.04% for sleep, which does not follow from its own numbers; either way, at this wake rate halving inference is the lever (1.58x life), not the sleep current.",
+        question="The deck's simulated duty-cycled node: mean current (mA), energy per cycle (µJ) and each phase's share of the charge (%). What does this print?",
+        diagram="""
+mA
+45 |                   #   radio 3 ms
+18 |       #########       inference 25 ms
+ 3 | ####                  sensor 10 ms
+ 0 |                    ___________ sleep 162 ms
+   +--------------------------------> 200 ms
+""",
+        topic="energy-kpis", level=3),
+    tf("In a two-stage cascade with energy E = E_s + p·E_l, escalating more than p* = 1 − E_s/E_l of the inputs costs more energy than always running the large model; with E_l = 8·E_s that break-even is 87.5%.", True,
+       "Every input pays E_s; the escalated fraction also pays E_l.",
+       "With 2% real events and a 5% false-alarm rate, p = 0.02 × 0.95 + 0.98 × 0.05 = 0.068 and the cascade costs 1.54·E_s instead of 8·E_s (5.2x less). Using latency as the energy proxy, ResNet-18 vs MobileNetV2 (30.2 vs 9.8 ms) gives p* = 0.68. Report the first stage's recall too: a cascade can also save energy by missing events.",
+       analogy="Like a cache in front of a database: worth it only while the hit rate pays for the extra lookup.",
+       topic="tinyml", level=3),
+    mcq("The deck's liveness analysis gives INT8 peak activations of ResNet-8 48 KB, MobileNetV2 (224 px) 2,364 KB, ResNet-50 2,374 KB and EfficientNet-B0 3,553 KB, and says 'all are 4 to 14x over a 520 KB part'. What is right?",
+        ["Against 520 KB the three large models are about 4.5-6.8x over; 14x is EfficientNet-B0 against a 256 KB part. Either way none fits, and MobileNetV2 with 3.5 M parameters needs about as much SRAM as the 25.6 M-parameter ResNet-50",
+         "ResNet-8 fails too, since 48 KB is 4x over 520 KB",
+         "MobileNetV2 fits after INT8 because it has only 3.5 M parameters",
+         "The ratios are right: 3,553 / 520 = 14"], 0,
+        "Divide 3,553 by 520, then by 256.",
+        "3,553 / 520 = 6.8 and 3,553 / 256 = 13.9: two SRAM sizes were mixed. The lesson the slide draws is right: parameter count and file size say nothing about peak activation memory, which depends on resolution and layer widths. Patch-based inference (MCUNetV2) attacks that peak; and a liveness analysis is only a lower bound (no scratch buffers or fragmentation).",
+        diagram="""
+peak act. (KB)       vs 520 KB   vs 256 KB
+ResNet-8        48   fits        fits
+MobileNetV2   2364   4.5x        9.2x
+ResNet-50     2374   4.6x        9.3x
+EffNet-B0     3553   6.8x       13.9x
+""",
+        topic="tinyml", level=3),
+    mcq("The deck's tail table (p50 / p95, ms): ShuffleNetV2 1.0 11.1 / 17.6; MobileNetV3-Large 11.9 / 18.8; MobileNetV2 13.3 / 18.4. The slide illustrates 'a model with a better median can have a worse tail' with ShuffleNetV2 1.0 vs MobileNetV2. Which pair actually shows it?",
+        ["MobileNetV3-Large vs MobileNetV2: better median (11.9 vs 13.3 ms) but worse p95 (18.8 vs 18.4 ms); ShuffleNetV2 1.0 beats MobileNetV2 on both",
+         "ShuffleNetV2 1.0 vs MobileNetV2, as the slide says",
+         "ShuffleNetV2 1.0 vs MobileNetV3-Large",
+         "None: a better median always means a better tail"], 0,
+        "Compare both columns for each pair.",
+        "ShuffleNetV2 1.0 has the lower median AND the lower p95, so it simply dominates MobileNetV2 on latency. MobileNetV3-Large's p95/p50 is 1.58 against 1.38, which flips the order in the tail. The principle stands (the ratio ranged 1.11-1.59 across 12 models on the shared VM), but with 40 runs per model and ~15% noise, a 0.4 ms p95 gap is itself inside the noise.",
+        topic="latency-stats", level=3),
+    mcq("Requirement: p50 ≤ 15 ms at batch 1, INT8 flash ≤ 6 MB, maximise ImageNet top-1. Candidates (p50 ms, INT8 MB, top-1 %): ShuffleNetV2 0.5 (6.8, 1.4, 60.6), MobileNetV3-Small (9.4, 2.5, 67.7), ShuffleNetV2 1.0 (11.1, 2.3, 69.4), MobileNetV3-Large (11.9, 5.5, 74.0), EfficientNet-B0 (16.8, 5.3, 77.7), all measured on a shared CPU with ~15% run-to-run noise. What is the defensible decision?",
+        ["Select MobileNetV3-Large for now, but re-measure EfficientNet-B0 on the target: it misses by 1.8 ms (12%), inside the noise, and is 3.7 points more accurate",
+         "EfficientNet-B0, because it has the highest accuracy",
+         "ShuffleNetV2 0.5, because it has the most headroom",
+         "Reject EfficientNet-B0 for good: 16.8 > 15 is final"], 0,
+        "Is a miss smaller than the noise floor a measured failure?",
+        "Constraint first: filter by the hard limits, then maximise accuracy, which gives MobileNetV3-Large. But these are FP32 eager numbers on a shared VM, not the device, and B0's miss is within the noise. The deck: B0 'misses by 1.8 ms -- inside our 15% noise, so re-measure on target before rejecting it'; for a real decision add p95, RAM and energy columns.",
+        topic="sla-selection", level=3),
+    mcq("trtexec on a Jetson reports an enqueue time larger than the GPU compute time, and a throughput well below 1 / GPU compute time. What does that indicate?",
+        ["The host is the bottleneck: the CPU cannot launch work fast enough, so the GPU idles between inferences (try CUDA graphs, fewer small kernels or larger batches)",
+         "The GPU is saturated and needs a faster GPU",
+         "Host-device copies are free, so the numbers are invalid",
+         "The model is memory-bound on the GPU"], 0,
+        "If launching takes longer than computing, what waits for what?",
+        "trtexec splits host latency into H2D copy, GPU compute and D2H copy, and reports enqueue time separately. When enqueue exceeds compute, a faster GPU will not help. --useCudaGraph captures the launches once, --noDataTransfers isolates compute and --dumpProfile gives per-layer times. trtexec does not print percentiles, so compute them from repeated runs.",
+        topic="bench-tools", level=3),
+    fill("Systems A and B run three workloads: A = 10, 20, 100 ms; B = 20, 10, 60 ms. The geometric mean of the B/A ratios (2, 0.5, 0.6) is ____ (two decimals).", "0.84",
+         "(2 × 0.5 × 0.6)^(1/3).",
+         "0.6^(1/3) = 0.84, so B is about 16% faster overall, and the A/B mean is 1.19 = 1 / 0.84. Arithmetic means of the ratios give 1.03 (B/A) and 1.39 (A/B): each system looks slower than the other depending on the reference. Suites that publish one composite use the geometric mean; MLPerf publishes per-benchmark results instead. Always show the per-workload table.",
+         topic="reports", level=3),
+    out("def speedup(a, g, c):           # acceptance rate, draft length, draft/target cost\n"
+        "    tokens = (1 - a ** (g + 1)) / (1 - a)      # expected tokens per target pass\n"
+        "    return round(tokens / (g * c + 1), 2)\n"
+        "print(speedup(0.8, 6, 0.1), speedup(0.8, 12, 0.1),\n"
+        "      max(speedup(0.5, g, 0.1) for g in range(1, 11)))",
+        ["2.47 2.15 1.46", "3.95 4.73 2.0", "2.47 2.47 1.46", "2.47 2.15 2.0"], 0,
+        "More draft tokens raise the expected accepted tokens, but each one costs c.",
+        "At α = 0.8 a 6-token draft yields 3.95 tokens per target pass and a 2.47x speed-up, but a 12-token draft drops to 2.15x: the extra drafts are rarely accepted and still cost 0.1 each. At α = 0.5 no draft length beats 1.46x. The output distribution is unchanged, so the gain is pure speed, and it depends on how well the draft matches the target on your prompts: measure α.",
+        question="Speculative decoding: speed-up = expected tokens per target pass / (γ·c + 1), with draft/target cost c = 0.1. What does this print?",
+        topic="edge-genai", level=4),
+    out("ps, k, W = 0.8, 1.0, 1.0            # static W, W per GHz^3, Gcycles of work\n"
+        "E = lambda f: (ps + k * f ** 3) * W / f     # joules at clock f (GHz)\n"
+        "f_star = (ps / (2 * k)) ** (1 / 3)\n"
+        "print(round(f_star, 2), round(E(f_star), 2), round(E(0.3), 2), round(E(2.0), 2))",
+        ["0.74 1.63 2.76 4.4", "0.3 2.76 2.76 4.4", "0.74 1.2 0.83 8.8", "2.0 4.4 2.76 4.4"], 0,
+        "E(f) = P_s·W/f + k·f²·W: static energy grows as you slow down, dynamic energy as you speed up.",
+        "Slowing to 0.3 GHz cuts dynamic power but stretches the job to 3.3 s, and leakage over that time costs 2.76 J, more than at f* (1.63 J); racing at 2 GHz costs 4.4 J. The '1.2 / 0.83 / 8.8' option prints power (W), not energy. With high static power f* rises (1.0 GHz at P_s = 2 W), favouring race-to-idle. Real parts have discrete steps, voltage floors and deadlines: measure the curve.",
+        question="The deck's DVFS model, P(f) = P_s + k·f³, for a 1 Gcycle job: optimal clock and energy at f*, 0.3 GHz and 2.0 GHz. What does this print?",
+        diagram="""
+J
+4.4 |                          * 2.0 GHz
+2.8 |  * 0.3 GHz
+1.6 |          * f* = 0.74 GHz
+    +-----------------------------> clock
+""",
+        topic="green-ai", level=4),
+    mcq("The deck counts bytes for a 1.9 K-parameter CNN on 1,400 digit images, cut after the first pool (128 values per sample): over 30 rounds FedAvg moves 0.91 MB with 2 clients and 22.8 MB with 50, while split learning moves ~43 MB at any client count. When does split learning send fewer bytes than federated learning?",
+        ["When p·q < N·|W| (samples × cut values < clients × model size): big models, many clients, little data per client; here that needs about 95 clients, because the model is tiny and the data volume is fixed",
+         "Always, because split learning never sends model weights",
+         "Never, because activations are always bigger than weights",
+         "When each client holds more data"], 0,
+        "One protocol's traffic scales with the data, the other's with the clients.",
+        "Split learning sends 2·p·q values per epoch (activations up, gradients down) plus the small client half; FedAvg sends 2·N·|W| per round. 1,400 × 128 / 1,898 ≈ 94.4, so N ≥ 95 here (the slide rounds to '≈ 94'). For CNNs an early cut can even be larger than the input (ResNet-8 sends 16,384 values per 3,072-value image), so compression at the cut is usually needed.",
+        topic="collab-trends", level=4),
+    mcq("The deck's hypothetical edge device (5 W active, 60 kg CO2e embodied, fixed life) has embodied carbon at 44% of its per-inference footprint on a 429 g/kWh grid and 94% on a 20 g/kWh hydro grid. On the hydro grid, which lever cuts carbon per inference the most?",
+        ["Keep each device in service longer and raise its utilisation (more inferences over its life), since embodied carbon is spread over the work done",
+         "Switch to a lower-power chip",
+         "Shift inference to midday solar hours",
+         "Report operational carbon only, since embodied carbon is fixed"], 0,
+        "SCI = ((E × I) + M) / R. Which term is large on a clean grid?",
+        "On a clean grid E × I is tiny, so the embodied share M dominates, and only spreading it over more work R (higher utilisation, longer life) or a lower-M device moves it; in the deck's model, 30 vs 1 inference/s cut SCI 30x on both grids. Time shifting helps only where grid intensity varies, and leaving M out is the 'boundary game' the deck warns about.",
+        topic="green-ai", level=4),
+    mcq("6,000 consecutive latency samples have lag-1 autocorrelation 0.63 (0.24 at lag 10, about 0 at lag 50). A teammate computes a 95% CI for p95 with an ordinary i.i.d. bootstrap. What is wrong, and what is the fix?",
+        ["Slow calls come in bursts, so samples are not independent: n_eff ≈ n(1 − r)/(1 + r) ≈ 0.23n ≈ 1,400, and the i.i.d. interval is too narrow; use a block bootstrap with blocks longer than the correlation length (~10-20 calls) or replicate whole launches",
+         "Nothing: 6,000 samples is plenty for any statistic",
+         "Keep every other sample to remove the correlation",
+         "Report the mean instead, since correlation does not affect it"], 0,
+        "Is a burst of ten slow calls ten pieces of evidence, or one?",
+        "DVFS, the scheduler, cache state or a competing process make a slow call likely to be followed by another, so a burst is one event. The deck measured i.i.d. statistics understating uncertainty 2-5x, and six fresh launches still differed by 6.9% (p50), 10.7% (p95) and 12% (p99): that spread is the noise floor a CI gate should use. Lag 2 is still 0.52, so thinning by two does not help.",
+        analogy="Like counting the error log lines of one outage as hundreds of independent incidents.",
+        topic="latency-stats", level=4),
+    mcq("The deck's open-loop test of one model (closed-loop p99 15-17 ms): with Poisson arrivals, p99 was 41 ms at utilisation ρ = 0.35, 94 ms at 0.62, 147 ms at 0.87 and 288 ms at 0.95; with fixed-interval arrivals at ρ = 0.59 the p99 stayed at 16.1 ms. What should the capacity plan for an edge gateway say?",
+        ["Run below about ρ = 0.6 to keep p99 within ~6x the service time, state the arrival process (Poisson or periodic) on the spec card, and predict the knee with M/G/1 before the load test",
+         "Run up to ρ = 0.95, because the hardware is not saturated yet",
+         "The arrival pattern does not matter, only utilisation",
+         "Use the closed-loop p99 of 16 ms as the SLA figure at any load"], 0,
+        "Same model, same utilisation band, very different tails. What changed?",
+        "Queueing multiplies the tail long before the device is 'full': p99 rose 2.5x at 35% load and 5.8x at 62%. The M/G/1 (Pollaczek-Khinchine) formula predicted the measured mean within ~12% (20.1 vs 22.2 ms at 0.62) but says nothing directly about p99, which was 3-6x the mean. Periodic sensors queue far less than random client traffic, so the arrival process is part of the benchmark.",
+        diagram="""
+p99 ms
+288 |                          *
+147 |                   *
+ 94 |           *
+ 41 |    *
+ 16 |_______________________ closed loop / periodic
+    +-0.35---0.62----0.87--0.95--> utilisation
+""",
+        topic="latency-stats", level=4),
+    mcq("A node wakes once every 10 minutes for a 50 ms inference at 18 mA and sleeps at 5 µA in between. You log it with a meter on a 50 mA full-scale range at 12-bit resolution. Why is the battery-life estimate badly wrong?",
+        ["The LSB is 50 mA / 4096 ≈ 12.2 µA, so the 5 µA sleep current reads as 0; sleep is about 77% of this node's charge, so energy is underestimated by ~77% (use a dual-range or auto-ranging meter)",
+         "12 bits clip the 18 mA inference peak",
+         "The inference is too short for any meter, so the error is in the inference energy",
+         "Nothing: sleep current is negligible for every duty-cycled node"], 0,
+        "Compute the meter's smallest step, then the sleep charge over 10 minutes.",
+        "Per 10 minutes: active 18 mA × 0.05 s = 0.9 mA·s; sleep 5 µA × 600 s = 3.0 mA·s, 77% of the total. Too small a range clips peaks (a 5 mA range cut the 18 and 45 mA phases: −72%); too large a range quantises the sleep floor away. Which term dominates depends on the duty cycle: at one wake every 200 ms sleep was negligible. Also sample at least 10x faster than the shortest event (≥ 3 kHz for a 3 ms radio burst).",
+        topic="energy-kpis", level=4),
 ]

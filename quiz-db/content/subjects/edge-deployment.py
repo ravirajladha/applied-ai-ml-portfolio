@@ -1073,5 +1073,250 @@ event loop: [infer 40][infer 40][infer 40][GET /]
         "A concurrency test must make mix-ups visible: distinct inputs, expected outputs per request, and a check per response. With identical inputs, the shared-buffer bug can only show up as crashes, never as wrong answers, so a 'mostly working' lock-free server would look healthier than it is.",
         analogy="Like load-testing a multi-tenant API with a single test user: if responses leak between users, every response still looks right.",
         topic="serving-api", level=4),
+    # ---- slides top-up Dec-2026: "Model Lifecycle & Deployment I and II" (M4 decks)
+    mcq("The M4 slides compare virtual machines and containers. What does every VM carry that a container does not?",
+        ["A complete guest operating system of its own, on top of a hypervisor; containers share the host's OS kernel and duplicate only libraries, binaries and runtime",
+         "A copy of the model weights",
+         "A GPU driver",
+         "Nothing; VMs and containers are the same thing"], 0,
+        "Count the operating systems in each picture.",
+        "A hypervisor splits a machine into VMs, each booting its own OS: excellent isolation, but every VM pays for a whole OS in CPU and memory. Containers share one host OS through the container engine, so they are lighter and faster to start. The slides' summary: VMs isolate better; containers deploy repetitive tasks more easily.",
+        topic="containers", level=1,
+        diagram="""
+ VMs:        [app|libs|guest OS] [app|libs|guest OS]
+                      hypervisor / host
+ containers: [app|libs] [app|libs] [app|libs]
+              container engine / ONE host OS
+"""),
+    mcq("The M4 slides' bird-species example uses transfer learning. What does that mean?",
+        ["Reuse a pretrained image feature extractor as the front end and train only a new, small back end on the bird images",
+         "Train a new network from raw pixels with no prior knowledge",
+         "Transfer the training data to the device and train there",
+         "Copy the weights of one bird model into another bird model unchanged"], 0,
+        "What part of the work has someone already done for you?",
+        "A network trained on millions of general images already knows edges, textures and shapes. Keeping it frozen and training only a small classifier on top needs far less data and compute. The slides' caveat: it works best in well-studied domains such as image recognition, where good pretrained models exist.",
+        topic="training-workflows", level=1,
+        analogy="Like building a web app on a mature framework instead of writing the HTTP server yourself: you only write the part that is specific to you."),
+    mcq("EdgeX Foundry is built from four layers of microservices. Which layer talks to sensors and devices over protocols such as MQTT, Modbus, BACnet and CoAP?",
+        ["Device Services", "Core Services", "Supporting Services", "Application Services"], 0,
+        "It sits at the edge of the edge, closest to the hardware.",
+        "Device Services are the connectors to sensors and actuators. Core Services hold Core Data (readings), Command (actuation), Metadata (device registry) and the message bus; Supporting Services run the rules engine (eKuiper), scheduler and alerts; Application Services export data to clouds and enterprise systems. Each runs as a Docker container, so a new site is a docker-compose operation.",
+        topic="orchestration", level=1,
+        diagram="""
+ sensors --MQTT/Modbus/BACnet--> [Device Services]
+   -> [Core: Data | Command | Metadata | bus]
+   -> [Supporting: eKuiper rules, scheduler, alerts]
+   -> [Application Services] --> cloud / ERP
+"""),
+    fill("OpenVINO stands for Open Visual Inference and Neural network ____.", "Optimization",
+         "What the toolkit does to your model before it runs.",
+         "Intel's toolkit started with vision workloads and is now general-purpose. It converts TF, PyTorch or ONNX models to its IR (.xml + .bin) and runs them on Intel CPUs, integrated GPUs and NPUs.",
+         topic="openvino-tensorrt", level=1),
+    tf("Knowledge distillation trains a small 'student' model to imitate a large, accurate 'teacher' model, so that the student is small enough to run on edge hardware.", True,
+       "Teacher and student.",
+       "The M4 slides list distillation with quantization and pruning as the three optimize-stage techniques. Quantization and pruning shrink an existing model; distillation trains a new, smaller one using the teacher's outputs (soft probabilities) as extra training signal.",
+       topic="pipeline", level=1),
+    out("""kArenaSize = 20 * 1024        # the M4 slides' TFLite Micro tensor arena
+sram = 64 * 1024              # a small Cortex-M4 MCU
+print(kArenaSize, sram - kArenaSize)""",
+        ["20480 45056", "20000 44000", "20 44", "20480 65536"], 0,
+        "1 KB = 1024 bytes in embedded code.",
+        "The arena is a fixed static block of 20,480 bytes for every tensor the model needs; on a 64 KB MCU that leaves 45,056 bytes for the stack, buffers and the rest of the firmware. If the model needs more than the arena, AllocateTensors() fails at start-up, not halfway through a run. (The slide's Python snippet imports tflite_runtime, which is now superseded by the ai_edge_litert package.)",
+        question="Sizing the TFLite Micro tensor arena. What does this print?",
+        topic="tflite", level=1),
+    mcq("The M4 slides export with torch.onnx.export(model, dummy_input, 'model.onnx', input_names=['input'], output_names=['output'], opset_version=17) and run with session.run(None, {'input': input_data}). Where does the key 'input' in session.run come from?",
+        ["From input_names in the export: it names the graph's input, and the feed dictionary must use that exact name",
+         "It is a fixed keyword that every ONNX model accepts",
+         "From the providers list",
+         "From the file name model.onnx"], 0,
+        "Which argument in the export names things?",
+        "Without input_names, the exporter picks a name itself (for example 'input.1' or the forward() argument's name), and a feed of {'input': x} fails with an 'invalid feed input name' error. Check names with session.get_inputs()[0].name. Passing None as the first argument to run() means 'return all outputs'.",
+        topic="onnx-runtime", level=2),
+    mcq("A product ships to customer sites whose Intel boxes differ: some have an integrated GPU, some do not. The M4 slides' OpenVINO code compiles with device_name='GPU'. What do they suggest instead?",
+        ["device_name='AUTO', which picks the best Intel device present at run time (GPU if available, else CPU) from one build",
+         "Build a separate application for every site",
+         "device_name='MYRIAD', which runs everywhere",
+         "Always use 'CPU' to be safe"], 0,
+        "Let the runtime choose.",
+        "AUTO lets one build adapt to whatever Intel hardware the site has. Slip: the slide's comment also lists 'MYRIAD' as a device; Movidius (MYRIAD) support was removed after OpenVINO 2022.3 LTS, so current releases do not have it. 'CPU' always works, but wastes an iGPU where one exists.",
+        topic="openvino-tensorrt", level=2),
+    mcq("The M4 slides give three cases where on-device training is practical: predictive maintenance, enrolling your face for phone unlock, and Apple's Optimized Battery Charging. What do they have in common?",
+        ["The labels come free, from a safe assumption, a user action or the context, with no human annotator",
+         "They all use federated learning",
+         "They all train full networks from scratch on the device",
+         "They all upload raw data to the cloud for labelling"], 0,
+        "What is usually the hardest thing to get for training?",
+        "Maintenance assumes the current readings are 'normal'; face enrolment is a deliberate user action; battery charging uses whether the screen was active as the label. Without a free label source, on-device training has nothing to learn from, which is why the slides call it the exception.",
+        topic="training-workflows", level=2),
+    mcq("The M4 slides' Dockerfile copies requirements.txt and runs pip install BEFORE copying model.onnx and inference_server.py. Why that order?",
+        ["Docker caches layers: when only the code or model changes, the slow dependency layer is reused instead of reinstalling every package",
+         "pip cannot run after files are copied",
+         "The model must be the last file or it is not included",
+         "It makes the image run faster on the device"], 0,
+        "Which files change most often?",
+        "Each instruction is a layer, and a change invalidates that layer and all after it. Putting rarely-changing steps first keeps rebuilds fast and keeps devices' downloads small, since unchanged layers are already cached. python:3.11-slim as the base keeps the image small too.",
+        topic="containers", level=2,
+        diagram="""
+ FROM python:3.11-slim         cached
+ COPY requirements.txt         cached
+ RUN pip install ...           cached (slow step)
+ COPY model.onnx               rebuilt when model changes
+ COPY inference_server.py      rebuilt when code changes
+"""),
+    fill("In EdgeX Foundry's Supporting Services, the rules engine that runs the actual edge analytics (SQL-like streaming rules) is LF Edge ____ (one word).", "eKuiper",
+         "A lowercase e, then a word.",
+         "eKuiper is a lightweight stream-processing engine: rules such as 'if temperature > 80 for 30 s, send a command' run at the edge, on data that Core Services collected from Device Services. It plays the same role for EdgeX that Azure Stream Analytics plays as an IoT Edge module.",
+         topic="orchestration", level=2),
+    fill("In the M4 slides' ExecuTorch export, after exported = export(model, example_inputs) and edge_program = to_edge(exported), the call that produces the program you write to model.pte is edge_program.____().", "to_executorch",
+         "to_... the runtime's own name.",
+         "torch.export captures an ahead-of-time graph, to_edge converts it to the Edge dialect (where backend delegates such as XNNPACK can be applied), and to_executorch() produces the final program; et_program.buffer is written to model.pte. Old tutorials using torch.jit.trace and .pt files are the deprecated PyTorch Mobile path.",
+         topic="pytorch-mobile", level=2),
+    tf("Federated learning removes the need for labelled data, because the training data never leaves the devices.", False,
+       "Where would each device's labels come from?",
+       "FL changes WHERE training happens, not WHAT it needs: each client still needs labelled examples to compute an update. The M4 slides (quoting AI at the Edge) call this its most important limitation, alongside heavy data transfer, complex client and server code, no global view to validate the model, and uploaded updates as an attack vector.",
+       topic="training-workflows", level=2),
+    tf("In the M4 slides' table of Kubernetes-based alternatives, Kubeflow differs from K3s and KubeEdge because it orchestrates whole ML pipelines (training, evaluation, deployment), not just containers.", True,
+       "K3s and KubeEdge run containers; what does Kubeflow run?",
+       "K3s (lightweight Kubernetes) and KubeEdge (Kubernetes extended to edge hosts) schedule containers. Kubeflow sits on top of Kubernetes and runs ML workflows as pipelines, which is why the slides use it to bridge orchestration and MLOps.",
+       topic="orchestration", level=2),
+    out("""tflite_mj = 50                     # energy per inference, the baseline
+ort = [round(tflite_mj * x, 1) for x in (1.2, 1.4)]
+pytorch = [tflite_mj * x for x in (2, 20)]
+print(ort, pytorch)""",
+        ["[60.0, 70.0] [100, 1000]", "[60, 70] [100, 1000]", "[1.2, 1.4] [2, 20]", "[60.0, 70.0] [52, 70]"], 0,
+        "Multiply the baseline by each end of the range; an int times an int stays an int.",
+        "With TFLite at 50 mJ, ONNX Runtime's 1.2-1.4x means 60-70 mJ and PyTorch's 2-20x means 100-1,000 mJ per inference. The M4 slides' 2026 study explains the gap by CPU kernels: TFLite and ONNX Runtime both use XNNPACK, PyTorch's native path does not. The wide PyTorch range is model-dependent, which is why the slides say to measure your own combination.",
+        question="The energy benchmark's multipliers applied to a 50 mJ baseline. What does this print?",
+        topic="framework-choice", level=2),
+    out("""guest_os, host_os, app, engine = 512, 512, 150, 20   # MB
+services = 4
+vms = services * (guest_os + app)            # one VM per service
+containers = host_os + services * (app + engine)
+print(vms, containers)""",
+        ["2648 1192", "2648 2648", "1192 2648", "662 170"], 0,
+        "Each VM pays for its own OS; containers share one.",
+        "Four VMs each boot a 512 MB guest OS: 4 x 662 = 2,648 MB (before the hypervisor's own share). Four containers share one host OS: 512 + 4 x 170 = 1,192 MB. On a 2 GB gateway that difference decides whether the design fits at all, which is why edge stacks (IoT Edge, Greengrass, EdgeX) are container-based.",
+        question="Memory for four services as VMs vs containers. What does this print?",
+        topic="containers", level=2),
+    tf("Requiring a minimum firmware version before a device may connect to your backend reduces the number of software combinations in the field and makes problems far easier to debug, at the cost of some flexibility.", True,
+       "The M4 slides call it a lever for 'keeping combinations manageable'.",
+       "Every extra firmware x model x backend combination is another case to test and debug. A minimum version forces stragglers to update (or be refused), the same way an API drops support for old client versions. Pair it with per-device tracking of firmware, model, dataset and backend versions, as the slides recommend.",
+       topic="update-hooks", level=3,
+       analogy="Like an API that returns 'please upgrade' to app versions older than 4.2 instead of supporting every release ever shipped."),
+    mcq("A pump's on-device anomaly model learns 'normal' from its own readings during its first week, as in the M4 slides' predictive-maintenance example. What is the main risk of this implicit label?",
+        ["If the pump is already faulty (or degrading slowly) while it learns, the fault becomes part of 'normal' and is never flagged",
+         "The device runs out of labels after a week",
+         "The model needs a GPU to learn",
+         "Anomalies are labelled by a human and may be wrong"], 0,
+        "The label is an assumption. When is the assumption false?",
+        "'Current reading = normal' holds only if the machine is healthy during learning and faults are rare. Practical guards: learn right after commissioning or maintenance, compare against a fleet-wide baseline from similar pumps, and re-learn slowly (or with review) so gradual wear is not absorbed into 'normal'.",
+        topic="training-workflows", level=3),
+    mcq("A gateway in a chemical plant must run the vendor's safety interlock logic and a third-party analytics app whose code you cannot audit. Containers or VMs?",
+        ["Put the untrusted app in a separate VM (or on separate hardware): VMs isolate more strongly, so a compromise of the app is less likely to reach the safety logic",
+         "Containers, because they are always more secure",
+         "Run both in one container to save memory",
+         "It does not matter; isolation is the same"], 0,
+        "The slides: 'a VM is better at isolating; a container provides easier, faster deployment'.",
+        "Containers share the host kernel, so a kernel exploit from one container can reach everything else on the box. A VM puts a hypervisor boundary in between. Safety-critical and untrusted code on one device is the classic case where the VM's extra memory is worth it; containers stay the default for your own trusted microservices.",
+        topic="containers", level=3),
+    fill("Sculley et al.'s 'Hidden Technical Debt' (quoted in the M4 slides) warns about other services that quietly depend on your model's outputs, so a model update breaks them without anyone knowing. These are called undeclared ____.", "consumers",
+         "Who uses (consumes) your outputs?",
+         "An undeclared consumer reads your model's outputs (a dashboard, a billing job, another model) without being registered, so a schema change or a new score scale breaks it silently. Version the output schema, publish it as a contract and log who reads it. The slides' Zillow example shows how errors that flow into downstream decisions can cascade.",
+         topic="update-hooks", level=3,
+         analogy="Like an internal API that other teams call without telling you: rename a field and something breaks in a service you have never heard of."),
+    tf("In the M4 slides' TensorRT Python example, you can pass NumPy arrays straight to context.execute_v2() and read the result back as a NumPy array.", False,
+       "The slide's own note says the code 'looks incomplete'. Why?",
+       "TensorRT works on raw GPU memory: real code allocates device buffers, copies inputs host -> device, runs execute_v2 (or execute_async_v3 with tensor addresses in TensorRT 10) and copies outputs back, via pycuda, cuda-python or torch tensors. That plumbing is the price of TensorRT's speed, and why many teams use ONNX Runtime's TensorRT execution provider instead.",
+       topic="openvino-tensorrt", level=3),
+    out("""battery_j = 10 * 3600                 # a 10 Wh pack, in joules
+per_day = 86_400 // 2                 # one inference every 2 s
+for name, mult in [('tflite', 1.0), ('onnxruntime', 1.3), ('pytorch', 5.0)]:
+    j = per_day * 50 * mult / 1000    # 50 mJ baseline per inference
+    print(name, round(j), round(battery_j / j, 1))""",
+        ["tflite 2160 16.7\nonnxruntime 2808 12.8\npytorch 10800 3.3",
+         "tflite 2160 16.7\nonnxruntime 2808 16.7\npytorch 10800 16.7",
+         "tflite 4320 8.3\nonnxruntime 5616 6.4\npytorch 21600 1.7",
+         "tflite 2 16.7\nonnxruntime 3 12.8\npytorch 11 3.3"], 0,
+        "Joules a day = inferences x mJ / 1000; days = battery / joules a day.",
+        "43,200 inferences a day at 50 mJ use 2,160 J, so a 10 Wh (36,000 J) pack lasts 16.7 days on inference alone. ONNX Runtime at 1.3x gives 12.8 days, PyTorch at 5x only 3.3. On a battery device the runtime choice changes the maintenance visit schedule, not just a benchmark table (idle and sensor power, ignored here, shorten all three).",
+        question="Battery life from the energy benchmark's multipliers. What does this print?",
+        topic="framework-choice", level=3),
+    out("""import numpy as np
+enrolled = np.array([0.6, 0.8, 0.0])     # embedding stored at enrolment
+owner = np.array([0.58, 0.81, 0.05])
+stranger = np.array([0.0, 0.6, 0.8])
+cos = lambda x, y: float(x @ y / (np.linalg.norm(x) * np.linalg.norm(y)))
+print(round(cos(enrolled, owner), 3), round(cos(enrolled, stranger), 3),
+      cos(enrolled, stranger) > 0.9)""",
+        ["0.998 0.48 False", "0.998 0.48 True", "1.0 0.0 False", "0.84 0.48 False"], 0,
+        "Cosine similarity = dot product / (product of lengths).",
+        "The owner's new photo scores 0.998, the stranger 0.48, below a 0.9 unlock threshold. This is the M4 slides' personalisation case: enrolment stores an embedding and a distance does the rest. No gradients, no backprop: the 'training' on the phone is storing a vector, which is why it is cheap enough to run on-device and keeps the face data local.",
+        question="Face unlock as an embedding comparison. What does this print?",
+        topic="training-workflows", level=3),
+    out("""bug_sites = {3, 7}                  # factories where the new model misbehaves
+one_factory = {0}                   # pilot A: 36 devices, all at factory 0
+cross_section = set(range(12))      # pilot B: 3 devices at each of 12 factories
+print(bool(one_factory & bug_sites), bool(cross_section & bug_sites),
+      len(cross_section) * 3)""",
+        ["False True 36", "True True 36", "False False 12", "False True 12"], 0,
+        "A pilot can only see bugs at the sites it covers.",
+        "Pilot A isolates risk to one factory but cannot see a problem that only appears at factories 3 and 7 (different lighting, parts or machines); pilot B uses the same 36 devices yet touches every factory and catches it. These are the two options in the M4 slides' staged rollout, quoted from AI at the Edge.",
+        question="Which pilot design sees a site-specific bug? What does this print?",
+        topic="update-hooks", level=3),
+    mcq("For a model rollout to 12 factories, the M4 slides offer two first steps: deploy to one whole factory, or deploy to a few devices in every factory. When is the one-factory pilot the better choice?",
+        ["When a bad update could do real damage, so you want any failure confined to one site you can watch closely, and the factories are similar enough that one site is representative",
+         "Always, because it gives a cross-sectional view",
+         "Never, because the few-devices-per-factory pilot has no downside",
+         "When factories differ a lot and site-specific bugs are likely"], 0,
+        "Risk isolation vs coverage.",
+        "One factory isolates the blast radius but misses site-specific problems; a few devices everywhere catches them but puts a little risk in every site at once and needs every site's team ready. Many fleets do both in turn: one friendly site, then a cross-section, then waves. A device-management platform automates the waves and keeps them consistent.",
+        topic="update-hooks", level=4,
+        diagram="""
+ option 1: [F0: all devices]  F1..F11 untouched
+           risk: 1 site    | sees: 1 site's conditions
+ option 2: [F0..F11: 3 devices each]
+           risk: all sites | sees: every site
+"""),
+    mcq("The M4 slides build an INT8 engine with `trtexec --onnx=model.onnx --int8 --calib=calib_data/`, describing calib_data/ as 'a calibration dataset'. What is wrong with that, and what do practitioners do?",
+        ["trtexec's --calib reads an existing INT8 calibration CACHE file, not a folder of images; you produce the cache with a calibrator in the TensorRT API, or (the direction recent TensorRT versions push) give TensorRT a model with explicit Q/DQ quantization nodes from QAT or a PTQ tool",
+         "Nothing: trtexec reads raw images from any folder",
+         "--int8 needs no calibration because INT8 is lossless",
+         "--calib only works with --fp16"], 0,
+        "Read trtexec --help for --calib.",
+        "Slip: without a real cache, trtexec --int8 uses placeholder dynamic ranges, fine for timing but meaningless for accuracy. Calibration needs a few hundred representative inputs fed through an IInt8Calibrator to write the cache; newer TensorRT releases deprecate this implicit-quantization path in favour of explicit Q/DQ models. Always re-check INT8 accuracy on a test set.",
+        topic="openvino-tensorrt", level=4),
+    mcq("The M4 slides call TensorFlow Lite Micro 'the only viable choice below ~256 KB RAM' and 'essentially the only real option' for microcontrollers, yet two slides later say ExecuTorch reaches 'even microcontrollers'. What is the accurate reading?",
+        ["TFLite Micro is the most mature, widely used MCU runtime, but not the only one: ExecuTorch has Arm Cortex-M / Ethos-U support, and vendor tools (for example compiled-model flows such as Edge Impulse's EON) also target MCUs",
+         "TFLite Micro is the only runtime that can ever run on an MCU",
+         "ExecuTorch runs only on phones, so the second slide is wrong",
+         "No runtime can run below 256 KB of RAM"], 0,
+        "Two slides in the same deck disagree. Which claim is too strong?",
+        "Slip: 'only' is too strong, and the deck contradicts itself. For the exam, TFLite Micro is the safe default answer for MCUs (static arena, model as a C array); in practice, if the team works in PyTorch, ExecuTorch's MCU path is worth evaluating, and compiler-based flows that generate C code can beat an interpreter on flash and RAM.",
+        topic="framework-choice", level=4),
+    mcq("The M4 slides' energy table: TFLite is the baseline, ONNX Runtime uses 1.2-1.4x more energy, and PyTorch 2-20x more (model-dependent), on standard vision models. Which conclusion does this data NOT support?",
+        ["Moving every model in a fleet from PyTorch to TFLite will cut energy use by 20x",
+         "On the setups studied, TFLite was the most energy-efficient of the three",
+         "Optimised CPU kernels (XNNPACK) explain much of the gap between frameworks",
+         "You should measure your own model, hardware and framework combination"], 0,
+        "Read the word 'model-dependent' and the range.",
+        "20x is the top of a 2-20x range that depends on the model; many models would see 2-5x. The study also covered specific CPU setups, so it says nothing about GPU or NPU paths. The other three statements are exactly what the slides conclude, ending with the profiling session's lesson: no framework wins everywhere.",
+        topic="framework-choice", level=4),
+    mcq("An M4 slide says ONNX Runtime's providers list 'is tried in order -- ONNX Runtime uses the first available one and falls back automatically'. With providers=['TensorrtExecutionProvider', 'CPUExecutionProvider'] on a Jetson and a model containing one op TensorRT cannot handle, what actually happens?",
+        ["ORT partitions the graph node by node: TensorRT takes every subgraph it supports and the CPU EP runs the leftover op, so both providers are used in the same session",
+         "The whole model runs on TensorRT and the unsupported op is skipped",
+         "The whole model falls back to the CPU EP because one op is unsupported",
+         "Session creation fails until the op is removed"], 0,
+        "Is the provider chosen per session or per node?",
+        "Slip by simplification: 'first available one' suggests one provider per session. In fact each provider, in priority order, claims the nodes it can run, and the CPU EP takes the rest. Whole-model fallback happens only when an accelerator EP is unavailable altogether. Each TensorRT <-> CPU boundary costs a memory copy, so one unsupported op mid-graph can erase much of the speed-up.",
+        topic="onnx-runtime", level=4,
+        diagram="""
+ [Conv..Conv] -> [CustomOp] -> [Conv..Softmax]
+   TensorRT        CPU EP         TensorRT
+ one session, two providers, two GPU<->CPU copies
+"""),
+    tf("Because the M4 slides' 2026 study found TensorFlow Lite the most energy-efficient framework, a team deploying a detector to a Jetson Orin GPU should choose TFLite over TensorRT.", False,
+       "What hardware and kernels did the study compare?",
+       "The study compared CPU inference, where TFLite's XNNPACK kernels shine. On a Jetson the GPU path through TensorRT (FP16/INT8, fused kernels) is usually far faster and more energy-efficient per inference than any CPU runtime, and TFLite's GPU delegate is not NVIDIA's optimised path. A benchmark answers the question it measured; the slides themselves say to measure your own model, hardware and framework.",
+       topic="framework-choice", level=4),
     # --- end ---
 ]

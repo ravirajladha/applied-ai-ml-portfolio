@@ -832,4 +832,408 @@ for w in range(1, len(psi)):
                         |
  device: download -> VERIFY (public key) -> install
 """),
+
+    # ---- slides top-up Dec-2026: "Edge MLOps & Model Deployment" + "Edge MLOps & Management II"
+    mcq("The M5 slides say that choosing between Docker and Podman for an edge fleet is mainly a 'threat-model question'. What do they mean?",
+        ["The commands are almost the same; the real difference is how much an attacker gains on hardware they can physically reach (a root daemon vs no daemon, rootless containers)",
+         "Podman runs models faster, so it is a performance question",
+         "Docker images cannot run on ARM, so it is a hardware question",
+         "Podman is cheaper to license, so it is a cost question"], 0,
+        "The slides call the syntax 'nearly identical'. So what is left to decide?",
+        "Docker runs a privileged daemon (dockerd) as root, and every container start goes through it: one persistent, high-value process to attack. Podman has no daemon and runs rootless by default. On a kiosk or factory box that anyone can walk up to, that attack surface is the deciding factor. The slides' rule: Docker where fleet tooling already exists, Podman for new, security-sensitive edge deployments.",
+        topic="orchestration", level=1,
+        analogy="Like choosing between one master key that opens every room and separate keys per room: both open doors, but losing the master key costs far more."),
+    tf("In GitOps, the desired state of the fleet (which model version, which config) is written in a Git repository, and a controller such as ArgoCD or Flux keeps changing the live system until it matches.", True,
+       "Where does the 'truth' live, and who does the work?",
+       "Nobody runs kubectl apply by hand: a controller pulls the repo, compares it with the cluster and reconciles any difference. Every model version that ever ran is then a line in git log, and a rollback is a git revert. The M5 slides put this GitOps layer between the model registry and the orchestrator.",
+       topic="orchestration", level=1,
+       analogy="Git as the source of truth, like infrastructure-as-code: the repo says what should exist, and a bot makes it so."),
+    mcq("The M5 slides list an SBOM among the supply-chain controls for edge model images. What is an SBOM?",
+        ["A Software Bill of Materials: a list, made at build time, of every base-image layer, OS package and library inside the image",
+         "A signed boot manager for the device",
+         "A benchmark of the model's speed on the device",
+         "A backup copy of the model weights"], 0,
+        "Bill of materials = parts list.",
+        "An SBOM (generated with a tool such as Syft and attached to the image) answers 'are we affected?' the day a CVE is announced in some library: you search the SBOMs instead of logging into 1,000 devices. It sits beside image signing (Cosign), vulnerability scanning in CI (Trivy, Grype) and model provenance.",
+        topic="cicd", level=1,
+        analogy="Like the package-lock.json of a whole container: every dependency, pinned and listed."),
+    mcq("The M5 slides say a production incident needs the three 'pillars' of observability. Which three?",
+        ["Metrics, logs and traces",
+         "CPU, GPU and memory",
+         "Accuracy, precision and recall",
+         "Training, validation and test sets"], 0,
+        "One is numbers over time, one is event records, one follows a single request.",
+        "Metrics (cheap time series, good for alerts) say WHAT is wrong; logs (timestamped events from one device) and traces (one request's path through ingestion -> preprocessing -> inference -> postprocessing, with time per stage) say WHY. The slides' example: latency metrics look normal while a trace shows preprocessing quietly using a default value whenever a sensor read times out.",
+        topic="monitoring-logging", level=1,
+        diagram="""
+ metrics: p95 latency 21 ms ......... looks fine
+ logs   : 14:02 cam-7 sensor read timeout
+ trace  : ingest 2ms -> preprocess 1ms (DEFAULT
+          used!) -> infer 15ms -> post 3ms
+"""),
+    tf("In a blue-green deployment, the old (blue) and new (green) model versions both run in full at the same time, and the cutover (and the rollback) is a single switch of where traffic goes.", True,
+       "The slides show it as one line in a Service selector.",
+       "Blue-green buys an instant, atomic switch with no half-and-half state, at the cost of double compute while both versions run. Canary is cheaper, but for a while two versions both serve real traffic. On a single small edge box, 'double compute' may simply not fit, which is why canary-by-device is more common there.",
+       topic="shadow-ab", level=1,
+       analogy="Like blue-green deploys of a web app: two server pools, and the load balancer flips from one to the other."),
+    mcq("The M5 slides split on-device monitoring into three layers. Which list is right?",
+        ["Infrastructure (CPU/GPU, memory, temperature), data quality (input statistics), model performance (confidence, entropy, output class mix)",
+         "Training, validation and testing",
+         "Cloud, gateway and sensor",
+         "Metrics, dashboards and alerts"], 0,
+        "Hardware, the inputs, the model's outputs.",
+        "Each layer has its own edge trap: thermal throttling looks like a slower model; a fouled lens looks like data drift; and model performance has no ground truth, so every number there is a proxy. Watching all three is how you tell the three causes apart.",
+        topic="monitoring-logging", level=1),
+    fill("Using semantic versioning for models as the M5 slides do, a model retrained on new data with the same input/output schema and architecture (a drop-in replacement) gets a ____ version bump (one word).", "minor",
+         "Not breaking, but more than a small fix.",
+         "Slides' mapping: MAJOR = breaking (schema, preprocessing or architecture change the old runtime cannot load); MINOR = retrained on new data, drop-in; PATCH = small fix such as recalibrated thresholds. The normal retraining loop therefore produces MINOR releases.",
+         topic="registry-versioning", level=1),
+    tf("A model retrained only on new, drifted data can get better on the new data while getting worse on older cases it used to handle well. This is called catastrophic forgetting.", True,
+       "What happens to the old patterns if they are no longer in the training set?",
+       "Training moves the weights toward whatever data it sees. If last winter's images are missing from this retrain, the model can lose them. The slides' defences: a frozen regression test set covering the whole history, replay of old data in the training mix, and accuracy reported per segment.",
+       topic="feedback-retraining", level=1),
+    tf("In the MLflow Model Registry shown in the M5 slides, a model version moves through the stages None -> Staging -> Production -> Archived, and a move into Production is the event a GitOps pipeline should react to.", True,
+       "The slides call the stage change 'the event to watch'.",
+       "The registry is the source of truth for which version is ready; the stage change (transition_model_version_stage(..., stage='Production', archive_existing_versions=True)) is what CI turns into a pull request that bumps the image tag. Nobody SSHes into devices. (Newer MLflow releases favour aliases such as @champion over fixed stages, but the idea is the same.)",
+       topic="registry-versioning", level=1),
+    fill("K3s keeps its cluster state in ____ by default instead of etcd, which makes it lighter but a single point of failure on a single server (one word).", "SQLite",
+         "A database that is one file.",
+         "K3s ships as one binary of about 100 MB, runs in 512 MB of RAM (vanilla Kubernetes wants about 2 GB for its control plane) and uses SQLite (or Kine as a shim to other databases). MicroK8s uses Dqlite, distributed SQLite; KubeEdge keeps etcd in the cloud plus a local cache on each edge node.",
+         topic="orchestration", level=2),
+    mcq("An ArgoCD dashboard shows 'OutOfSync: drift detected' for the defect-detector app at one site. What has drifted?",
+        ["The live cluster state no longer matches what Git declares (for example someone ran kubectl edit); it says nothing about the model's accuracy",
+         "The input data distribution has moved away from the training data",
+         "The model's confidence distribution has a PSI above 0.25",
+         "The model's weights changed on the device"], 0,
+        "The M5 slides warn that the word means two different things.",
+        "GitOps 'drift' is configuration drift: infrastructure versus Git. Data or concept drift is the world changing under the model. They have different detectors (a reconciler vs PSI/KS) and different fixes (sync or revert vs retrain). The slides call mixing them up 'a common and costly mistake in postmortems'.",
+        topic="edge-mlops-arch", level=2),
+    mcq("According to the M5 slides, what is the key design difference between K3s and KubeEdge?",
+        ["K3s treats a disconnected node as a temporary fault to ride out; KubeEdge treats disconnection as normal, caching state on each edge node (MetaManager) so it can run for long outages",
+         "K3s only runs on x86; KubeEdge only runs on ARM",
+         "K3s needs a GPU; KubeEdge does not",
+         "KubeEdge is not compatible with Kubernetes manifests"], 0,
+        "The slides say all three distributions differ on one axis.",
+        "KubeEdge splits CloudCore (cloud) from EdgeCore (device), talks over MQTT/WebSocket and keeps metadata locally, so an edge node keeps going for days or weeks offline, at the price of more moving parts. K3s workloads survive a short partition, but its control plane expects the link back soon. Hence the slides' decision tree: weeks offline -> KubeEdge; reliable retail links -> K3s.",
+        topic="orchestration", level=2,
+        diagram="""
+ K3s     : server ===== agent   link down = fault,
+                                 wait for it to return
+ KubeEdge: CloudCore ~~MQTT~~ EdgeCore + MetaManager
+                                 link down = normal,
+                                 run from local cache
+"""),
+    out("""per_min = 2000                     # inferences per minute at one store
+for weight in [5, 25, 100]:        # Argo Rollouts setWeight steps
+    print(weight, per_min * weight // 100)""",
+        ["5 100\n25 500\n100 2000", "5 100\n25 600\n100 2000", "5 5\n25 25\n100 100", "5 100\n25 400\n100 1500"], 0,
+        "setWeight is the share of traffic, not an increment.",
+        "Each step routes that percentage of live traffic to the new model: 100, then 500, then all 2,000 requests a minute. Between steps the slides' analysis template queries p99 latency (and accuracy proxies); if they regress, the rollout halts and reverts. The 400/1500 option treats the weights as increments, which is how cumulative device waves are often misread.",
+        question="Requests per minute served by the new model at each canary step. What does this print?",
+        topic="shadow-ab", level=2),
+    mcq("A factory camera runs 1,000,000 inferences a day; the uplink allows about 1,000 logged samples. Fixed-rate sampling (1 in 1,000) is the simplest choice. What do the M5 slides say it misses, and what do they add?",
+        ["Rare failure modes; add uncertainty-triggered sampling (log every inference whose confidence falls below a threshold), and stratify by device or site",
+         "Nothing; fixed-rate sampling is always enough",
+         "The latency numbers; add a GPU profiler",
+         "The model version; add a version field"], 0,
+        "Where do the interesting cases live?",
+        "A 1-in-1,000 random sample is unbiased but mostly shows easy, confident cases. Uncertain inferences are where the model is likely wrong, so the slides log all of those. Stratifying by segment (one line, one camera angle) catches local problems that a fleet-wide sample dilutes. Keep a small random stream too, so you still see the true overall mix.",
+        topic="monitoring-logging", level=2),
+    tf("Flux can push and pull model weights as a stand-alone, versioned OCI artifact, so a weight-only update does not require rebuilding and re-shipping the whole container image.", True,
+       "The slides show `flux push artifact oci://.../defect-detector:v2.5.0`.",
+       "An OCI registry can store more than images. Shipping the weights as their own artifact (with annotations such as model.framework=onnx) means the runtime image stays cached on the device, and the update is just the model. The slides note that Azure Arc robotics fleets use this pattern, with a human gate before weights reach safety-critical hardware.",
+       topic="cicd", level=2),
+    out("""import numpy as np
+def entropy(p):
+    p = np.array(p)
+    return round(float(-np.sum(p * np.log(p))), 3)
+print(entropy([0.9, 0.05, 0.05]), entropy([0.4, 0.3, 0.3]), round(float(np.log(3)), 3))""",
+        ["0.394 1.089 1.099", "0.394 1.089 1.0", "0.9 0.4 1.099", "-0.394 -1.089 1.099"], 0,
+        "H(p) = -sum p ln p; the maximum for 3 classes is ln 3.",
+        "A confident prediction has entropy 0.39 nats; a near-uniform one 1.09, close to the 3-class maximum of ln 3 = 1.099. The M5 slides track the AVERAGE entropy over time: when it climbs, the model is less sure overall, often before PSI crosses a band. It needs no labels.",
+        question="Prediction entropy for a confident and an unsure output. What does this print?",
+        topic="monitoring-logging", level=2),
+    out("""probs = {'f1': [0.50, 0.45, 0.05], 'f2': [0.40, 0.20, 0.40],
+         'f3': [0.34, 0.33, 0.33], 'f4': [0.70, 0.20, 0.10]}
+margin = {k: round(sorted(v)[-1] - sorted(v)[-2], 2) for k, v in probs.items()}
+least_conf = min(probs, key=lambda k: max(probs[k]))
+print(min(margin, key=margin.get), least_conf)""",
+        ["f2 f3", "f3 f3", "f2 f2", "f4 f3"], 0,
+        "Margin = top-1 minus top-2; least confident = smallest top-1.",
+        "Margin sampling picks f2 (two classes tied at 0.40, margin 0); least-confidence sampling picks f3 (top-1 only 0.34). The slides prefer margin for multi-class problems because it finds genuinely ambiguous pairs of classes, not just flat outputs. Both are active-learning rules for spending a small labelling budget well.",
+        question="Which frame does each active-learning rule pick? What does this print?",
+        topic="feedback-retraining", level=2),
+    tf("Delta (binary diff) updates are always the better choice, even for very low-power microcontrollers.", False,
+       "What does the device have to do to apply a delta?",
+       "A delta saves bandwidth, but the device must rebuild the new image from the old one plus the patch, which costs CPU, RAM, time and energy, and needs the exact base version. The M5 slides say that on very low-power MCUs a full image 'may actually be simpler and safer'. A fine-tune of the weights, on the other hand, is often a small delta and a good fit.",
+       topic="ota-updates", level=2),
+    mcq("A new model is published at 09:00 and all 20,000 devices are set to check for updates on the hour. The registry falls over at 10:00. What do the M5 slides recommend?",
+        ["Stagger pull times with random jitter (and prefer off-peak hours or Wi-Fi), so downloads spread out instead of arriving as one spike",
+         "Buy a registry 20,000 times bigger",
+         "Push the model to all devices at once from the cloud",
+         "Let devices retry immediately and as often as they like"], 0,
+        "Thundering herd.",
+        "20,000 devices pulling a 200 MB update in the same minute is a self-made denial of service. Random jitter (each device waits a random 0-60 minutes), bandwidth-aware schedules (no multi-hundred-MB pulls over metered cellular) and back-off on retries flatten the load. The slides add: never apply an update to a robot mid-task.",
+        topic="ota-updates", level=2,
+        analogy="Like adding jitter to client retries so a recovering API is not knocked over again by every client retrying at the same instant."),
+    fill("The M5 slides name a small C-based log shipper, with a fraction of Fluentd's memory footprint, as the standard choice on edge devices: Fluent ____ (one word).", "Bit",
+         "Fluentd's little sibling.",
+         "Fluent Bit buffers and forwards logs on constrained hardware. The slides pair it with an edge-local ring buffer (store-and-forward, not fire-and-forget) and an explicit backpressure policy for when the buffer fills during a long outage.",
+         topic="monitoring-logging", level=2),
+    mcq("Standard feature-flag services evaluate a flag on every request over a live connection. How do the M5 slides adapt them for A/B tests on edge devices?",
+        ["Each device polls for its assigned variant at boot or on an interval and caches it, so a device offline for a week keeps running its last-assigned variant",
+         "Each inference calls the flag service before running",
+         "The variant is compiled into the firmware and never changes",
+         "Devices pick a variant at random on every boot"], 0,
+        "What happens to a per-request lookup when the link is down?",
+        "Poll-and-cache keeps inference independent of the network: no lookup per inference, no failing closed when offline. Every metric is tagged with variant_id so the stats or bandit engine can compare arms, which ties A/B testing back to the monitoring pipeline.",
+        topic="shadow-ab", level=2,
+        diagram="""
+ flag service --(poll, cached)--> device: variant B
+ device runs B --> metrics{variant_id: B} --> stats /
+                                            bandit engine
+"""),
+    fill("The M5 slides name the Sigstore tool that signs every image pushed to the registry, so the orchestrator's admission controller can refuse unsigned images: ____ (one word).", "Cosign",
+         "Co-sign.",
+         "Cosign signs OCI images (and other artifacts) and stores the signature in the registry beside them. An admission policy then rejects any image whose signature does not verify, with no human trust decision at deploy time. The slides add that the model weights need the same treatment: a signed artifact traceable to a training run and dataset version.",
+         topic="cicd", level=2),
+    tf("For an A/B test across 40 factory lines, randomly assigning each INFERENCE (not each line) to model A or B gives millions of independent samples and a much stronger test.", False,
+       "Are two inferences from the same line, same shift, independent?",
+       "Inferences within one site share lighting, supplier batch, operators and weather, so they are correlated. Treating them as independent inflates the apparent sample size and makes noise look significant. The M5 slides: randomise by site, the real unit, and accept that 40 units can only detect large effects.",
+       topic="shadow-ab", level=2),
+    out("""import numpy as np
+ref = np.full(10, 0.1)                      # decile bins: 10% each
+cur = np.array([0.0, 0.2] + [0.1] * 8)      # bin 0 now empty
+for eps in (1e-4, 1e-6):
+    c = np.clip(cur, eps, None)
+    print(eps, round(float(np.sum((c - ref) * np.log(c / ref))), 3))""",
+        ["0.0001 0.759\n1e-06 1.221", "0.0001 0.759\n1e-06 0.759", "0.0001 inf\n1e-06 inf", "0.0001 0.069\n1e-06 0.069"], 0,
+        "The empty bin's term is (eps - 0.1) x ln(eps / 0.1).",
+        "The M5 slides' psi() floors shares at 1e-4 to avoid log(0). The empty bin alone contributes 0.69 and the 20% bin 0.069, so PSI = 0.759. With a 1e-6 floor the same data gives 1.221. Both are 'significant', but the number is set by an arbitrary constant: report empty bins as a fact ('a whole decile vanished') rather than trusting the exact PSI value.",
+        question="PSI with an empty bin and two different floors. What does this print?",
+        topic="drift-psi", level=3),
+    mcq("In the M5 slides' 500-store retail case, after 5 pilot stores have held at 100% for 72 hours, wave 1 updates 150 stores 'staged by region'. Why by region?",
+        ["To bound the blast radius and keep causes apart: if one region's network has problems, it can look like a model problem, and a region-shaped wave makes that visible instead of spreading it across the fleet",
+         "Because ArgoCD can only sync one region at a time",
+         "Because K3s clusters cannot span regions",
+         "To finish the rollout faster"], 0,
+        "What else, besides the model, differs by region?",
+        "Regions differ in network, store layout and customer mix. A regional wave means a regional fault halts one wave rather than corrupting the fleet-wide comparison. Waves 2 and 3 finish the other 345 stores; any site that fails its canary analysis halts at its current weight and pages on-call instead of rolling forward.",
+        topic="edge-mlops-arch", level=3,
+        diagram="""
+ Day 0   v2.6.0 registered -> Staging (holdout gate)
+ +1-2 h  PR -> 5 pilot stores, 5% -> 25% -> 100%
+ Day 1-3 hold 72 h, metrics + traces clean
+ Day 4   wave 1: 150 stores, by region
+ Day 7-10 waves 2-3: remaining 345 stores
+"""),
+    out("""phases = [1, 10, 100]        # devices per phase, as the slide reads it
+fails = [0, 1, 1]            # devices that never confirmed the update
+updated = failed = 0
+for i, (n, f) in enumerate(zip(phases, fails), start=1):
+    updated += n
+    failed += f
+    if failed >= 2:          # max_failures_before_pause = 2
+        print('paused in phase', i, 'updated', updated)
+        break
+else:
+    print('complete', updated)""",
+        ["paused in phase 3 updated 111", "paused in phase 2 updated 11", "complete 111", "paused in phase 3 updated 100"], 0,
+        "Failures add up across phases.",
+        "Phase 2 has 1 failure (total 1); phase 3 brings the total to 2, so the rollout pauses with 111 devices updated. Slip: the M5 slides read batch_size as a device count and say each phase waits for the previous one's health check. In Mender's documented deployments API, batch_size is a PERCENTAGE of the target devices (the last phase takes the rest) and later phases start at their scheduled start_ts, so 1 + 10 + 100 would exceed 100%. Check the real semantics of your OTA tool before trusting a phased plan.",
+        question="A phased OTA rollout with a failure limit. What does this print?",
+        topic="ota-updates", level=3),
+    mcq("A fanless Jetson in a hot kiosk shows p95 latency rising from 18 ms to 31 ms every afternoon. The model and inputs are unchanged. Which monitoring layer should you look at first?",
+        ["Infrastructure: GPU/CPU temperature and clock speed, because thermal throttling slows inference and is easy to mistake for a model regression",
+         "Model performance: retrain the model",
+         "Data quality: the afternoon images must have drifted",
+         "None: latency always varies"], 0,
+        "What changes every afternoon in a box with no fan?",
+        "The M5 slides' edge-specific risk for the infrastructure layer: throttling silently degrades latency in fanless enclosures. If clocks drop as temperature climbs and latency follows, the fix is cooling, a power mode or a lighter model, not a retrain. Correlate latency with temperature and clock speed before blaming the model.",
+        topic="monitoring-logging", level=3),
+    mcq("A store-and-forward ring buffer on a device holds both 1-in-1,000 routine samples and every low-confidence inference. During a 9-day outage it fills. Which drop policy do the M5 slides point toward?",
+        ["Decide it explicitly; plain oldest-first is rarely right for uncertainty-sampled logs, so drop routine samples (or thin them) first and keep the rare low-confidence cases",
+         "Oldest-first for everything, as for any log",
+         "Stop inference until the link returns",
+         "Drop the newest records first"], 0,
+        "Which records are hardest to get again?",
+        "Low-confidence samples are the rare, valuable ones: the cases active learning wants and the evidence of drift. Routine samples are plentiful and can be thinned (keep 1 in 10) without losing the picture. Oldest-first would throw away the start of the outage, which is often when the problem began.",
+        topic="monitoring-logging", level=3),
+    mcq("Which pairing of drift statistic and job matches the M5 slides?",
+        ["PSI: quick binned first check with 0.1 / 0.25 bands; KS: compares empirical CDFs with no binning and gives a p-value; KL divergence: useful on the model's softmax output distributions",
+         "PSI: needs labels; KS: needs labels; KL: needs labels",
+         "KS: only for categorical data; PSI: only for images",
+         "KL divergence is symmetric and PSI is not"], 0,
+        "Which one needs no bins, and which one the slides apply to softmax vectors?",
+        "None of the three needs ground truth. PSI is the readable 'how much did it move' number; KS is more rigorous but answers 'is it different?' rather than 'by how much?', and with big samples tiny shifts become 'significant'; KL on softmax outputs catches a model whose internal response has shifted while its inputs look fine. Note the last option is backwards: PSI is symmetric, KL is not.",
+        topic="drift-psi", level=3),
+    out("""counts, values = [0, 0], [0.0, 0.0]          # two model variants
+for arm, reward in [(0, 0.8), (1, 0.6), (0, 0.6), (1, 0.9), (0, 0.7)]:
+    counts[arm] += 1
+    values[arm] += (reward - values[arm]) / counts[arm]   # incremental mean
+print([round(v, 3) for v in values], counts,
+      max(range(2), key=lambda i: values[i]))""",
+        ["[0.7, 0.75] [3, 2] 1", "[0.7, 0.75] [3, 2] 0", "[0.8, 0.9] [3, 2] 1", "[2.1, 1.5] [3, 2] 0"], 0,
+        "Each value is the running mean of that arm's rewards.",
+        "Arm 0 averages (0.8 + 0.6 + 0.7) / 3 = 0.7; arm 1 averages (0.6 + 0.9) / 2 = 0.75, so the greedy choice is arm 1. This is the slides' EpsilonGreedyBandit.update: the incremental mean needs no stored history, ideal on a device. At the edge the 'reward' is a proxy metric from monitoring, and an arm is chosen once per device per deployment window.",
+        question="The slides' bandit update after five rewards. What does this print?",
+        topic="shadow-ab", level=3),
+    mcq("defect-detector:v2.6.0 passed staging on Jetson Orin with JetPack 6.0 and TensorRT 10.3. A few sites upgrade JetPack and the model fails to load there. Which practice from the M5 slides prevents this?",
+        ["Track a compatibility matrix of model version + runtime version + hardware/JetPack, and gate rollouts on the exact triplet, not on the model version alone",
+         "Bump the model to v3.0.0 whenever any site upgrades",
+         "Pin every device to the oldest JetPack forever",
+         "Rename the model file after each upgrade"], 0,
+        "The slides: 'v2.6.0 is meaningless alone'.",
+        "The deployable unit is really (model v2.6.0, TensorRT 10.3, JetPack 6.0). A TensorRT engine built for one TensorRT version will not load on another, so a JetPack upgrade changes the triplet even though the model is unchanged. The registry should store the triplet; the rollout tool should refuse combinations that were never tested.",
+        topic="registry-versioning", level=3,
+        diagram="""
+           model    runtime        hardware
+ tested  : v2.6.0 + TensorRT 10.3 + JetPack 6.0  OK
+ site 41 : v2.6.0 + TensorRT 10.x + JetPack 6.x  ??
+           -> not in matrix: block, rebuild, retest
+"""),
+    mcq("A new model controls a robot arm's reject gate. Shadow testing it like a recommendation model ('log its output, serve nothing') is not enough on its own. Which approach do the M5 slides call the standard for anything with physical actuation?",
+        ["Decision-divergence logging: both models run live, only the production model's decision is executed, and the metric is how often and by how much the new model would have decided differently",
+         "Let both models move the arm and average the result",
+         "Let the new model act on every tenth part without sign-off",
+         "Skip testing; robots cannot be shadowed"], 0,
+        "One arm, two opinions.",
+        "An actuator cannot act twice, so the shadow's decision is logged, not executed. The slides list simulation-replay (run the new model on recorded inputs and known outcomes, fully offline) as the other safe option, and allow the shadow to act only for low-risk actions behind an explicit, auditable sign-off. Divergent cases are then labelled to learn which model was right.",
+        topic="shadow-ab", level=3),
+    out("""import math
+web_n, fleet_n = 4_000_000, 40       # users vs factory sites
+web_mde = 0.05                       # percentage points the web test can detect
+ratio = math.sqrt(web_n / fleet_n)   # MDE grows like 1 / sqrt(n)
+print(round(ratio, 1), round(web_mde * ratio, 1))""",
+        ["316.2 15.8", "100000.0 5000.0", "316.2 0.0", "10.0 0.5"], 0,
+        "Standard error shrinks with the square root of the sample size.",
+        "With 40 sites instead of 4 million users, the minimum detectable effect is about 316x bigger: a test that could see 0.05 points on the web can only see about 16 points at fleet scale. Small accuracy gains are statistically invisible. Slip: the slide text (as extracted) says MDE 'scales with 1/n'; the correct dependence is 1/sqrt(n), which would give the 100,000x option.",
+        question="How much bigger is the minimum detectable effect with 40 units? What does this print?",
+        topic="shadow-ab", level=3),
+    fill("The M5 slides cite the IETF document 'A Firmware Update Architecture for Internet of Things' as the standard for secure OTA. Its number is RFC ____.", "9019",
+         "Published in 2021, four digits.",
+         "RFC 9019 (from the IETF SUIT working group) describes signed manifests, the roles of author, update server and device, and the chain of trust; PSA Certified Firmware Update / Trusted Firmware-M implement it on Arm devices. The slides also mention post-quantum signatures (ML-DSA, the standardised CRYSTALS-Dilithium) entering pilots.",
+         topic="ota-updates", level=3),
+    tf("In a secure-boot chain of trust, if the bootloader verifies the kernel but the kernel does not verify the model runtime it starts, a tampered runtime can still run even though the boot 'succeeded'.", True,
+       "A chain is as strong as its weakest link.",
+       "Each stage must verify the next: ROM -> bootloader -> kernel -> application/model runtime. A missing check anywhere lets an attacker swap everything after that point. Signed update packages (keys in an HSM at build time) protect what is installed; the chain of trust protects what is executed on every boot.",
+       topic="ota-updates", level=3,
+       diagram="""
+ ROM --verifies--> bootloader --verifies--> kernel
+   --verifies?--> model runtime   <- missing check:
+                                     tampered code runs
+"""),
+    mcq("During an incident, an on-call engineer runs `kubectl set image` to put the store clusters back on v2.5.0. Ten minutes later every site is running v2.6.0 again. ArgoCD's Application has `syncPolicy: automated: { selfHeal: true }`. What happened, and what is the right rollback?",
+        ["selfHeal saw the cluster drift from Git (which still says v2.6.0) and reverted the manual change; roll back with a git revert of the tag bump, so Git itself declares v2.5.0",
+         "ArgoCD has a bug; disable it permanently",
+         "The registry automatically promotes the newest version",
+         "kubectl changes need a device reboot to stick"], 0,
+        "Who is the source of truth in GitOps?",
+        "In GitOps the controller undoes anything not in Git, including well-meant manual fixes. The rollback must go through the same path as the release: git revert -> ArgoCD syncs -> fleet converges, which also leaves an audit trail. The slides: 'a rollback is a git revert, not an incident-response scramble'.",
+        topic="cicd", level=3,
+        analogy="Like editing a file on a server that configuration management rewrites every 15 minutes: fix the repo, not the server."),
+    fill("Rootless Podman maps the container's UID 0 to an unused, unprivileged UID range on the host (for example 100000-165535), listed in the file /etc/____.", "subuid",
+         "Sub-UIDs; there is a matching file for groups.",
+         "/etc/subuid and /etc/subgid give each user a block of subordinate IDs used by user namespaces. Inside the container a process is 'root'; on the host it is an ordinary unprivileged UID, so a container escape lands in a confined user with no path to real root. That is the mechanism behind the M5 slides' rootless claim.",
+         topic="orchestration", level=3,
+         diagram="""
+ inside container      host
+ UID 0 (root)    -->   UID 100000 (nobody special)
+ UID 1000        -->   UID 101000
+ escape lands as 100000, not as host root
+"""),
+    mcq("The M5 slides' comparison table says K3s high availability 'requires an external DB', and that K3s in single-server mode is a single point of failure because of SQLite. What does current K3s actually offer?",
+        ["K3s can also run HA with an embedded etcd datastore across three (or another odd number of) server nodes, so an external database is one option, not a requirement",
+         "K3s cannot run in HA at all",
+         "K3s HA needs MicroK8s' Dqlite",
+         "K3s HA needs KubeEdge's CloudCore"], 0,
+        "Check the K3s docs on 'High Availability Embedded etcd'.",
+        "Slip: the table is outdated. K3s supports HA with an external datastore (MySQL, PostgreSQL, etcd) or with embedded etcd on 3+ servers. The single-server SQLite point stands. For the exam, the trade-off to state is: single server = light but a single point of failure; HA = three servers' worth of RAM at the site.",
+        topic="orchestration", level=4),
+    mcq("The M5 slides' table gives minimum RAM as K3s 512 MB and MicroK8s 500-540 MB, while the MicroK8s slide calls it 'heavier than K3s (500+ MB)'. Which conclusion does this data NOT support?",
+        ["That MicroK8s needs far more RAM than K3s, so it cannot fit where K3s fits",
+         "That KubeEdge is built to treat disconnection as normal",
+         "That MicroK8s offers built-in, mature GPU support",
+         "That MicroK8s gives native HA from three nodes"], 0,
+        "Compare the two RAM figures you were given.",
+        "512 MB against 500-540 MB is essentially the same minimum. 'Heavier' refers to what MicroK8s bundles (add-ons, snapd, Ubuntu coupling), not a large RAM gap in the table. On a 2 GB gateway either fits; choose on disconnection model, GPU needs, HA and security posture, as the slides' decision tree does.",
+        topic="orchestration", level=4),
+    mcq("A fleet A/B test across 40 sites was pre-registered for 4 weeks. After 5 days model B is 3 points ahead with p = 0.04, and the manager wants to stop and promote B. What is the expert answer?",
+        ["Don't stop: checking early and stopping at the first p < 0.05 inflates the false-positive rate of a fixed-horizon test, and 40 correlated sites can only detect large effects; finish the planned horizon, or use a method designed for continuous monitoring (sequential test or bandit)",
+         "Stop now: p < 0.05 means B is better",
+         "Stop now, but only if B's p-value drops below 0.04 tomorrow too",
+         "Restart the test with randomisation by inference to get more samples"], 0,
+        "What did the pre-registration protect against?",
+        "Every early look is another chance for noise to cross 0.05; with daily peeking the real error rate can be several times the nominal 5%. The slides say to pre-register MDE and duration because the temptation to peek is strongest with few units. If you need to decide early, use a design built for it: sequential tests or the slides' bandits. Randomising by inference is the other classic mistake.",
+        topic="shadow-ab", level=4),
+    out("""seg = {'line-A': (900, 0.95, 0.97),       # (val images, old acc, new acc)
+       'line-B': (80, 0.93, 0.95),
+       'night-cam': (20, 0.90, 0.70)}
+n = sum(c for c, _, _ in seg.values())
+old = sum(c * o for c, o, _ in seg.values()) / n
+new = sum(c * w for c, _, w in seg.values()) / n
+print(round(old, 3), round(new, 3), [k for k, (c, o, w) in seg.items() if w < o])""",
+        ["0.947 0.963 ['night-cam']", "0.947 0.963 []", "0.927 0.873 ['night-cam']", "0.963 0.947 ['line-A', 'line-B']"], 0,
+        "Weight each segment by its number of validation images.",
+        "Aggregate accuracy rises from 94.7% to 96.3%, so a single-number gate promotes the retrain, yet the night camera fell from 90% to 70%. It has only 20 of 1,000 validation images, so its collapse barely moves the total. The M5 slides' fix: report accuracy per device/site segment and block promotion on any segment's regression. The 0.927/0.873 option averages the segments without weights.",
+        question="A retrain's validation results, overall and per segment. What does this print?",
+        topic="feedback-retraining", level=4),
+    mcq("A team switches to fully automated retraining: the model's own predictions above 0.95 confidence become pseudo-labels. After four cycles, accuracy on fresh human-labelled spot checks has dropped, although the loop's own validation numbers keep rising. Why, and what do the M5 slides require for this design?",
+        ["The model reinforces its own confident mistakes, and validating on pseudo-labelled data just measures agreement with itself; self-training needs a strong independent validation gate (a frozen, human-labelled regression set) that the loop cannot see or influence",
+         "Pseudo-labels are always correct above 0.95, so the spot checks must be wrong",
+         "Raise the threshold to 0.99 and the problem disappears",
+         "Four cycles overfit the GPU"], 0,
+        "What is the loop's validation set made of?",
+        "A confident error becomes a training label, the model grows more confident in it, and the loop's metrics climb because the data now agrees with the model. Only labels from outside the loop can show this. The slides keep human-in-the-loop labelling for anything needing domain expertise or safety, and allow self-training only for narrow, stable domains behind an independent gate.",
+        topic="feedback-retraining", level=4,
+        analogy="Like a service whose tests are generated from its own outputs: they always pass, and they never catch a bug."),
+    out("""import random
+def run(eps, rounds=50):
+    rng, true = random.Random(0), [0.6, 0.8]     # arm 1 is really better
+    counts, values = [0, 0], [0.0, 0.0]
+    for _ in range(rounds):
+        explore = rng.random() < eps
+        arm = rng.randrange(2) if explore else max(range(2), key=lambda i: values[i])
+        counts[arm] += 1
+        values[arm] += (true[arm] - values[arm]) / counts[arm]
+    return counts
+print(run(0.0), run(0.2))""",
+        ["[50, 0] [27, 23]", "[0, 50] [27, 23]", "[25, 25] [27, 23]", "[50, 0] [50, 0]"], 0,
+        "With eps = 0, which arm wins the first tie, and can the other arm ever be tried?",
+        "Both values start at 0, max() picks arm 0 on the tie, arm 0 earns 0.6 > 0, and a purely greedy bandit never tries arm 1: all 50 rounds go to the worse model. With epsilon = 0.2 the random exploration eventually tries arm 1, finds 0.8 and shifts the fleet to it. That is why the M5 slides' bandit has an epsilon; optimistic starting values are another fix.",
+        question="A greedy vs an epsilon-greedy bandit. What does this print?",
+        topic="shadow-ab", level=4),
+    out("""import numpy as np
+e = np.array([0.45, 0.30, 0.15, 0.10])   # reference shares
+a = np.array([0.30, 0.30, 0.20, 0.20])   # this month
+kl_ae = np.sum(a * np.log(a / e))
+kl_ea = np.sum(e * np.log(e / a))
+psi = np.sum((a - e) * np.log(a / e))
+print(round(float(kl_ae), 3), round(float(kl_ea), 3), round(float(psi), 3))""",
+        ["0.075 0.07 0.145", "0.075 0.075 0.075", "0.075 0.07 0.005", "0.07 0.075 0.145"], 0,
+        "Expand (a - e) ln(a/e) into two sums.",
+        "KL is not symmetric (0.075 one way, 0.070 the other), but PSI = KL(a||e) + KL(e||a) = 0.145 exactly: PSI is the symmetrised KL (Jeffreys) divergence. That is why swapping actual and expected never changes PSI, and why PSI inherits KL's blow-up on empty bins. The M5 slides list PSI and KL as separate tools; underneath they are the same family.",
+        question="PSI and the two KL divergences on the same bins. What does this print?",
+        topic="drift-psi", level=4,
+        diagram="""
+ (a-e) ln(a/e) = a ln(a/e) + e ln(e/a)
+ sum over bins:  PSI = KL(a||e) + KL(e||a)
+"""),
+    mcq("A shipping company runs K3s clusters on 60 vessels. Security policy forbids any inbound connection to a ship, and satellite links come up only in scheduled windows. Central ArgoCD cannot reach the clusters. Which design do the M5 slides recommend?",
+        ["The pull model: each ship runs its own GitOps agent that pulls its configuration from its own Git remote (or mirror) whenever a window opens; the central dashboard only observes and aggregates, never reaching into a ship",
+         "Open an inbound VPN to each ship during every window so central ArgoCD can push",
+         "Give up GitOps and update ships by hand at port",
+         "Keep pushing from the centre and retry until the link is up"], 0,
+        "Who starts the connection, and what does the centre still need to do?",
+        "Pull inverts the usual push model: outbound-only connections satisfy the policy, each site applies its desired state on its own schedule and keeps running autonomously in between, and status flows back for the dashboard. The slides cite the argocd-agent pull-model pattern; for air-gapped industrial plants their decision table pairs it with KubeEdge.",
+        topic="edge-mlops-arch", level=4,
+        diagram="""
+ Git remote (per ship / mirror)
+      ^ pull when the window opens
+ [ship 1 agent]  [ship 2 agent] ... [ship 60 agent]
+      | status (outbound only)
+      v
+ central dashboard: observes, never connects in
+"""),
+    # --- end ---
 ]

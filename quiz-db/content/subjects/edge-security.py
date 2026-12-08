@@ -235,7 +235,7 @@ print(round(float(u[beta:-beta].mean()), 3))""",
          "SGX runs only in the cloud and TrustZone only offline",
          "They are two names for the same technology"], 0,
         "One is a whole second world, the other a protected island.",
-        "TrustZone (ARM Cortex-A and Cortex-M, so most edge SoCs and MCUs) runs a separate secure OS alongside the normal one. SGX (Intel x86, e.g. NUC-class gateways and servers) isolates enclaves within a process. Both protect keys and code from a compromised OS.",
+        "TrustZone (ARM Cortex-A and Cortex-M, so most edge SoCs and MCUs) runs a separate secure OS alongside the normal one. SGX (Intel server CPUs; deprecated on 11th/12th-gen client Core chips, so not on most NUC-class gateways) isolates enclaves within a process. Both protect keys and code from a compromised OS.",
         topic="tee-secure-boot", level=2),
     tf("Once a device has passed secure boot, the software it is running is protected against all later attacks while it runs.", False,
        "Secure boot checks things at one moment.",
@@ -397,19 +397,19 @@ print(np.round(scores, 4).tolist(), int(np.argmin(scores)))""",
         "Update norms, cosine similarity to the median update, consistency over rounds and per-update validation loss are all available. None is proof: a non-IID honest client can look odd too, so these signals feed weighting or review, not instant expulsion.",
         topic="byzantine", level=3),
     mcq("An insurer's partner API returns full confidence vectors. The team wants to round every probability to one decimal place instead of returning only the top-1 label. What is the advantage for legitimate partners?",
-        ["Partners still get the ranking and a coarse confidence for triage, while the attacker loses most of the fine-grained signal per query",
+        ["Partners still get the ranking and a coarse confidence for triage, while the attacker loses the fine-grained differences between nearby inputs",
          "Rounding stops extraction completely",
          "Rounding makes the model more accurate",
          "There is no difference from top-1"], 0,
         "What do partners use the probabilities for?",
-        "A partner that routes 'damage probability 0.6' to a human assessor can still do so. The attacker, who needs small changes in output for small changes in input, sees flat steps instead. It reduces leakage, like top-1, but keeps more usefulness.",
+        "A partner that routes 'damage probability 0.6' to a human assessor can still do so. The attacker, who needs small changes in output for small changes in input, sees flat steps instead. It reduces leakage, like top-1, but keeps more usefulness. Be honest about its strength: the M7 slides measured extraction agreement of 97.0% with rounding vs 98.1% with full probabilities, so rounding alone barely slows a surrogate; it only helps alongside rate limits and detection.",
         topic="model-extraction", level=3),
     out("""import numpy as np
 p = np.array([0.62, 0.27, 0.08, 0.03])    # full softmax
 print(np.round(p, 1).tolist(), int(np.argmax(p)))""",
         ["[0.6, 0.3, 0.1, 0.0] 0", "[0.62, 0.27, 0.08, 0.03] 0", "[1.0, 0.0, 0.0, 0.0] 0", "[0.6, 0.3, 0.1, 0.0] 1"], 0,
         "Round to one decimal place; argmax is the top-1 index.",
-        "Rounded output: [0.6, 0.3, 0.1, 0.0]; top-1 is class 0. Rounding keeps a usable confidence (60%) for honest clients but hides tiny changes: an input nudge that moves 0.62 to 0.64 shows no difference, so the attacker learns much less per query.",
+        "Rounded output: [0.6, 0.3, 0.1, 0.0]; top-1 is class 0. Rounding keeps a usable confidence (60%) for honest clients but hides tiny changes: an input nudge that moves 0.62 to 0.64 shows no difference, so the attacker learns less per query (the M7 slides measured only a small drop in extraction agreement, 98.1% to 97.0%, so pair it with rate limits and detection).",
         topic="model-extraction", level=3),
     out("""needed = 25_000          # queries the attacker wants
 limit = 500              # per account per day
@@ -804,4 +804,436 @@ print(soon, expired)""",
          "Trust + Zone.",
          "ARM TrustZone exists on Cortex-A (application processors) and, as TrustZone-M, on Cortex-M33/M55 microcontrollers, so even MCU-class edge devices can keep keys and model decryption in a secure world.",
          topic="tee-secure-boot", level=2),
+
+    # ------------------------------------------------------------------ slides top-up (Dec-2026), L1
+    mcq("The M7 slides extend the CIA triad with a fourth property. Which property means a sender cannot later deny that it sent a disputed sensor reading or model update?",
+        ["Non-repudiation", "Availability", "Confidentiality", "Integrity"], 0,
+        "Think of a signed contract.",
+        "Non-repudiation comes from digital signatures plus an audit log: only the holder of the private key could have signed it. Integrity (tempting) proves the data was not changed, but a shared MAC key lets either side forge it, so it cannot pin the action on one party.",
+        topic="threats", level=1),
+    mcq("The Mirai botnet (2016) took over hundreds of thousands of IoT cameras and routers. What was the root cause, according to the M7 case-study slide?",
+        ["Factory-default credentials, open telnet and no update path",
+         "A flaw in the cameras' neural network",
+         "Weak encryption in TLS 1.3",
+         "A poisoned federated learning update"], 0,
+        "No neural network was attacked.",
+        "Mirai simply logged in with default passwords over telnet. The slide's lesson: unique per-device credentials and a secure OTA path are the baseline for any edge AI product, because the model runs on an ordinary device stack that is attacked first.",
+        topic="threats", level=1,
+        analogy="Like a production database left on the internet with the admin/admin login it shipped with."),
+    tf("Federated learning keeps raw data on the device, but on its own it does not give a formal privacy guarantee.", True,
+       "The slide title is 'FL keeps data local, not private'.",
+       "Updates are functions of the data, so gradient inversion and membership inference can still recover information. FL solves the data-movement and governance problem; secure aggregation, DP, HE or a TEE are what close the privacy gap.",
+       topic="fl-basics", level=1),
+    tf("Federated learning always sends less data over the network than uploading the raw training data once.", False,
+       "Compare model size with dataset size.",
+       "The M7 slides measured the opposite on a small digits task: reaching 90% accuracy with FedAvg moved about 40-60 times more bytes than the whole raw dataset, because every round uploads every parameter. FL saves bandwidth only when raw data (video, audio) is much larger than the model. Use it for privacy, legal or ownership reasons.",
+       topic="fl-challenges", level=1),
+    fill("The authenticated encryption mode the slides use to seal model files is AES-256-____ (three letters).", "GCM",
+         "Galois/Counter Mode.",
+         "AES-GCM is an AEAD: one key gives confidentiality and an integrity tag (16 B). Its one hard rule: never reuse a (key, nonce) pair. ChaCha20-Poly1305 is the usual alternative on chips without AES hardware.",
+         topic="dp-crypto", level=1),
+    mcq("A Trusted Execution Environment (TEE) runs your model safely away from a compromised Linux OS. Which threat does it NOT protect against?",
+        ["A poisoned training set or backdoored model: the TEE faithfully runs whatever model it is given",
+         "The normal-world OS reading the model-decryption key",
+         "Another app on the same chip copying the model weights from secure memory",
+         "Cloning a key that never leaves the secure world"], 0,
+        "A TEE protects the execution, not the quality of what it executes.",
+        "The slides list what a TEE does not defend: bugs in the trusted code, side channels, physical bus attacks and a poisoned model or dataset. A backdoored model runs inside the TEE exactly as it would outside it, just with its weights hidden.",
+        topic="tee-secure-boot", level=1),
+    fill("The M7 slides sum up device trust in three words: identity answers 'who', authorisation answers 'may it', and attestation answers 'in what ____'.", "state",
+         "Which firmware is it running right now?",
+         "A valid certificate on a rooted device still passes mTLS; an attestation result can fail it. Build all three: identity (per-device key), attestation (measured boot evidence) and authorisation (ACLs, roles).",
+         topic="identity-trust", level=1),
+    tf("A LoRaWAN sensor whose radio link is encrypted is secure end to end, all the way to the cloud application.", False,
+       "Where does link-layer encryption stop?",
+       "BLE, Zigbee and LoRaWAN link crypto protects one hop. The network server or gateway decrypts and sees the plaintext. The slides' rule: do not call it end-to-end secure unless the application payload is also protected (for example OSCORE or an application-layer signature).",
+       topic="secure-comms", level=1,
+       diagram="""
+ sensor --[LoRaWAN crypto]--> gateway/net server --> cloud
+          protected hop       plaintext here!
+ end-to-end needs payload protection from sensor to cloud
+"""),
+    mcq("What does an anti-rollback (security version) counter on a device stop?",
+        ["Installing an older firmware or model image that is validly signed but has a known vulnerability",
+         "Any firmware without a signature",
+         "The device clock running backwards",
+         "Users undoing a settings change"], 0,
+        "The attacker's image is signed, just old.",
+        "Secure boot accepts any image the vendor ever signed, including old buggy ones. The counter (often in one-way fuses) rejects images whose version is below the stored value, so a downgrade attack fails. Unsigned images are already stopped by the signature check.",
+        topic="tee-secure-boot", level=1,
+        analogy="Like a deploy pipeline that refuses to roll production back to a release tag with a known CVE, even though that tag is properly signed."),
+    mcq("What does FGSM (Fast Gradient Sign Method) do?",
+        ["Adds a small step to every input pixel in the direction (sign) of the loss gradient, making an adversarial example in one step",
+         "Trains the model faster by using only the sign of the gradient",
+         "Compresses federated updates to their signs",
+         "Detects adversarial inputs by their gradient"], 0,
+        "x_adv = x + epsilon * sign(gradient of loss w.r.t. x).",
+        "FGSM nudges each pixel by epsilon in whichever direction increases the loss. The M7 slides measured a digits model falling from 96.7% to 60.6% accuracy at epsilon = 0.1, and to 7.5% at 0.2, with changes too small for a person to notice.",
+        topic="threats", level=1),
+
+    # ------------------------------------------------------------------ slides top-up, L2
+    tf("A model trained with ε = 8 differential privacy allows an outcome to be up to about 2,981 times more likely with your record in the data than without it.", True,
+       "The bound is a likelihood ratio of e^ε.",
+       "e^8 ≈ 2,981, versus e^1 ≈ 2.72 and e^0.1 ≈ 1.105. The slides call ε = 8 'very weak': a formal guarantee exists but is hard to defend to a regulator. Always ask for ε, δ, the unit of privacy (record or user) and how many releases the budget covers.",
+       topic="dp-crypto", level=2),
+    fill("You release the mean of n = 100 values, each in [0, 1], with the Laplace mechanism at ε = 0.5. Sensitivity is 1/n, so the Laplace scale b = sensitivity / ε is ____ (a decimal).", "0.02",
+         "b = 1 / (n · ε).",
+         "b = (1/100) / 0.5 = 0.02. Error falls as 1/n: the slides measured mean absolute error 0.100 at n = 10 and 0.0100 at n = 100 (ε = 1). Privacy is cheap for large populations and costly for one device's small dataset.",
+         topic="dp-crypto", level=2),
+    tf("In FedAvg, raising the number of local epochs E cuts the number of communication rounds, but on non-IID data it also increases client drift.", True,
+       "More local work pulls each client toward its own optimum.",
+       "The M7 knob table: E up -> fewer rounds and less traffic, at the cost of drift on skewed data. The slides also note that n_k weighting equals centralised SGD only when data is IID and E = 1.",
+       topic="fl-basics", level=2),
+    mcq("Opacus DP-SGD training of a tiny MLP took 64.5 ms per epoch versus 19.0 ms without DP (about 3.4x). Where does most of the extra cost come from?",
+        ["Computing a separate gradient for every example so each one can be clipped to norm C before noise is added",
+         "Generating the Gaussian noise",
+         "Encrypting the gradients",
+         "Running the privacy accountant after every step"], 0,
+        "Ordinary training only needs the batch-summed gradient.",
+        "Clipping must bound each example's influence, so DP-SGD needs per-example gradients; memory also grows with batch x parameters. That is why the slides advise training DP models off-device or on a Jetson-class board. Noise and accounting are cheap by comparison.",
+        topic="dp-crypto", level=2),
+    tf("Adding Gaussian noise with σ = 0.01 to a shared gradient, with no clipping and no privacy accounting, gives the update a differential privacy guarantee.", False,
+       "What bounds the sensitivity?",
+       "Without clipping one example can move the gradient by any amount, so no finite noise level bounds its influence, and without accounting there is no ε to state. The slides' leakage table uses such noise only as an ad-hoc defence and says so: 'noise added' is not DP.",
+       topic="dp-crypto", level=2),
+    fill("A certificate revocation list costs about 35 bytes per revoked entry. For 100,000 revoked device certificates the CRL is about ____ MB (one decimal).", "3.5",
+         "35 x 100,000 bytes.",
+         "3,500,000 B = 3.5 MB, too big for an NB-IoT device to fetch often. The slides' alternatives: OCSP stapling, short-lived certificates (revoke by not renewing) or an allow-list kept at the broker.",
+         topic="identity-trust", level=2,
+         analogy="Like a bank posting every shop a printed list of all stolen card numbers instead of letting each shop check one card online."),
+    mcq("A batch of sensors with no real-time clock boots, and every mTLS handshake fails with 'certificate not yet valid'. Why?",
+        ["Without an RTC the device boots with its clock at 1970, before every certificate's validity start date",
+         "The certificates were revoked",
+         "The broker only supports TLS 1.2",
+         "The sensors' private keys were deleted at boot"], 0,
+        "What does certificate validity checking need?",
+        "Validity periods need a correct clock. The slides' fixes: a secure time source such as NTS (authenticated NTP, RFC 8915), an RTC with a battery, or a bounded accepted offset on first boot. Plain NTP is spoofable, letting an attacker move the clock to replay expired credentials.",
+        topic="identity-trust", level=2,
+        analogy="Like a laptop with a dead CMOS battery that shows every HTTPS site as having an invalid certificate."),
+    tf("In TLS 1.3, a passive observer on the network can read the device's client certificate during an mTLS handshake.", False,
+       "Which messages are inside braces on the handshake slide?",
+       "TLS 1.3 encrypts the Certificate messages after ServerHello, so device identity is hidden from passive observers (in TLS 1.2 it was sent in clear). Every TLS 1.3 handshake also uses ephemeral (EC)DHE, giving forward secrecy.",
+       topic="secure-comms", level=2),
+    out("""tls = 22          # TLS 1.3 record: 5 B header + 1 B type + 16 B tag
+mqtt = 29         # MQTT framing and topic in this setup
+payload = 4       # one sensor reading
+per_msg = payload + tls + mqtt
+sixteen = 16 * per_msg                 # 16 separate messages
+batched = 16 * payload + tls + mqtt    # one message, 16 readings
+print(per_msg, round((tls + mqtt) / per_msg * 100, 1), sixteen - batched)""",
+        ["55 92.7 765", "26 84.6 352", "55 92.7 880", "55 7.3 765"], 0,
+        "Overhead share = (22 + 29) / 55; batching pays the 51 B framing once instead of 16 times.",
+        "A 4 B reading costs 55 B on the wire, 92.7% overhead. Batching 16 readings saves 15 x 51 = 765 B. The M7 rule: TLS itself is small (22 B per record); aggregate on the gateway and keep sessions alive so you are not paying for framing and reconnects.",
+        topic="secure-comms", level=2),
+    mcq("On an Arm TrustZone SoC, how does the normal-world Linux driver ask the secure world (OP-TEE) to decrypt a model chunk?",
+        ["It issues an SMC instruction; the secure monitor at EL3 saves state and switches worlds, and the bus NS bit plus TZASC stop normal-world access to secure memory",
+         "It reads the secure world's memory directly once it has root",
+         "It sends a network request to the TEE",
+         "It uses a system call into the Linux kernel, which runs the trusted application"], 0,
+        "One gate, guarded by the monitor.",
+        "Every bus transaction carries a Non-Secure bit; the TZASC (memory) and TZPC (peripherals) enforce it, so even root in Linux cannot read secure RAM. Each world switch costs time, which is why the slides say to batch calls to the trusted application.",
+        topic="tee-secure-boot", level=2,
+        diagram="""
+ NORMAL WORLD            |  SECURE WORLD
+ Linux, apps, inference  |  OP-TEE OS, trusted apps
+          \\ SMC          |  keys, crypto, storage
+           +--> secure monitor (EL3) switches worlds
+"""),
+    fill("In measured boot, each stage's hash is folded into a TPM or TEE register called a ____ (three-letter abbreviation).", "PCR",
+         "Platform Configuration Register.",
+         "PCR <- SHA-256(PCR || SHA-256(image)). Measured boot blocks nothing locally; it produces evidence a remote verifier checks. Verified boot enforces; measured boot proves. The common edge pair is both.",
+         topic="tee-secure-boot", level=2),
+    mcq("Why does running a neural network under homomorphic encryption (CKKS) usually require changing the model, for example replacing ReLU with x^2?",
+        ["HE schemes evaluate only additions and multiplications, so non-polynomial activations must be swapped for polynomials and the model retrained",
+         "ReLU is too slow on encrypted data but works unchanged",
+         "CKKS only supports integers",
+         "Encrypted inputs cannot be negative"], 0,
+        "What operations can you do on a ciphertext?",
+        "ReLU and max are comparisons, which HE cannot evaluate cheaply. Each multiplication also consumes noise budget (depth). Paillier is even narrower: it can only add ciphertexts, which is enough for a secure sum of FL updates but not for inference.",
+        topic="dp-crypto", level=2),
+    fill("The M7 slides correct an earlier deck: the standardised (FIPS 204) name of the post-quantum signature once called CRYSTALS-Dilithium is ____.", "ML-DSA",
+         "Module-Lattice Digital Signature Algorithm.",
+         "FIPS 203 (ML-KEM, from Kyber), 204 (ML-DSA, from Dilithium) and 205 (SLH-DSA, from SPHINCS+) were finalised on 13 Aug 2024; FN-DSA (Falcon, FIPS 206) was still a draft. An ML-DSA-65 signature is 3,309 B, about 52 times Ed25519's 64 B.",
+         topic="dp-crypto", level=2),
+    tf("Quantising a model to INT8 protects it against FGSM examples crafted on the original fp32 model.", False,
+       "How big is quantisation noise compared with the attack's step?",
+       "The M7 slides measured 60.8% accuracy on the INT8 copy versus 60.6% on fp32 at ε = 0.1: practically identical. Quantisation noise is far smaller than the perturbation, and attacks transfer even to an independently trained model (64.4%).",
+       topic="threats", level=2),
+    mcq("A hobbyist buys your device, dumps its flash and tries to run your model on another board. On the slides' ladder of model protections, which is the lowest level that stops them?",
+        ["Encrypt the model at rest with a key bound to hardware (fuse key, PUF or secure element)",
+         "Obfuscate the operator names in the model file",
+         "Encrypt the model with a key stored inside the app",
+         "Run the whole model in the cloud"], 0,
+        "A copied file must be useless without this particular chip.",
+        "Obfuscation stops only casual copying; a key inside the app is read along with the model. A hardware-bound key makes a cloned image useless elsewhere. The slides' rule: pick the lowest level that defeats your realistic adversary; a funded lab attacker needs more (TEE, and even that is not enough alone).",
+        topic="model-extraction", level=2,
+        diagram="""
+ 1 obfuscate          -> casual copy
+ 2 encrypt, key in app-> flash copy (key read too)
+ 3 key bound to HW    -> cloning to another board
+ 4 inference in TEE   -> compromised OS
+ 5 keep in cloud      -> all on-device attacks
+"""),
+
+    # ------------------------------------------------------------------ slides top-up, L3
+    out("""K, P, bytes_per_param = 10, 4_810, 4     # clients/round, params, fp32
+upload = K * P * bytes_per_param           # bytes uploaded per round
+raw = 1_437 * 8 * 8                        # whole 8x8 uint8 digit dataset
+rounds = 12                                # rounds to reach 90% (IID, E=5)
+print(upload, round(rounds * upload / 1e6, 2), round(rounds * upload / raw))""",
+        ["192400 2.31 25", "384800 4.62 50", "192400 2.31 0", "19240 0.23 3"], 0,
+        "Upload only: K x P x 4 bytes per round.",
+        "Upload is 192,400 B per round, 2.31 MB over 12 rounds, about 25 times the raw dataset. Slide slip: the M7 slide labels 'upload per round = K x P x bytes' but prints 384,800 B (twice that, i.e. upload plus download), so its '40-60x raw data' counts both directions; upload alone is about 20-30x. Either way FL is no bandwidth saver for small sensor data.",
+        topic="fl-challenges", level=3,
+        diagram="""
+ per round: 10 clients x 4,810 params x 4 B = 192,400 B up
+ raw data once: 1,437 images x 64 B   =  91,968 B
+ 12 rounds -> 2.31 MB up  (~25x the raw data)
+"""),
+    out("""import math
+eps = 1.0
+p = math.exp(eps) / (1 + math.exp(eps))   # answer truthfully with prob p
+q = 0.40                                  # observed share of 'yes' answers
+est = (q - (1 - p)) / (2 * p - 1)         # unbiased estimate of true share
+print(round(p, 3), round(est, 3))""",
+        ["0.731 0.284", "0.731 0.4", "0.5 0.284", "0.269 0.716"], 0,
+        "p = e / (1 + e); then undo the flipping.",
+        "Randomised response is local DP: each device lies with probability 0.269, so no single answer can be trusted, yet the population share is recoverable: (0.40 - 0.269) / 0.462 = 0.284. Reporting the raw 0.40 is the tempting mistake; it is biased toward 0.5.",
+        topic="dp-crypto", level=3),
+    mcq("The slides measured that at ε = 1, local DP's error was 22x larger than central DP's at n = 1,000 users, 79x at n = 10,000 and 252x at n = 100,000. What explains the growing gap?",
+        ["Central error shrinks like 1/(εn) but local error only like 1/(ε√n), so the ratio grows like √n",
+         "Local DP adds more noise when there are more users",
+         "Central DP stops adding noise above 10,000 users",
+         "It is random variation between runs"], 0,
+        "Compare √1,000 ≈ 32 with √100,000 ≈ 316.",
+        "In local DP each device's noise stays in the data and only averages down as √n; central noise is added once to the total. The ratio grows by about √10 ≈ 3.2 per 10x users, as measured. Hence the slides' advice: secure aggregation plus central noise, not per-device local DP, for small fleets.",
+        topic="dp-crypto", level=3,
+        diagram="""
+ error
+   |  local ~ 1/(eps*sqrt(n))
+   |   \\___
+   |       \\______
+   |  central ~ 1/(eps*n)
+   |___\\__________________ n
+"""),
+    mcq("The M7 slides measured extraction agreement after 1,000 queries: full probabilities 98.1%, rounded to 0.1 97.0%, top-3 only 97.6%, Laplace noise (b = 0.1) 84.1%, label only 93.9%. Which conclusion does the data NOT support?",
+        ["Rounding probabilities to one decimal stops a surrogate from learning the model",
+         "A surrogate mostly needs the class ranking, not precise scores",
+         "Noise cuts extraction most but changes some honest users' answers (1.1% of top-1 predictions)",
+         "Output hardening buys time and must be paired with rate limits and detection"], 0,
+        "Look at how far each mode moved agreement from 98.1%.",
+        "Rounding lost barely one point of agreement. Only noise moved it much, and that charges an accuracy tax to every user. Label-only still reached 93.9% with realistic queries. Output hardening reduces leakage a little; detection, per-identity budgets and watermarking carry the rest.",
+        topic="model-extraction", level=3,
+        diagram="""
+ extraction agreement after 1,000 queries
+ full probs   |################### 98.1
+ rounded 0.1  |###################  97.0
+ top-3        |###################  97.6
+ label only   |##################   93.9
+ Laplace b=.1 |################     84.1  (1.1% honest top-1 changed)
+"""),
+    out("""from math import comb
+def p_value(k, n=50, chance=0.1):          # P(X >= k), X ~ Binomial(n, chance)
+    return sum(comb(n, i) * chance**i * (1 - chance)**(n - i)
+               for i in range(k, n + 1))
+print(f"{p_value(10):.3f} {p_value(15):.1e}")""",
+        ["0.025 7.4e-05", "0.2 0.3", "0.975 1.0e+00", "0.025 1.5e-01"], 0,
+        "An unrelated model matches a random-label trigger by chance 10% of the time.",
+        "Expected chance matches are 5 of 50. Ten matches has p ≈ 0.025 (weak evidence); 15 has p ≈ 7.4e-5 (strong). The slides' surrogate stolen by 1,000 queries matched 14-15 triggers (p ≈ 1e-4 to 3e-4), with its worst seed at 10. Commit to the trigger set (hash and timestamp it) before any dispute.",
+        topic="model-extraction", level=3),
+    out("""import math
+size = 102_000_000             # resnet50.onnx in bytes
+block = 4096                   # dm-verity style 4 KiB blocks
+leaves = math.ceil(size / block)
+fanout = block // 32           # SHA-256 digests per 4 KiB tree node
+print(leaves, fanout, round(leaves * 32 / size * 100, 2))""",
+        ["24903 128 0.78", "24903 32 3.12", "24902 128 0.78", "99610 128 0.78"], 0,
+        "One 32-byte hash per 4,096-byte block.",
+        "24,903 leaf hashes (the slides count 24,917 for the real 102.06 MB file), 128 children per node, so the leaf level is about 0.78% of the file and the whole 4-level tree about 0.8%. Verifying one random block walks one path (about 19 microseconds) instead of hashing the full 102 MB (77 ms) at every load.",
+        topic="model-extraction", level=3,
+        diagram="""
+            signed root
+           /     |     \\        128 children per node
+       node    node    node
+      / .. \\
+  h(b0) h(b1) ... h(b24902)    one SHA-256 per 4 KiB block
+"""),
+    tf("Reusing the same (key, nonce) pair in AES-GCM for two model packages is safe as long as their associated data (AAD) differs.", False,
+       "What does GCM's counter-mode keystream depend on?",
+       "The keystream depends only on key and nonce, so two ciphertexts under the same pair XOR to the XOR of the plaintexts, and the authentication key can be recovered, allowing forgeries. The slides' rule: never reuse (key, nonce); use a fresh random 96-bit nonce and a random key per model.",
+       topic="model-extraction", level=3,
+       analogy="Like reusing a one-time pad: each use alone looks random, two uses side by side give the secret away."),
+    fill("The slides' design rule is certificate lifetime ≥ 3 x the longest expected offline period + a renewal margin. For devices offline up to 10 days with a 5-day margin, the minimum lifetime is ____ days.", "35",
+         "3 x 10 + 5.",
+         "35 days. Shorter certificates replace revocation with expiry, but a device offline longer than its lifetime comes back with an expired identity and cannot renew over mTLS. Choose the lifetime from offline tolerance, not habit (public web certificates are heading to 47 days by 2029).",
+         topic="identity-trust", level=3),
+    mcq("A Mosquitto broker requires client certificates from the fleet CA, but any device can publish to any other device's topic. What is missing?",
+        ["Mapping each certificate's identity to a username (use_identity_as_username) and enforcing per-identity topic ACLs such as devices/%u/telemetry/#",
+         "TLS 1.3 instead of TLS 1.2",
+         "A longer RSA key",
+         "Turning on port 1883 for debugging"], 0,
+        "Authentication happened; what about authorisation?",
+        "The slides' failure table: 'identity not checked after the handshake: any valid cert from the CA is accepted as any client'. Also enforce the EKU (clientAuth vs serverAuth) so a server certificate cannot log in as a device. mTLS proves who; ACLs decide what they may touch.",
+        topic="identity-trust", level=3,
+        analogy="Like a web app that checks you are logged in but never checks that the order you are editing is yours."),
+    tf("TLS 1.3 0-RTT early data is safe for actuation commands such as 'open valve', because TLS prevents replay of records.", False,
+       "RFC 8446: servers must not assume 0-RTT data is unique.",
+       "An attacker can replay recorded early data. The slides' rule: 0-RTT only for idempotent reads, reject other early data with HTTP 425 Too Early, and give actuating commands their own (device_id, counter) and a replay window, since TLS stops replay only inside one connection.",
+       topic="secure-comms", level=3,
+       analogy="Like a payment API that needs an idempotency key: a retried request must not charge twice."),
+    mcq("CoAP sensors on 6LoWPAN talk to the cloud through a CoAP proxy. Why might the team choose OSCORE + EDHOC over DTLS 1.3?",
+        ["OSCORE protects the CoAP message itself end to end, so the proxy can still route but cannot read it, and EDHOC handshakes are small (about 101-242 B)",
+         "DTLS cannot run over UDP",
+         "OSCORE needs no keys at all",
+         "DTLS is end to end through proxies while OSCORE is hop by hop"], 0,
+        "Which one does a proxy have to terminate?",
+        "DTLS secures the datagram hop by hop, so a proxy must decrypt and sees plaintext. OSCORE is application-layer and survives proxies and NAT rebinding. The trade-off: fewer mature libraries, so check Zephyr/RIOT/Contiki-NG support. The last option reverses the two.",
+        topic="secure-comms", level=3),
+    out("""classical = 1565               # measured TLS 1.3 handshake bytes (ECDSA)
+mlkem_share, mlkem_ct = 1184, 1088
+hybrid = classical + mlkem_share + mlkem_ct   # X25519MLKEM768 keeps X25519
+print(hybrid, round(hybrid / classical, 2), round(8 * hybrid / 50_000, 3))""",
+        ["3837 2.45 0.614", "3773 2.41 0.604", "3837 2.45 76.74", "2272 1.45 0.364"], 0,
+        "Hybrid adds the full ML-KEM share and ciphertext; airtime = 8 x bytes / bit rate.",
+        "3,837 B, 2.45x the classical handshake, 0.614 s of airtime at 50 kbit/s. Slide slip: the formula reads 1184 + 1088 - 32 - 32 = +2272, but that subtraction gives 2,208 (the 3,773 B distractor); since the hybrid keeps the X25519 shares, nothing is subtracted and +2,272 B is right. Key exchange migrates first because of harvest-now-decrypt-later.",
+        topic="secure-comms", level=3),
+    out("""fuses, life_years = 32, 10        # one-way fuse counter, device life
+print(fuses / life_years)           # bumps per year the budget allows
+monthly = 12                        # policy: bump on every monthly release
+print(round(fuses / monthly, 2))    # years until the fuses run out""",
+        ["3.2\n2.67", "3.2\n0.38", "0.31\n2.67", "320\n384"], 0,
+        "A unary fuse counter allows at most F bumps, ever.",
+        "32 fuses over 10 years allow about 3 bumps a year; bumping every monthly release burns them in under 3 years, after which no fix can raise the counter. The slides: bump only for exploitable bugs, stage the bump a release after the fix proves stable, and keep a separate (software, RPMB) counter for models, which change more often.",
+        topic="tee-secure-boot", level=3),
+    fill("The robust FL aggregator that down-weights clients whose updates look too similar to each other, aimed at coordinated Sybil groups, is called ____ (one word).", "FoolsGold",
+         "Fool's ...",
+         "FoolsGold assumes colluding Sybils push the same direction, so near-duplicate updates lose weight. It complements median and trimmed mean, which target outliers. Its assumption fails if colluders deliberately add diversity, and it can hurt honest clients with genuinely similar data.",
+         topic="byzantine", level=3),
+    mcq("In a secure-aggregation round with 10 clients, one client drops out after the others have already added pairwise masks shared with it, and there is no recovery step. What happens?",
+        ["The masks shared with the missing client no longer cancel, so the sum is garbage (the slides measured an error of about 2^15)",
+         "The server simply sums the nine remaining updates correctly",
+         "The server learns the missing client's update",
+         "Nothing, because masks are optional"], 0,
+        "Each mask is added by one client and subtracted by its partner.",
+        "Dropout is the design case, not the edge case. The Bonawitz protocol secret-shares each client's mask seeds so survivors can reconstruct and remove the missing masks. Masking itself is cheap (8 ms for 100 clients, no extra bytes); dropout handling and extra rounds are the real cost.",
+        topic="dp-crypto", level=3),
+
+    # ------------------------------------------------------------------ slides top-up, L4
+    out("""import numpy as np
+rng = np.random.default_rng(0)
+x = rng.random(4)                      # private input: 4 pixel values
+delta = np.array([0.5, -1.2, 0.0])     # dL/dh for the 3 units of layer 1
+dW = np.outer(delta, x)                # shared gradient dL/dW = delta x^T
+db = delta                             # shared gradient dL/db = delta
+x_rec = dW[1] / db[1]                  # any row whose delta is non-zero
+print(bool(np.allclose(x_rec, x)), dW.shape)""",
+        ["True (3, 4)", "False (3, 4)", "True (4, 3)", "ZeroDivisionError"], 0,
+        "Each row of dL/dW is delta_i times the input.",
+        "For a fully connected first layer with bias and a batch of one, row i of the weight gradient divided by the bias gradient delta_i is exactly x. The slides recovered 100 digits with median MSE 6.2e-17. Row 2 (delta = 0) would give nan, not an exception, with NumPy arrays. Larger batches sum the rows, so the closed form fails, but optimisation attacks (DLG) still work on bigger models.",
+        topic="fl-basics", level=4,
+        diagram="""
+ h = W x + b
+ dL/dW = delta x^T     row i = delta_i * x
+ dL/db = delta
+ x = (row i of dL/dW) / delta_i     (delta_i != 0)
+"""),
+    mcq("In the slides' FL backdoor experiment (IID), the plain mean reached 89.8% clean accuracy with 100% backdoor success, median 74.2% / 30.7%, trimmed mean 78.3% / 4.1%, and norm clipping 69.0% / 56%. Which release check would have caught the problem with the plain-mean model?",
+        ["Measuring attack-success rate on a trigger set, because the backdoored model had the HIGHEST clean accuracy",
+         "Rejecting any model whose clean accuracy dropped, since backdoors always cost accuracy",
+         "Relying on norm clipping, since it removes boosted backdoors",
+         "Checking the model's file signature"], 0,
+        "Which aggregator would a clean-accuracy dashboard have picked?",
+        "Backdoors are built to keep main-task accuracy, so a clean-accuracy gate would have shipped the backdoored mean. Clipping alone left 56% (IID) and 99.3% (non-IID) attack success against a 5x-boosted attacker. Trimmed mean won here, but fell to 61.5% accuracy under non-IID data. Report both accuracy and attack success.",
+        topic="byzantine", level=4),
+    mcq("In the model-replacement attack, a malicious FL client sends w_X = γ(X - w_t) + w_t with γ ≈ n/η (n clients per round, η the server learning rate). Why scale by n/η?",
+        ["Averaging divides each update's effect by n (and the server applies η), so boosting by n/η makes the new global model land almost exactly on the attacker's model X",
+         "To make the update smaller so it passes norm checks",
+         "To slow down training for everyone",
+         "Because FedAvg ignores updates smaller than 1/n"], 0,
+        "What does the average do to one client's contribution?",
+        "If honest updates roughly cancel near convergence, w_{t+1} ≈ w_t + (η/n)·γ(X - w_t) = X. The boost makes the update's norm abnormal, which is why norm clipping and median rules help; the 'constrain-and-scale' variant keeps the norm near benign levels to slip past them.",
+        topic="byzantine", level=4),
+    mcq("TEE.fail (Oct 2025) used a DDR5 memory-bus interposer, a root-modified driver and under $1,000 of hardware to extract keys and forge SGX, TDX, SEV-SNP and NVIDIA CC attestations. What should an edge architect conclude?",
+        ["For a device an attacker can physically hold, attestation is evidence, not proof; keep fleet-wide secrets off edge devices and add short key lifetimes, per-device keys, tamper sensors and anomaly detection",
+         "TEEs are useless and should be removed",
+         "Only cloud TEEs are affected; edge boxes in unlocked cabinets are safe",
+         "Switching from SGX to TDX fixes it"], 0,
+        "Which threat model do edge servers in unlocked cabinets fall under?",
+        "A TEE defends against a malicious OS, not an adversary with the box on their bench. Vendors differ (AMD says physical attacks are out of scope), so layer the defences and limit what one broken device can unlock. Removing the TEE throws away its real protection against software attackers.",
+        topic="tee-secure-boot", level=4),
+    mcq("A 41 MB boot stack (bootloader, kernel, 13.9 MB model, app) took 31 ms to verify on x86, of which signature checks were only 3%. A team plans to switch boot signatures from Ed25519 to ML-DSA. What does the measurement imply?",
+        ["Boot time barely changes: hashing the image bytes dominates, so to speed boot shrink or lazily verify large images (Merkle tree) and keep the model off the boot-critical path",
+         "Boot time will roughly triple because ML-DSA signatures are 52 times larger",
+         "Signature choice dominates, so they should switch to RSA-2048",
+         "Verification cost is independent of image size"], 0,
+        "What is 3% of 31 ms?",
+        "Verification is about 1 ms; the rest is SHA-256 over 41 MB. The bigger ML-DSA signature matters for OTA manifests on slow links, not for boot time. On a Cortex-M without SHA hardware the hash share rises further, and mlsysbook quotes 50-100 ms per component on embedded targets.",
+        topic="tee-secure-boot", level=4),
+    mcq("The slides' sealed model package authenticates AAD = model_id || version || min_rollback_index || hw_target inside the AES-GCM tag, besides signing the package. What attack does putting the version and rollback index in the AAD stop?",
+        ["Relabelling a valid old package as a new version to roll a device back to a vulnerable model",
+         "Reading the plaintext weights from RAM",
+         "Extracting the model by querying the API",
+         "Reusing a nonce"], 0,
+        "AAD is authenticated but not encrypted.",
+        "If version metadata sat outside the tag, an attacker could edit the header of an old, validly encrypted package. Binding it to the tag makes any edit fail decryption. Per-model random keys wrapped per device limit one stolen key to one model on one device, and the device verifies the signature before decrypting.",
+        topic="model-extraction", level=4,
+        diagram="""
+ header | wrapped K | nonce | ciphertext | tag | sig
+          AAD = model_id, version, rollback index, hw
+          tag covers AAD + ciphertext
+ device: verify sig -> unwrap K -> decrypt (tag) -> load
+"""),
+    mcq("A split-inference design runs the first layers on a camera and sends activations to the cloud. The slides trained a decoder on auxiliary data and measured reconstruction MSE 0.003 after layer 1, 0.021 at a 32-value bottleneck and 0.025 from the 10 logits (mean-image baseline 0.074). Adding noise at layer 1 with σ = 2 raised MSE to 0.072 but cut cloud accuracy from 96.7% to 73.2%. What follows?",
+        ["Deeper splits leak less but even logits leak recognisable inputs; uncalibrated noise is only a risk reducer with a large accuracy cost, so formal protection needs calibrated DP or keeping inference local",
+         "Splitting after the first layer is safe because activations are not images",
+         "INT8 activations fix the leak",
+         "σ = 2 noise is free protection"], 0,
+        "Compare every MSE with 0.074, then look at the accuracy.",
+        "The attacker needs no access to the edge model, only similar data. INT8 activations did not help (0.0035). Noise near the no-information level made the model barely usable, and without calibration it gives no guarantee. The safe options are: keep the input on the device, or add calibrated DP and report its cost.",
+        topic="model-extraction", level=4,
+        analogy="Like sending a heavily compressed thumbnail instead of the photo: smaller, but anyone with a good upscaler still sees who is in it."),
+    mcq("A query monitor flags a query if its distance to the nearest training sample exceeds the 95th percentile of benign queries, and blocks a client when over 30% of its last 50 queries are flagged. Measured: uniform random queries blocked after 50; real images + noise σ = 0.1 only 12.6% flagged, blocked after 922; benign data 7.8% flagged. What is the monitor's blind spot?",
+        ["An attacker who keeps queries close to real data stays under the 30% threshold for hundreds of queries, while lowering the threshold would raise the 7.8% false-alarm rate on honest clients",
+         "It cannot detect uniform random queries",
+         "It blocks benign clients after 50 queries",
+         "It needs no client identity"], 0,
+        "Which attacker looks most like a customer?",
+        "Distribution monitors catch noise-style probing fast but realistic queries pass. Tightening the threshold trades into false alarms (benign flag rate already 7.8%). The monitor also needs a per-client identity, and Sybil accounts split the queries. Pair it with authentication, query budgets and watermarking.",
+        topic="model-extraction", level=4,
+        diagram="""
+ stream              flagged   blocked after
+ uniform random      100%      50 queries
+ real + noise 0.2    65.4%     50
+ real + noise 0.1    12.6%     922      <- blind spot
+ benign              7.8%      never    <- false alarms
+"""),
+    out("""import hashlib
+def extend(pcr, image):                     # measured-boot PCR extend
+    return hashlib.sha256(pcr + hashlib.sha256(image).digest()).digest()
+zero = bytes(32)
+a = extend(extend(zero, b"bootloader"), b"kernel")
+b = extend(extend(zero, b"kernel"), b"bootloader")
+print(a == b, len(a))""",
+        ["False 32", "True 32", "False 64", "True 64"], 0,
+        "Extending is hashing the old value together with the new measurement.",
+        "The same two images measured in a different order give a different final PCR, so the value commits to the whole sequence and its order, in a fixed 32 bytes. A verifier compares it with known-good values. The slides' catch: if the key that signs the quote is in ordinary memory, a root attacker can sign the golden values and fool the verifier.",
+        topic="identity-trust", level=4),
+    out("""class Window:                      # 64-message sliding replay window
+    def __init__(s, n=64): s.n = n; s.hi = 0; s.bits = 0
+    def ok(s, c):
+        if c > s.hi:
+            s.bits = ((s.bits << (c - s.hi)) | 1) & ((1 << s.n) - 1)
+            s.hi = c; return True
+        d = s.hi - c
+        if d >= s.n or (s.bits >> d) & 1: return False
+        s.bits |= 1 << d; return True
+w = Window()
+print([w.ok(c) for c in (5, 3, 5, 3, 70, 5)])""",
+        ["[True, True, False, False, True, False]",
+         "[True, False, False, False, True, False]",
+         "[True, True, False, False, True, True]",
+         "[True, True, True, True, True, True]"], 0,
+        "Late but unseen counters inside the window are accepted once.",
+        "5 is new; 3 is late but unseen (accepted, bit set); the repeats of 5 and 3 are replays; 70 slides the window; 5 is now 65 behind, outside the 64-wide window, so rejected. This is the IPsec/DTLS-style window the slides add for actuating commands. Persist the counter, or a reboot reopens the window.",
+        topic="secure-comms", level=4),
 ]

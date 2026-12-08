@@ -16,6 +16,7 @@ TOPICS = [
     ("vocabulary", "Building blocks: embedded systems, IoT, sensors, AI/ML, embedded ML, TinyML, DSP"),
     ("lifecycle", "ML pipeline vs the Edge AI lifecycle, model updates and the two-stage build"),
     ("edge-vs-server", "Edge AI vs traditional server-side AI, and responsible Edge AI"),
+    ("feasibility", "Framing Edge AI problems: problem description, do-I-need-ML, automation vs augmentation, four-angle feasibility"),
 ]
 
 QUESTIONS = [
@@ -1245,4 +1246,175 @@ cloud  |------ verdict for P1 ----|
         "What does one terminal know about the card's use elsewhere?",
         "Latency is the driver, but the budget is hundreds of ms, not 10 ms, so a fog or cloud service inside the payment network meets it. Accuracy depends on cross-merchant data only the central tier sees. Connectivity is the secondary driver, handled by simple rules on the terminal. Choosing the edge purely because 'edge is faster' ignores what the model needs to know.",
         topic="decision-framework", level=4),
+
+    # ------------------------------------------------------------------ slides top-up (Dec-2026): Framing Edge AI Problems
+    mcq("The 'Framing Edge AI Problems' slides say a project is feasible only if it sits in the sweet spot of four angles. Which four?",
+        ["Moral (should it be done?), business (is there value?), dataset (do we have the raw materials?) and technology (can it be done?)",
+         "Bandwidth, latency, economics and reliability",
+         "Accuracy, latency, memory and power",
+         "Sensing, inference, actuation and monitoring"], 0,
+        "BLERP asks 'why edge?'; this asks 'should we build it at all?'.",
+        "All four must pass: a technically perfect system that harms people, has no buyer or has no obtainable data still fails. BLERP (the second option, minus P) is part of the technology angle, not a replacement for the other three.",
+        topic="feasibility", level=1,
+        diagram="""
+   moral        business
+  (should?)    (value?)
+         \\      /
+        [ feasible ]
+         /      \\
+  dataset       technology
+  (data?)       (can it?)
+"""),
+    mcq("What is a 'Wizard of Oz' prototype?",
+        ["A mock AI product that looks like it works, but a hidden human produces its outputs, so stakeholders can try the experience before any AI is built",
+         "A prototype that runs on the most powerful hardware available",
+         "A model trained on synthetic data only",
+         "A demo that shows only the best-case results"], 0,
+        "Pay no attention to the man behind the curtain.",
+        "In the slides' warehouse example a hidden tester sends fake 'intruder detected' alerts to a guard's phone and times the response. It tests business value cheaply: if the guard arrives too late anyway, no model can fix that.",
+        topic="feasibility", level=1,
+        analogy="Like a 'concierge MVP': the startup's 'automatic' service is really staff doing it by hand until demand is proven."),
+    tf("The slides quote 'the best ML is no ML at all': if a rule-based solution exists (a kettle that switches off at boiling point), choose it over machine learning.", True,
+       "Easier to build, support and explain.",
+       "Rules are easier to develop, support and interpret, and need far less compute. Kettles, insulin pumps, lane-centring with classical vision and jet autopilots are all heuristics. ML earns its place only when the rules are too hard to discover or have too many variables.",
+       topic="feasibility", level=1,
+       analogy="Like not adding a new microservice when a single function call does the job."),
+    fill("The Springer text splits Edge AI into two sides: pushing AI computation from the cloud out to the edge is edge ____, while using AI to manage the edge network itself (caching, task offloading) is the intelligent edge.", "intelligence",
+         "Edge ___ is the goal; the intelligent edge helps get there.",
+         "Edge intelligence ('from training to inference') is what most of the course is about: inference near users. The intelligent edge ('from edge to end') puts AI into the infrastructure, for example deep learning deciding what to cache or where to offload tasks.",
+         topic="definition", level=1),
+    mcq("A large hospital's fixed MRI scanner already stores images on a well-networked server. A BLERP pass says faster diagnosis (L), saving doctors' time (E), better accuracy (R) and less data exposure (P) all 'sound promising'. Why do the slides conclude this is NOT an edge AI case?",
+        ["Every benefit is attainable with a normal server on the hospital's existing reliable network, and Bandwidth gives nothing, so edge compute adds cost without a gain",
+         "Medical images are too large for any AI model",
+         "Hospitals are not allowed to use AI",
+         "Latency is the forcing letter, so the cloud must be used"], 0,
+        "Ask whether the benefit needs the edge, or just needs AI.",
+        "BLERP asks why the EDGE, not why AI. Each 'promising' letter is a benefit of adding AI that a networked server delivers equally. The tempting mistake is to count letters that sound good; a letter counts only if moving compute onto the device is what delivers it.",
+        topic="decision-framework", level=2),
+    mcq("An ECG-patch model suggests 'possible arrhythmia, review' to a cardiologist, who decides. What is this design called, and what risk do the slides attach to it?",
+        ["Augmentation: the model's output guides a human expert; the risk is automation bias, where the human over-relies on the system",
+         "Automation: the model acts alone; the risk is latency",
+         "Augmentation: it removes all risk because a human decides",
+         "Automation: the risk is that the cardiologist ignores the model"], 0,
+        "Who makes the final decision?",
+        "Augmentation combines the model with human expertise and common sense, and human + machine has been shown to beat either alone in settings like medicine. It is the softer, safer path when ML is uncertain, but a human who rubber-stamps every suggestion turns it back into automation.",
+        topic="feasibility", level=2,
+        analogy="Like a linter that comments on a pull request versus a bot that auto-merges: the reviewer still decides, unless they approve everything blindly."),
+    tf("A machine-sound fault detector trained in a quiet lab flags far more faults once installed in a real factory. The slides use this as an example of ML's 'bias' drawback.", True,
+       "What was missing from the lab dataset?",
+       "The model learned to react to ambient sounds from neighbouring machines, which the lab data never contained. A dataset never samples the whole world, and the model does not tell you it is outside its experience; it just guesses. The other two drawbacks are data requirements and explainability.",
+       topic="feasibility", level=2),
+    tf("According to the slides, the biggest costs of an edge AI project are usually compute and cloud bills.", False,
+       "Think people and fieldwork.",
+       "The slides name payroll, data collection and field testing as the three biggest costs, not usually compute. Expertise, timeline (AI work is iterative and hard to estimate) and long-term support are the other organisational constraints to check.",
+       topic="feasibility", level=2),
+    fill("In the Springer comparison, the tier that is best at privacy, latency and on-device cost but weakest at diversity of services and scalability is ____ intelligence (hyphenated).", "on-device",
+         "Cloud, edge, or ...?",
+         "On-device intelligence wins on privacy and latency; cloud intelligence wins on diversity, scalability and raw compute; edge intelligence (a nearby edge server) is the balance: lower latency and better reliability than the cloud, more scalable than pure on-device.",
+         topic="continuum", level=2),
+    out("""from statistics import median
+times = [4.5, 7.0, 12.0, 6.0, 9.0, 15.0, 5.5, 8.0]   # guard minutes to reach a fake alert
+window = 6.0                                        # minutes a thief needs
+in_time = sum(1 for t in times if t <= window)
+print(median(times), in_time / len(times))""",
+        ["7.5 0.375", "8.375 0.375", "7.5 0.625", "7.0 3"], 0,
+        "Median of 8 values = mean of the middle two; count how many are 6.0 or less.",
+        "Median 7.5 min and only 3 of 8 trials (37.5%) inside the 6-minute window: this Wizard of Oz test points to the slides' Outcome A, 'a real thief would be long gone', so a detection app is not worth building yet; fix response (more guards, zoning) first. The test cost a few patrols, not a model.",
+        question="Wizard of Oz results for the warehouse alert app. What does this print?",
+        topic="feasibility", level=2),
+    mcq("An engineer built an 'artificial nose' that tells vodka, rum and different whisky brands apart with a cheap gas sensor and a small classifier. Why did ML succeed where a rule-based design would have struggled?",
+        ["The rules were prohibitively hard to discover (every drink's chemistry plus every ambient gas), and the training readings already contained the background gases, so the model learned to account for them",
+         "Gas sensors only work with neural networks",
+         "ML needs no data for chemical problems",
+         "Rule-based systems cannot run on microcontrollers"], 0,
+        "What would a hand-written rule have had to know about the room?",
+        "The slides' two reasons to use ML: rules too difficult to discover, or too many variables. Real-world training data folds in conditions nobody would think to write rules for. The same property is the flip side of the 'bias' drawback: the model only knows the conditions its data contained.",
+        topic="feasibility", level=3),
+    out("""import numpy as np
+staff = np.array([[0.9, 0.1, 0.0], [0.1, 0.9, 0.2], [0.0, 0.3, 0.9]])
+staff = staff / np.linalg.norm(staff, axis=1, keepdims=True)   # authorised
+def flag(e, thr=0.9):                       # True = nobody on the list matches
+    e = e / np.linalg.norm(e)
+    return bool((staff @ e).max() < thr)
+print(flag(np.array([0.85, 0.15, 0.05])), flag(np.array([0.5, 0.5, 0.5])))""",
+        ["False True", "True False", "False False", "True True"], 0,
+        "Cosine similarity to the closest authorised embedding, compared with 0.9.",
+        "The first person has cosine similarity 0.996 with staff member 0, so not flagged; the second reaches at most 0.747 with anyone, so flagged. This is the slides' Framing B for warehouse security (dimensionality reduction: embeddings compared with an employee database). Each framing has different implications: this one needs an enrolled face database (consent, a moral-angle issue) and a threshold that trades false alarms against misses.",
+        question="Warehouse security, Framing B (embedding match). What does this print?",
+        topic="feasibility", level=3),
+    out("""card = 32e9                 # 32 GB memory card, bytes
+photo = 4e6                 # 4 MB per photo
+triggers = 400              # PIR triggers per day
+target_share = 0.1          # only 10% show the species studied
+plain = card / (photo * triggers)
+edge = card / (photo * triggers * target_share)   # on-device model discards the rest
+print(round(plain), round(edge))""",
+        ["20 200", "20 2", "200 20", "8 80"], 0,
+        "Days to fill = card bytes / bytes saved per day.",
+        "Plain PIR triggering fills the card in 20 days; discarding the 90% non-target photos on the device stretches it to 200 days. That is the slides' Reliability letter for trail cameras, and the same 10x cut is what makes a slow satellite link (Bandwidth) and fewer field trips (Economics) workable.",
+        question="Trail camera: days until the memory card is full. What does this print?",
+        topic="feasibility", level=3,
+        diagram="""
+ PIR trigger -> photo -> [on-device model]
+                           | target (10%) -> keep / send
+                           | other (90%)  -> discard
+"""),
+    fill("For the warehouse person detector, the slides' dataset-feasibility check finds a public dataset of about 115,000 images of people: Visual ____ Words (Chowdhery et al., 2019).", "Wake",
+         "The task is waking a device when a person appears.",
+         "Visual Wake Words, with literature reporting >95% accuracy on a high-end MCU. It turns an unknown risk into a known one; the remaining gap (a dark warehouse looks unlike typical photos) must still be tested with real site data.",
+         topic="feasibility", level=3),
+    tf("After a four-angle review finds no reasonable edge AI solution, the work was wasted.", False,
+       "What do competitors do with the same idea?",
+       "The slides: it is OK to walk away, and knowing there is no reasonable solution is a competitive advantage while others waste time on it. Record whether the reason is ethical (too risky) or technological (may become feasible later, so worth revisiting).",
+       topic="feasibility", level=3),
+    mcq("The Springer text lists five technologies behind Edge AI. Which one belongs to the intelligent edge rather than edge intelligence?",
+        ["AI for optimizing edge: using AI to maintain and manage the edge network itself (caching, task offloading)",
+         "AI inference in edge: running models to meet accuracy and latency needs",
+         "AI training at edge: training on distributed devices under resource and privacy limits",
+         "AI applications on edge: organising edge computing and AI into intelligent services"], 0,
+        "Which one makes the network smarter rather than serving users a model?",
+        "Edge intelligence moves AI services toward users (applications, inference, training at the edge, plus edge computing adapted for AI). The intelligent edge puts AI inside the infrastructure, for example a learned policy deciding which content each base station caches. The slides stress they are two sides of one coin.",
+        topic="definition", level=3,
+        diagram="""
+ edge intelligence: AI -> runs at the edge
+   (apps, inference, training, computing for AI)
+ intelligent edge:  AI -> manages the edge
+   (caching, offloading, resources)
+"""),
+    mcq("The slides' healthcare case (Aujla et al.) uses home vital-sign sensors, edge nodes at primary health centres secured with a blockchain, and a cloud layer, and gives it a pass on all four feasibility angles. Which point most deserves challenge in a design review?",
+        ["A blockchain gives tamper-evidence and authentication, not confidentiality: replicating records across ledger nodes spreads sensitive data unless it is encrypted or kept off-chain, and consensus adds delay to life-critical alerts",
+         "Vital-sign data has no public datasets",
+         "Health monitoring has no business value",
+         "Cloud storage cannot hold long-term records"], 0,
+        "Integrity and privacy are different properties.",
+        "The slide credits the blockchain with privacy, but a ledger proves records were not altered; it does not hide them. A design review should ask what goes on-chain, who runs the nodes, and whether alerts wait for consensus. The other options contradict the slide's own dataset and business findings.",
+        topic="feasibility", level=4,
+        diagram="""
+ home sensors -> edge node (PHC) + ledger -> cloud
+  HR, BP, temp    alerts, auth, integrity    long-term records
+"""),
+    mcq("The medical-imaging slide says privacy 'can be handled via federated learning without any edge-specific tooling'. What is the flaw in that sentence?",
+        ["FL keeps raw data where it is but is not a privacy guarantee by itself: model updates can leak data (gradient inversion, membership inference), so secure aggregation or differential privacy is still needed",
+         "Federated learning requires edge devices, so the hospital must buy them",
+         "Federated learning sends all raw images to the cloud",
+         "There is no flaw; FL guarantees privacy"], 0,
+        "M7's slide title: 'FL keeps data local, not private'.",
+        "The conclusion (this is not an edge case) still stands, but the privacy argument is overstated. In a single hospital with an on-premises server the simpler answer is that the data never has to leave the hospital network at all; FL matters only when several institutions train together.",
+        topic="decision-framework", level=4),
+    mcq("A Wizard of Oz test shows guards reach simulated intruder alerts in time on 90% of trials. Which conclusion does the test NOT support?",
+        ["A person-detection model on the cameras will be accurate enough in the dark warehouse",
+         "Perfectly timed alerts would create real business value",
+         "Management has evidence worth funding the next stage",
+         "The guards' workflow can act on an app notification"], 0,
+        "Who produced the alerts in the test?",
+        "A hidden human sent perfect alerts, so the test measures the value of the experience, not whether a model can produce it. Technology and dataset feasibility (false alarms, missed people in low light) still need their own checks. Treating a successful WoZ test as proof of technical feasibility is the trap.",
+        topic="feasibility", level=4),
+    mcq("Breakout scenario: a hotel chain wants to know whether a guest is in their room so cleaners do not knock. Which verdict best survives all four feasibility angles?",
+        ["Avoid cameras or microphones in rooms (moral angle fails); use rules on existing non-image signals such as key-card slot, door contact and a PIR or CO2 sensor, likely with no ML at all",
+         "An on-device camera model in every room, because the video never leaves the room",
+         "Stream room audio to the cloud for presence detection",
+         "A large vision model at the hotel's edge server, because edge is faster"], 0,
+        "Start with 'should it be done?', then 'do I need ML?'.",
+        "Guests would rightly object to cameras in their room even if frames stay on the device; that is a moral NO before technology is considered. The remaining problem is simple enough for a heuristic (card in slot or door opened then motion), which the slides prefer: easier to build, explain and support.",
+        topic="feasibility", level=4),
 ]

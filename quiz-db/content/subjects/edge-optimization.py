@@ -858,7 +858,7 @@ DRAM 32b read   |######################## 640
          topic="nas", level=2),
     fill("In TVM, the hardware you compile for is given as the ____, e.g. \"llvm -mtriple=aarch64-linux-gnu\" for a 64-bit ARM board. (one word)", "target",
          "The thing you aim the compiler at.",
-         "relay.build(mod, target=...) produces a library for exactly that target. Another device (a Jetson GPU via 'cuda', or an MCU via microTVM) needs its own build, and auto-tuning logs are per target too.",
+         "The build step (relay.build(mod, target=...) in older tutorials; current TVM uses the Relax IR, which the M6 slides note replaced Relay) produces a library for exactly that target. Another device (a Jetson GPU via 'cuda') needs its own build, and auto-tuning logs are per target too.",
          topic="compilers", level=2),
     fill("Asymmetric 8-bit quantization maps [min, max] onto qmax − qmin = ____ integer steps (a number).", "255",
          "int8 runs from -128 to 127.",
@@ -1180,4 +1180,379 @@ INT8 .tflite  54.6 KB    total 11.4x
         "Make the model robust to rounding, or stop rounding where it hurts.",
         "QAT lets training see the INT8 rounding; mixed precision keeps sensitive layers precise (TFLite's 16x8 mode keeps activations in int16). A calibration set helps only if it covers the rare class, so adding 'no defect' images goes the wrong way. A lower threshold trades misses for false alarms without fixing the model, and per-tensor scales add error. Measure each layer's sensitivity first to choose what stays in higher precision.",
         topic="quant-ptq-qat", level=4),
+    # ---- top-up Dec-2026: Model Optimization Techniques I and II slides (deck pages 404-499)
+    mcq("The Session 11 deck opens with 'a model has four budgets, and edge devices cap all of them'. Which of these is NOT one of the four?",
+        ["The number of training epochs",
+         "Memory: flash for the weights, RAM for the activations",
+         "Latency",
+         "Energy"], 0,
+        "Which one only matters before the model reaches the device?",
+        "The four budgets are memory (ROM/flash and RAM/activations), latency, energy and accuracy (a task-defined minimum). Every M6 technique trades something (accuracy, training time, portability) for one of them. Epochs are a training cost the device never sees.",
+        diagram="""
+budget     edge limit           knob that helps
+flash/RAM  256 KB-2 MB (MCU)    INT8, prune, smaller arch
+latency    10-100 ms            INT8 kernels, fusion
+energy     months on a battery  fewer bits, MACs, DRAM reads
+accuracy   task minimum         distil, QAT, fine-tune
+""",
+        topic="compression-why", level=1),
+    mcq("The M6 taxonomy lists quantization, pruning, distillation, NAS and compact blocks, and puts operator fusion, constant folding and memory planning in a separate box. Why?",
+        ["They are lossless rewrites done by the compiler or runtime: the model computes the same function, only faster",
+         "They are lossy and cost more accuracy than quantization",
+         "They are only used during training",
+         "They remove parameters, like pruning"], 0,
+        "Does fusing Conv + BN + ReLU change the answer the model gives?",
+        "Fusion and folding change how a graph is executed, not what it computes; the deck measured outputs equal within 1e-4 after ONNX Runtime's passes. That is why they belong to Session 12's compiler section, while the M6 levers change the model itself and must be re-validated for accuracy.",
+        analogy="Like minifying a bundle versus refactoring a module: minifying keeps behaviour identical, a refactor needs the test suite run again.",
+        topic="compilers", level=1),
+    fill("The deck's number-format table: INT4 weights use 4 bits, so they are ____ times smaller than FP32 (a number).", "8",
+         "32 / 4.",
+         "bytes = parameters × bits / 8. FP32 -> INT8 is 4x, -> INT4 is 8x, -> binary 32x. INT4 is used weight-only (LLMs, packed GPU/NPU kernels), and its per-group scales add a little, which is why the deck counts block-quantized INT4 as about 4.5 bits per weight.",
+         topic="quant-math", level=1),
+    tf("In knowledge distillation the temperature T > 1 is used only during training; the deployed student runs its softmax at T = 1.", True,
+       "Is the teacher even present at inference?",
+       "T softens the teacher's and the student's outputs so the student can learn which classes are similar. At inference the teacher is gone and the student is an ordinary network; the deck: 'inference always T = 1 -- temperature is a training-time device'. Shipping a softmax with T baked in would flatten its confidences.",
+       topic="distillation", level=1),
+    mcq("What does the lottery ticket hypothesis (Frankle & Carbin, 2019) claim?",
+        ["A dense network contains a sparse subnetwork that, trained alone from its original initialisation, can match the dense network's accuracy",
+         "Randomly initialised weights work as well as trained ones",
+         "Pruning always speeds up inference by the sparsity ratio",
+         "Only one trained model in a thousand is worth deploying"], 0,
+        "A small 'winning ticket' hidden inside a big network.",
+        "It is found by iterative magnitude pruning that rewinds the surviving weights to their initial values (ResNet-18 subnets at 10-20% of the size reach 93.2% vs 94.1% on CIFAR-10). The deck's practical reading: tickets are expensive to find and rarely bring hardware speed-ups, so for edge projects prune and fine-tune a trained network.",
+        topic="pruning", level=1),
+    fill("Since September 2024 TensorFlow Lite is called ____ (one word); the .tflite format and the converter call are unchanged.", "LiteRT",
+         "Lite RunTime.",
+         "Google renamed TFLite to LiteRT: the package is ai-edge-litert and tf.lite.Interpreter is deprecated in favour of the LiteRT interpreter. Old names survive in commands and binaries (benchmark_model, org.tensorflow.lite), so say 'LiteRT (formerly TFLite)'.",
+         topic="quant-ptq-qat", level=1),
+    mcq("The deck splits on-device small language models into encoders (BERT family) and generative decoders. Which job needs a generative SLM?",
+        ["Summarising a long chat into three lines",
+         "Classifying a support ticket into one of 12 intents",
+         "Tagging names and places in a sentence",
+         "Turning a sentence into an embedding vector for search"], 0,
+        "Which job writes new text?",
+        "Classify, tag, rank and embed are one forward pass of an encoder such as TinyBERT or DistilBERT. Writing text needs a decoder that runs one pass per new token, keeps a growing KV cache and is limited by memory bandwidth. The deck: 'encoders are shrunk for compute; generators are shrunk for bytes'.",
+        topic="slm", level=1),
+    fill("Computing every part of a graph that depends only on constants once, at compile time, is called constant ____. (one word)", "folding",
+         "The same word as in BatchNorm ____.",
+         "Constant folding, BN folding into the preceding conv, operator fusion, layout changes and dead-code removal are the standard graph passes. The deck measured ONNX Runtime cutting MobileNetV2 from 209 to 56 graph nodes (3.7x) with outputs equal within 1e-4.",
+         topic="compilers", level=1),
+    out("import numpy as np\n"
+        "w = np.array([-0.62, -0.18, 0.05, 0.31, 0.97])\n"
+        "S = (w.max() - w.min()) / 255\n"
+        "Z = int(round(-128 - w.min() / S))\n"
+        "q = np.clip(np.round(w / S) + Z, -128, 127).astype(int)\n"
+        "print(round(float(S), 6), Z, q.tolist())",
+        ["0.006235 -29 [-128, -58, -21, 21, 127]",
+         "0.006235 29 [-70, 0, 37, 79, 127]",
+         "0.007638 0 [-81, -24, 7, 41, 127]",
+         "0.006235 -29 [-99, -29, 8, 50, 156]"], 0,
+        "Z = round(q_min − x_min / S); then q = round(x / S) + Z, clipped.",
+        "S = 1.59 / 255 = 0.006235. −0.62 / S = −99.4, so Z = round(−128 + 99.4) = −29, the minimum lands exactly on −128 and the maximum on 127. Every round-trip error stays below S/2 = 0.0031 because nothing was clipped. The symmetric option (Z = 0, S = 0.97/127) leaves the codes below −81 unused; the last option forgot to add Z and to clip.",
+        question="The deck's worked example: asymmetric INT8 for five weights. What does this print?",
+        diagram="""
+x   : -0.62  -0.18   0.05   0.31   0.97
+x/S : -99.4  -28.9    8.0   49.7  155.6
++ Z (-29), round, clip to [-128, 127]
+q   : -128    -58    -21     21    127
+""",
+        topic="quant-math", level=2),
+    mcq("INT4 weight-only schemes for on-device LLMs (e.g. torchao with group_size=32) use which granularity, and why?",
+        ["Per-group: one scale per 32-128 consecutive weights, because 16 levels per scale are too coarse for a whole channel with outliers; the extra metadata buys much lower error at 4 bits",
+         "Per-tensor: one scale for the whole matrix is the most accurate choice at 4 bits",
+         "Per-token: the scales are computed at run time from each input token",
+         "No scale: the 4-bit integers are used directly as the weights"], 0,
+        "How many integer levels does 4 bits give one scale to work with?",
+        "Granularity trades metadata for error: per-tensor (one pair), per-channel (standard for INT8 weights), per-group (a pair every 32-128 weights), per-token/dynamic (activations, computed at run time). With 16 levels, one outlier in a long channel ruins the grid. The deck's own experiment: at INT2, per-channel PTQ kept 74% where per-tensor kept 34%.",
+        topic="quant-math", level=2),
+    mcq("The deck lists three PTQ flavours: dynamic range, weight-only, and static (full integer). A team runs an LLM decoder on a phone CPU, where decoding is memory-bound. Which flavour fits first, and why?",
+        ["Weight-only (INT8/INT4 weights, compute in float after dequantizing): no calibration data, and it cuts the bytes streamed per token, which is what limits decode",
+         "Static full-integer, because integer arithmetic is the bottleneck in decode",
+         "Dynamic range, because an LLM's weights are too small to be worth quantizing",
+         "None: LLMs cannot be post-training quantized"], 0,
+        "What does each new token have to read from memory?",
+        "Decode reads every weight once per token, so fewer bytes per weight is the win; the arithmetic is not the bottleneck. Static full-integer suits integer-only targets (MCUs, NPUs, Edge TPU) and needs a calibration set; dynamic range quantizes activations on the fly, a quick CPU/GPU win for compute-heavy layers. The deck lists weight-only for 'memory-bound models: LLM decoding, large embeddings'.",
+        topic="quant-ptq-qat", level=2),
+    tf("The deck's order of operations puts pruning before quantization, because pruning decisions use FP32 magnitudes and quantizing first wastes bits on weights that are then deleted.", True,
+       "Which step should see the most precise weights?",
+       "Typical order: pick or search the architecture, train FP32, distil, prune + fine-tune, quantize (PTQ or QAT), compile for the target, validate on the device. Pruned + quantized networks lose accuracy super-additively, so the deck recommends fine-tuning with both active (QAT with the pruning mask fixed).",
+       analogy="Like deleting dead code before minifying the bundle: minifying first spends effort on code you are about to throw away.",
+       topic="compression-why", level=2),
+    out("steps, target, kept = 5, 0.80, 1.0\n"
+        "wants, amounts = [], []\n"
+        "for k in range(1, steps + 1):\n"
+        "    want = 1 - (1 - target) ** (k / steps)   # cumulative sparsity\n"
+        "    amounts.append(round((want - (1 - kept)) / kept, 3))\n"
+        "    wants.append(round(want, 3))\n"
+        "    kept = 1 - want\n"
+        "print(wants)\n"
+        "print(amounts)",
+        ["[0.275, 0.475, 0.619, 0.724, 0.8]\n[0.275, 0.275, 0.275, 0.275, 0.275]",
+         "[0.16, 0.32, 0.48, 0.64, 0.8]\n[0.16, 0.16, 0.16, 0.16, 0.16]",
+         "[0.275, 0.475, 0.619, 0.724, 0.8]\n[0.275, 0.2, 0.144, 0.105, 0.076]",
+         "[0.16, 0.32, 0.48, 0.64, 0.8]\n[0.16, 0.19, 0.235, 0.308, 0.444]"], 0,
+        "PyTorch's prune 'amount' is a fraction of the weights still remaining.",
+        "The kept fraction shrinks geometrically, 0.2^(k/5), so each step prunes the same 27.5% of what is left and the cumulative sparsity reaches 0.8 at step 5. Passing 0.16 (80% / 5) every step would prune 16% of the remainder each time and end at 1 − 0.84^5 = 58%. The deck's starter code fine-tunes for 3 epochs between steps with the mask applied.",
+        question="The deck's iterative global pruning loop: cumulative sparsity and per-step amount. What does this print?",
+        diagram="""
+kept  1.00 -> 0.72 -> 0.53 -> 0.38 -> 0.28 -> 0.20
+step     prune 27.5% of what is left, fine-tune
+""",
+        topic="pruning", level=2),
+    mcq("The M6 slides write the distillation loss as L = α·T²·KL(q_teacher ‖ p_student) + (1 − α)·CE(y, p) with α = 0.7, while some papers put α on the hard-label term. What should you do before reusing a published α?",
+        ["Check which term α multiplies: α = 0.7 in the slides' convention puts 70% of the weight on the teacher; in the other convention the same number puts 70% on the hard labels",
+         "Nothing: α means the same thing in every paper",
+         "Drop the T² factor, since that is what differs between the conventions",
+         "Apply α only at inference time"], 0,
+        "Read the formula, not the symbol.",
+        "Both conventions keep T² on the soft term; only the weight's label flips. The slides' starter code returns alpha * soft + (1 − alpha) * hard with alpha = 0.7, and the deck suggests 0.5-0.9 for the teacher weight, lowered if the teacher is often wrong. This bank's older Hinton-style items put α on the CE term.",
+        analogy="Like a config key called 'ratio' in two libraries, one meaning reads/writes and the other writes/reads: check the docs before copying the value.",
+        topic="distillation", level=2),
+    mcq("The deck's MobileNetV2 table: width 1.0 at 224 px -> 3.50 M params, 301 M MACs, 1.51 M-element peak activation; width 1.0 at 96 px -> 3.50 M, 56 M, 0.28 M; width 0.5 at 224 px -> 1.97 M, 97 M, 0.75 M. Your MCU build fails because the tensor arena (RAM) is too big, while flash is fine. Which knob do you turn first?",
+        ["Lower the input resolution: it shrinks activations (RAM) and MACs and leaves the weights unchanged",
+         "Lower only the width multiplier, because RAM is set by the parameter count",
+         "Switch the weights from per-tensor to per-channel quantization",
+         "Shrink the 1000-class classifier head"], 0,
+        "Which knob moves the activation column the most without touching flash?",
+        "Resolution ρ scales MACs and activations by about ρ² but leaves parameters alone; width α scales MACs and inner weights by about α² (and activations too). For a RAM problem resolution is the direct knob (224 -> 96 cut the worst layer from 1.51 M to 0.28 M elements); for flash, use α and the head. Per-channel scales and the head do not touch the arena.",
+        diagram="""
+knob        params    MACs     activations
+width a     ~a^2      ~a^2     smaller
+resolution  same      ~r^2     ~r^2
+head size   big cut   tiny     none
+""",
+        topic="mobilenet", level=2),
+    fill("At width 0.35, MobileNetV2's 1280 x 1000 classifier head (1.28 M weights) is about ____% of the model's 1.68 M parameters (whole number).", "76",
+         "1.28 / 1.68.",
+         "1,281,000 / 1,680,000 ≈ 76%. Small backbones are dominated by the ImageNet head, so replacing it for your own classes is the biggest parameter cut: Edge Impulse puts a 16-neuron final layer on MobileNetV2 96x96 0.35 for this reason. Shrinking α further barely helps flash while the 1000-class head remains.",
+         topic="mobilenet", level=2),
+    tf("In compound scaling, doubling a network's width or its input resolution costs about 4x the FLOPs, while doubling its depth costs about 2x.", True,
+       "FLOPs ∝ depth × width² × resolution².",
+       "That is why EfficientNet's constants satisfy α·β²·γ² ≈ 2 (1.2 × 1.1² × 1.15² = 1.92) and each φ step roughly doubles compute. The deck adds a measured caution: B1 and B2 at their native 240 and 260 px ran 35.2 and 38.6 ms against 16.8 ms for B0 on its CPU, so the predicted budget still has to be timed.",
+       topic="efficientnet-shufflenet", level=2),
+    mcq("A slide says the first RL-based NAS controller used '22,400 GPU-hours on 800 GPUs'. The original search ran on 800 GPUs for about four weeks. Which reading is consistent?",
+        ["22,400 GPU-days (800 GPUs × 28 days); '22,400 GPU-hours' would mean the 800 GPUs finished in 28 hours",
+         "22,400 GPU-hours is right: 800 GPUs × 28 days = 22,400 hours",
+         "It means 22,400 GPUs ran for one hour",
+         "The unit does not matter when comparing with DARTS"], 0,
+        "800 × 28 = 22,400. Twenty-eight what?",
+        "The product is GPU-days, since the duration was 28 days. That puts the first RL NAS three to four orders of magnitude above DARTS (1-4 GPU-days), which is the slide's real point: modern edge NAS is one-shot or hardware-aware, and you should rarely run NAS from scratch. The 82.7% ImageNet figure beside it belongs to NASNet, a later and cheaper search.",
+        topic="nas", level=2),
+    fill("The KV-cache size per token is 2 × L × n_kv × d_head × bytes per element. The factor 2 is there because each layer caches keys and ____. (one word)", "values",
+         "Attention needs K and ...",
+         "Every layer keeps one key and one value vector per KV head for each past token, so the cache grows linearly with context. Grouped-query attention cuts n_kv (Llama 3.2 uses 8 KV heads instead of 32, a 4x saving); quantizing the cache cuts the bytes per element.",
+         topic="slm", level=2),
+    fill("Llama 3.2 1B has L = 16, n_kv = 8, d_head = 64. In FP16 its KV cache costs 2 × 16 × 8 × 64 × 2 = ____ bytes per token.", "32768",
+         "Multiply it out.",
+         "32 KiB per token: 128 MiB at 4,096 tokens and 1 GiB at 32,768, more than the ~0.68 GB of INT4 weights. Quantizing the weights does not shrink this term; the deck's RAM budget is weights + KV + activations + runtime + the rest of the app, and the OS kills apps that exceed it.",
+         topic="slm", level=2),
+    out("import numpy as np\n"
+        "w = np.array([-0.62, -0.18, 0.05, 0.31, 0.97])\n"
+        "w2 = np.append(w, 8.0)                       # one outlier weight\n"
+        "asym = (w2.max() - w2.min()) / (w.max() - w.min())\n"
+        "sym = np.abs(w2).max() / np.abs(w).max()\n"
+        "print(round(float(asym), 2), round(float(sym), 2), round(float(np.log2(asym)), 1))",
+        ["5.42 8.25 2.4", "8.25 5.42 3.0", "5.42 8.25 3.0", "8.25 8.25 3.0"], 0,
+        "Asymmetric S follows max − min; symmetric S follows max|x|.",
+        "Asymmetric: the range grows from 1.59 to 8.62, so S grows 5.4x and each weight loses log2(5.4) ≈ 2.4 bits of resolution. The slide's 'S grows 8x, 3 bits' is the symmetric figure (max|x| 0.97 -> 8.0), not the asymmetric scheme its own example uses. The lesson stands either way: one outlier stretches the grid for every value, so range selection matters more than bit width.",
+        question="The deck adds one outlier (8.0) to its five-weight example and says the scale 'grows 8x, so every weight loses 3 bits'. Check it. What does this print?",
+        diagram="""
+before: [-0.62 ..... 0.97]                 step S
+after : [-0.62 ..... 0.97 ............ 8.0] step 5.4 S
+the five real weights now share ~47 of 256 codes
+""",
+        topic="quant-math", level=3),
+    mcq("The deck's bit-width experiment (64-128-10 MLP on sklearn digits, weight-only fake-quant, activations FP32, 5 seeds, FP32 = 97.1%) found: INT8 and INT6 = 97.1%; INT4 per-tensor −0.7 pt, per-channel −0.3 pt; INT3 per-tensor 94.2%, per-channel 96.5%, QAT 97.1%; INT2 PTQ 33.9% / 74.2%, QAT 93.1%. Which conclusion does this data NOT support?",
+        ["A MobileNet with depthwise layers would show the same small per-channel vs per-tensor gap at INT4",
+         "Below 4 bits, QAT is the reliable route",
+         "Per-channel scales matter more as the bit width drops",
+         "INT8 weights cost this model no measurable accuracy"], 0,
+        "What kind of network and which tensors were quantized?",
+        "The setup is a tiny MLP with float activations, and the deck itself warns that CNNs with depthwise layers show larger per-channel gaps. The other three are read straight off the table. Note also that the error bars grew exactly where PTQ failed: a single run at INT2 or INT3 would tell you little.",
+        diagram="""
+bits  per-tensor  per-channel  QAT
+8     97.1        97.1         -
+4     96.4        96.8         -
+3     94.2        96.5         97.1
+2     33.9        74.2         93.1
+""",
+        topic="quant-ptq-qat", level=3),
+    out("n = 1_000_000                       # INT8 weights in a layer\n"
+        "dense = n * 1                       # bytes, zeros stored\n"
+        "for s in (0.5, 0.67, 0.9):          # sparsity\n"
+        "    csr = (1 - s) * n * 3           # 1 B value + 2 B column index per non-zero\n"
+        "    print(s, round(csr / dense, 2))",
+        ["0.5 1.5\n0.67 0.99\n0.9 0.3", "0.5 0.5\n0.67 0.33\n0.9 0.1",
+         "0.5 0.75\n0.67 0.5\n0.9 0.15", "0.5 1.5\n0.67 1.0\n0.9 0.9"], 0,
+        "Each surviving weight now costs 3 bytes.",
+        "(1 − s) × 3 = 1 puts the break-even near 67% sparsity: below it the 'compressed' INT8 layer is LARGER than the dense one (1.5x at 50%). Only at 90% does it shrink to 0.3x. Bit-packed indices or block formats lower the threshold, but the deck's lesson holds: sparsity must be high before it saves memory, and latency gains need kernels that exploit it.",
+        question="Storing an unstructured-sparse INT8 layer in a CSR-style format, relative to dense INT8. What does this print?",
+        analogy="Like a database index on a column where half the rows match: the index plus the lookups cost more than scanning the table.",
+        topic="pruning", level=3),
+    mcq("The deck's distillation experiment: hard labels only 90.4%; KD at T = 1 90.7%; T = 2 93.2%; T = 4 94.8%; T = 8 95.1% (teacher 97.1%; a 64-16-10 student trained on 150 labelled samples, the teacher on ~1,257). Which conclusion is NOT supported?",
+        ["Distillation would add about 4.7 points even if the student had the same ~1,257 labelled samples as the teacher",
+         "At T = 1 the soft targets add almost nothing because they are close to one-hot",
+         "The gain flattens above T ≈ 4, so T should be picked on a validation set",
+         "An 8x narrower student can recover most of the gap to the teacher when labels are scarce"], 0,
+        "Read the set-up line, not just the accuracy column.",
+        "The deck's own caveat: the teacher saw far more labelled data than the student, which is exactly the setting where KD helps most; with equal labels the gain is usually smaller. The saturation (94.8 -> 95.1 from T = 4 to 8) is why the slide says to pick T, typically 3-6, on validation data.",
+        topic="distillation", level=3),
+    out("p = 10e6                                  # parameters\n"
+        "fp32 = p * 4 / 1e6                         # MB\n"
+        "int8 = p * 1 / 1e6\n"
+        "pruned = p * 0.5 * 0.5 * 1 / 1e6           # keep 50% of channels in every layer\n"
+        "student_int4 = 3e6 * 4 / 8 / 1e6           # 3 M student, 4-bit weights\n"
+        "print(fp32, int8, pruned, student_int4, round(fp32 / student_int4, 1))",
+        ["40.0 10.0 2.5 1.5 26.7", "40.0 10.0 5.0 1.5 26.7", "40.0 10.0 2.5 3.0 13.3", "40.0 4.0 2.5 1.5 26.7"], 0,
+        "Keeping half the channels in every layer halves both the inputs and the outputs of each conv.",
+        "FP32 40 MB -> INT8 10 MB (4x). Keeping half the channels everywhere keeps about a quarter of the conv weights: 2.5 MB (16x). The alternative, a 3 M student with QAT INT4, is 1.5 MB (26.7x). 5.0 MB is the slip of halving only one side of each layer. The deck stresses this is arithmetic only: accuracy must be measured at every row, and it suggests pruning 25-35% of channels for safety.",
+        question="The deck's worked size budget for a 10 M-parameter vision model, in MB. What does this print?",
+        topic="compression-why", level=3),
+    tf("On the deck's 2-vCPU test machine, MobileNetV3-Small has about 72x fewer MACs than ResNet-50 (57 M vs 4,089 M), so it ran about 72x faster.", False,
+       "Measured p50: 9.4 ms vs 52.7 ms.",
+       "52.7 / 9.4 = 5.6x, not 72x. Latency per GMAC ranged from ~13 ms (the ResNets) to ~165-170 ms (MobileNetV3-Small, ShuffleNetV2 0.5): dense 3x3 convs keep vector units busy, while depthwise, thin pointwise and squeeze-excite layers move as much data for far less work, and each small layer pays a fixed dispatch overhead. Use MACs to shortlist and latency on the target to decide.",
+       topic="opt-metrics", level=3),
+    out("H = W = 56; C = 128                    # 56x56x128 in, 128 out\n"
+        "moved = 2 * H * W * C                   # input + output activations\n"
+        "for name, macs in [('std3x3', 9 * C * C * H * W), ('pw1x1', C * C * H * W),\n"
+        "                   ('dw3x3', 9 * C * H * W)]:\n"
+        "    print(name, round(macs / 1e6, 1), round(macs / moved, 1))",
+        ["std3x3 462.4 576.0\npw1x1 51.4 64.0\ndw3x3 3.6 4.5",
+         "std3x3 462.4 4.5\npw1x1 51.4 64.0\ndw3x3 3.6 576.0",
+         "std3x3 462.4 576.0\npw1x1 51.4 64.0\ndw3x3 3.6 576.0",
+         "std3x3 3.6 576.0\npw1x1 51.4 64.0\ndw3x3 462.4 4.5"], 0,
+        "All three layers read and write the same activation tensors.",
+        "Depthwise does 128x less arithmetic than the standard conv but moves exactly the same activations, so its intensity is only 4.5 MACs per element. Below the device's MACs-per-byte balance point a layer is memory-bound: time ≈ bytes / bandwidth, not MACs / peak. That is why MobileNets save far less time than MACs on CPUs.",
+        question="The deck's cost model for one 56x56x128 -> 128 layer: millions of MACs and MACs per activation element moved. What does this print?",
+        diagram="""
+time ~ max(MACs / peak_rate, bytes / bandwidth)
+layer   MACs/element  usually limited by
+std3x3  576           compute
+pw1x1   64            compute
+dw3x3   4.5           memory bandwidth
+""",
+        topic="mobilenet", level=3),
+    mcq("On the deck's 2-vCPU Xeon VM, ONNX Runtime static INT8 (QDQ) models were 3.5-4x smaller but slower than the optimized FP32 graphs: MobileNetV2 3.7 -> 7.9 ms, EfficientNet-B0 6.4 -> 27.8 ms, ResNet-50 30.7 -> 54.6 ms. Which conclusion is justified?",
+        ["On this CPU and graph format INT8 did not pay off; likely causes are unfused quantize/dequantize nodes and no VNNI-class INT8 instructions, so INT8 must be re-measured on a target with INT8 kernels before deciding",
+         "INT8 quantization makes models slower in general",
+         "The random calibration data explains the slowdown",
+         "INT8 is slower because smaller files load more slowly"], 0,
+        "What does calibration data affect: speed or accuracy?",
+        "Random calibration data ruins accuracy, not speed; the deck used it only for a timing test. The usual 2-4x INT8 gains appear where fused integer kernels exist (NPUs, DSPs, CPUs with dot-product or VNNI instructions, Tensor Cores). EfficientNet suffered most because swish and squeeze-excite sit between quantize/dequantize pairs. The deck labels its causes as hypotheses because it did not profile per op.",
+        topic="compilers", level=3),
+    tf("Moving a 1.2 B-parameter SLM from FP16 (2.40 GB) to block-quantized INT4 (about 4.5 bits, 0.68 GB) raises its decode tokens/s ceiling on the same phone by roughly 3.5x.", True,
+       "What does each new token have to stream from memory?",
+       "tokens/s ≲ bandwidth / bytes per token: 21-38 tok/s at FP16 and 74-133 tok/s at INT4 on a 50-90 GB/s phone. The gain holds only if the kernel dequantizes on the fly, and the ceiling ignores compute, caches, the KV cache and thermal limits. The deck's own matrix-vector test: half the bytes (BF16 vs FP32) ran 2.5x faster.",
+       topic="slm", level=3),
+    mcq("The deck's xla_demo.py jits a block y = x @ w + b, ReLU, × g, then tanh(y) + x, on a 256x512 float32 tensor. XLA turns 12 StableHLO ops into 2 kernels and the estimated traffic falls from 5.5 MiB to 1.5 MiB. What are the two kernels, and why does it help?",
+        ["The matrix multiply, plus one loop fusion of the five element-wise ops; the intermediate tensors never go to memory, so the memory-bound element-wise work nearly disappears while the matmul's MACs are unchanged",
+         "Two matrix multiplies, because XLA splits the matmul for parallelism",
+         "One kernel per layer of the original model",
+         "XLA removes tanh because its output is constant"], 0,
+        "Which ops are element-wise?",
+        "Each 256x512 float32 tensor is 0.5 MiB. Unfused, every element-wise op reads and writes a whole tensor; fused, the inputs are read once and the result written once (3.7x less traffic by the deck's arithmetic). Fusion helps memory-bound layers most and compute-bound ones little; XLA compiles for static shapes, so a new shape triggers a recompile.",
+        diagram="""
+before: matmul ->[mem]-> +b ->[mem]-> relu ->[mem]-> *g
+        ->[mem]-> tanh ->[mem]-> +x ->[mem]
+after : [matmul] -> [loop fusion: +b relu *g tanh +x]
+""",
+        topic="compilers", level=3),
+    mcq("Breakout card A: a Nordic nRF52840-class board (Cortex-M4F, 1 MB flash, 256 KB RAM, BLE stack running) must run a 400 k-parameter FP32 keyword-spotting DS-CNN whose peak activations are 120 KB in FP32. Budgets: model ≤ 300 KB flash, tensor arena ≤ 80 KB, accuracy ≥ 90%. After full-INT8 quantization, what is still wrong and what is the next move?",
+        ["Activations now fit (~30 KB) but the weights are ~400 KB against 300 KB: cut parameters (structured channel pruning, a thinner DS-CNN or a distilled student), then re-check accuracy",
+         "Activations are still 120 KB, so lower the audio feature resolution",
+         "Nothing: INT8 makes everything 4x smaller, so it fits",
+         "Switch to per-tensor quantization to save the space used by scales"], 0,
+        "Divide both numbers by 4, then compare each with its own budget.",
+        "INT8 divides both terms by 4: weights 400 KB, activations 30 KB. RAM passes; flash fails by 100 KB plus room for code. Only a parameter cut fixes flash: structured pruning of roughly a third of the parameters, a narrower model, or distillation; INT4 weights would work only if the MCU's kernels support them. The deck's decision guide: find the binding constraint, then turn the knob that moves it.",
+        diagram="""
+             FP32     INT8     budget
+weights      1.6 MB   400 KB   300 KB   fails
+activations  120 KB   30 KB    80 KB    ok
+""",
+        topic="compression-why", level=3),
+    mcq("A report says: 'Static INT8 MobileNetV2 runs in 7.9 ms versus 16.5 ms for FP32, so INT8 gives a 2.1x speed-up.' The deck's five-runtime table shows FP32 MobileNetV2 at 16.5 ms in PyTorch eager, 13.6 ms TorchScript + freeze, 8.1 ms torch.compile and 3.7 ms ONNX Runtime with all optimizations. What is wrong with the claim?",
+        ["It compares INT8 on a tuned runtime with FP32 in eager mode; against the best FP32 on the same runtime (3.7 ms) the INT8 model is 2.1x slower",
+         "Nothing: 16.5 / 7.9 = 2.1",
+         "It should compare file sizes, not latency",
+         "INT8 may only be compared with torch.compile"], 0,
+        "Change one thing at a time.",
+        "Same weights, same outputs within 1e-4, yet the runtime alone moved FP32 latency 1.8-4.4x. A quantization claim must hold the runtime and graph passes fixed and change only the precision. The deck's rule: compare INT8 against the best FP32 on the same runtime, not against eager.",
+        analogy="Like timing your optimised release build against a debug build of the old code and crediting the whole gap to your one change.",
+        topic="opt-metrics", level=3),
+    out("def tok_s(bw_gbs, n_params, bits, L, n_kv, d_head, ctx):\n"
+        "    weights = n_params * bits / 8\n"
+        "    kv = ctx * 2 * L * n_kv * d_head * 2         # FP16 keys and values\n"
+        "    return round(bw_gbs * 1e9 / (weights + kv), 1)\n"
+        "print(tok_s(50, 1.2e9, 4.5, 16, 8, 64, 0), tok_s(50, 1.2e9, 4.5, 16, 8, 64, 4096),\n"
+        "      tok_s(50, 1.2e9, 4.5, 16, 8, 64, 32768))",
+        ["74.1 61.8 28.6", "74.1 74.1 74.1", "74.1 67.4 41.3", "20.8 19.7 14.4"], 0,
+        "Bytes per token = every weight + the whole KV cache read so far.",
+        "Weights are 0.675 GB; the KV cache adds 32 KiB per token: 0.13 GB at 4K and 1.07 GB at 32K, more than the weights. The ceiling falls from 74 to 62 to 29 tok/s, so long-context decode is set by the cache, not the weights; that is why GQA and KV-cache quantization are the next levers. 67.4 / 41.3 forgets the factor 2 (keys and values); 20.8 prices the weights at FP16.",
+        question="The deck's decode ceiling for a Llama-3.2-1B-like model (INT4 at 4.5 bits, FP16 KV, 50 GB/s) at 0, 4,096 and 32,768 tokens of context. What does this print?",
+        topic="slm", level=4),
+    out("d = 768                                   # BERT-base width\n"
+        "for T in (128, 512, 4096):\n"
+        "    ratio = T / (6 * d)                    # attention MACs / (proj + FFN) MACs\n"
+        "    share = T / (6 * d + T)                # attention share of all MACs\n"
+        "    print(T, round(100 * ratio, 1), round(100 * share, 1))",
+        ["128 2.8 2.7\n512 11.1 10.0\n4096 88.9 47.1",
+         "128 2.8 2.8\n512 11.1 11.1\n4096 88.9 88.9",
+         "128 2.7 2.8\n512 10.0 11.1\n4096 47.1 88.9",
+         "128 2.8 2.7\n512 11.1 10.0\n4096 88.9 100.0"], 0,
+        "Attention costs 2T²d MACs, projections + FFN 12Td². A share divides by the sum of both.",
+        "T / (6d) is attention divided by the rest, a ratio; the share of all MACs is T / (6d + T). They agree for short inputs, but at 4,096 tokens attention is 47% of the work, not the slide's 89% (it is 89% OF the other part). The slide's conclusion survives: at long context attention dominates, so shrinking width alone will not help; use windowed or grouped attention.",
+        question="The deck says BERT-base's attention share ≈ T / (6d): 2.8%, 11% and 89% at T = 128, 512 and 4,096. Compare it with the exact share. What does this print?",
+        topic="slm", level=4),
+    mcq("A deck table (quoted from mlsysbook) compares BERT-base and DistilBERT: parameters 110 M vs 66 M, SQuAD F1 88.5 vs 86.9, memory 1.35 GB vs 0.54 GB, latency 85 ms vs 34 ms, captioned '40% fewer parameters, 60% faster'. What is the sound reading?",
+        ["The rows are not one consistent measurement: at equal precision weight memory scales with parameters (a ~40% cut, not 60%), and 85 -> 34 ms is 2.5x (60% less time) whereas the DistilBERT paper's '60% faster' means about 1.6x; re-measure on your device before quoting",
+         "It is consistent: memory falls 60% because DistilBERT is 60% smaller",
+         "The latency row proves DistilBERT is 1.6x faster",
+         "Memory and latency always fall by the same percentage as the parameter count"], 0,
+        "Check each column against the parameter ratio, 66 / 110 = 0.6.",
+        "110 M FP32 weights are 0.44 GB, not 1.35 GB, so the memory column includes something else (activations, runtime, a batch) that changed between runs. In Sanh et al. '60% faster' is a speed ratio (time ÷ 1.6); 85 -> 34 ms would be '150% faster'. Mixed-source tables are common in slides: check that every column follows from the others before using one in a design.",
+        diagram="""
+           BERT    Distil   ratio
+params     110 M   66 M     0.60
+memory     1.35    0.54 GB  0.40  <- not 0.60
+latency    85      34 ms    0.40  <- 2.5x, not 1.6x
+""",
+        topic="slm", level=4),
+    mcq("TensorRT's documentation, as quoted in the deck, recommends the entropy calibrator for CNNs (and requires it for DLA) but suggests MinMax for NLP and outlier-heavy models. Why would clipping outliers, which helps a camera CNN, hurt a transformer?",
+        ["In transformers a few hidden channels carry systematic large-magnitude activations that the model relies on; entropy calibration clips them as 'rare', destroying information, while MinMax keeps them at the cost of coarser steps",
+         "Transformers have no outliers, so the choice does not matter",
+         "MinMax is faster to compute, which matters more for NLP",
+         "Entropy calibration only works on images because it needs pixel histograms"], 0,
+        "Is the outlier noise, or part of how the model computes?",
+        "In a CNN a glare outlier is noise, and clipping it buys resolution for the bulk. In transformers the outliers are structural (the same few dimensions, on every input), so clipping changes the function. The deck also flags that implicit calibration is deprecated in TensorRT: insert explicit Q/DQ nodes (e.g. with TensorRT Model Optimizer) so the range choice is visible and measured in your own eval pipeline.",
+        topic="compilers", level=4),
+    tf("A mixture-of-experts SLM such as Qwen3-30B-A3B activates only about 3 B parameters per token, so it needs only about as much RAM as a dense 3 B model.", False,
+       "Which experts might the next token need?",
+       "About 3 B parameters are read per token, so per-token compute and bandwidth resemble a 3 B model, but all 30 B must be stored because any token can route to any expert: about 15 GB at 4 bits, far beyond a phone whose usable RAM is often under 4 GB. The deck: MoE models 'activate 3 B but still STORE 30 B'.",
+       analogy="Like a platform where each request touches 3 of 30 microservices: each request is cheap, but all 30 services still have to be deployed and running.",
+       topic="slm", level=4),
+    tf("Per-channel scales along a layer's output channels are free in integer-only inference, but per-channel scales along the input (summed) axis are not, because the int32 accumulator would then add products that have different scales.", True,
+       "Where can a scale be factored out of Σ w·x?",
+       "q_y = Z_y + M·Σ(q_w − Z_w)(q_x − Z_x) works only if every term in the sum shares S_w·S_x, so it can leave the sum as one multiplier M. Each output channel has its own sum, so it can have its own M at no cost (the deck: 'per-channel on the output axis is free'). Scales that vary along the summed axis would need a float rescale per term, which is why TFLite uses per-output-channel weights and per-tensor activations.",
+       topic="quant-math", level=4),
+    mcq("Breakout card C: a 25 M-parameter defect detector runs at 28 ms in FP16 on a Jetson Orin-class module with 2:4 Sparse Tensor Cores; the budget is ≤ 15 ms with ≤ 1 pt accuracy loss. A teammate says '2:4 doubles speed, 28 / 2 = 14 ms, done'. What is the best response?",
+        ["2x is peak math throughput on the sparse matmul/conv layers only; the vendor's own post reports up to ~20% end-to-end (about 23 ms here). Do INT8 with fused kernels first, then add 2:4 with fine-tuning, and measure end-to-end",
+         "Agreed: half the weights are zero, so the latency halves",
+         "2:4 does nothing on Ampere, so use 90% unstructured sparsity instead",
+         "Use a 1:4 pattern to get a 4x speed-up"], 0,
+        "Which parts of the 28 ms does 2:4 actually touch?",
+        "The A100's 312 dense vs 624 sparse FP16 figures are peaks (the slide writes 'TOPS'; they are TFLOPS). Real networks also spend time in element-wise ops, memory traffic and layers that 2:4 does not accelerate. The deck's guide for 'GPU with 2:4 support': FP16/INT8 first, then 2:4 + fine-tune, expect less than 2x, and never assume peak TOPS = speed-up.",
+        diagram="""
+28 ms = sparse-able GEMM/conv  +  everything else
+         x 1/2 at best             unchanged
+=> end-to-end gain well under 2x
+""",
+        topic="pruning", level=4),
+    mcq("A DARTS search for a keyword-spotting cell ends with the α softmax favouring skip-connections on most edges; the discretised cell has almost no convolutions and loses accuracy. What is happening, and what helps?",
+        ["A known DARTS failure: parameter-free ops such as skip are easy to fit early in the bilevel search and win the softmax, so the search collapses; early stopping, regularising α or capping skips per cell, and retraining the discrete cell help",
+         "Skip-connections are the best op for audio, so accept the cell",
+         "DARTS needs more compute: run it on 800 GPUs",
+         "Replace the softmax over ops with an argmax during the search"], 0,
+        "Which op lowers the training loss fastest without learning anything?",
+        "DARTS relaxes each edge's op choice to a softmax over α and alternates gradient steps on w (training batches) and α (validation batches), costing 1-4 GPU-days instead of hundreds. The final cell keeps the op with the largest α, so if skip wins everywhere the cell is nearly empty, and the supernet's ranking can differ from stand-alone training. The deck: treat DARTS as a teaching example of cheap search, not a drop-in tool.",
+        topic="nas", level=4),
 ]
