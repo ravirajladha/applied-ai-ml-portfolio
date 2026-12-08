@@ -186,10 +186,10 @@ Section `cloudnative` under `courses`, with 9 subjects in structure.py, all `rea
 | S2-3 | cnas-cloudnative | 85 → 120 | done, pushed (top-up 06-Dec) |
 | S4-6 | cnas-data-pipelines | 100 → 146 | done, pushed (top-up 06-Dec) |
 | S6-7 | cnas-ml-pipelines | 92 → 122 | done, pushed (top-up 06-Dec) |
-| S8 | cnas-ai-services | 98 | done, pushed |
-| S9-11 | cnas-llm-rag | 96 | done, pushed |
-| S12 | cnas-containers-k8s | 85 | done, pushed |
-| S13-15 | cnas-iot-analytics | 100 | done, pushed |
+| S8 | cnas-ai-services | 98 → 128 | done, pushed (deepened 08-Dec) |
+| S9-11 | cnas-llm-rag | 96 → 127 | done, pushed (deepened 08-Dec) |
+| S12 | cnas-containers-k8s | 85 → 123 | done, pushed (deepened 08-Dec) |
+| S13-15 | cnas-iot-analytics | 100 → 125 | done, pushed (deepened 08-Dec) |
 
 All 9 were pushed together in `ba42aa3` (834 questions, 8,922 total; the commit message says 830 by mistake). The DB is reloaded from that commit (student row kept). The writers found these slide errors; each explanation states the correct fact:
 - **APIs:** "synchronous" is defined as waiting for the previous request (it means the caller blocks on its own reply). PUT is described as update only (it replaces; partial is PATCH). Semver PATCH is said to add features (it is fixes only). The movies example puts full versions in URIs (MAJOR only). gRPC uses HTTP/2 "instead of HTTP" (instead of HTTP/1.1).
@@ -207,13 +207,15 @@ All 9 were pushed together in `ba42aa3` (834 questions, 8,922 total; the commit 
 
 Image-only slides (technologies pyramid, DevOps dimensions, DataOps architectures, Bedrock, IoT stacks) and handout-only topics (MMLU, RAG metrics, speech APIs, device APIs) were written from standard practice; each spec says which.
 
+**Round-2 deepening, 08-Dec-2026.** No new material had arrived, so the four old-batch-only banks were brought above the 120 floor from the old-batch deck and handout plus standard practice (brief: `C:/dev/quizdb-tools/cloud-deepen-brief.md`). +124 questions, mostly L3/L4 scenarios: ai-services +30 (WER per accent, ROUGE-1, API vs small model in ₹, DPDP PII masking), llm-rag +31 (RPM vs TPM limits, hybrid BM25 + dense, re-ranking, index sizing, MRR, hosted vs self-hosted break-even), containers-k8s +38 (requests vs usage scheduling, CPU throttle vs OOMKill, probe and Dockerfile flaws, HPA and rolling-update maths), iot-analytics +25 (buffer and volume sizing, percentiles, rolling median vs mean, MQTT wildcards, idempotent commands). Each spec has a "Round-2 deepening (08-Dec-2026)" section. No new slide errors found.
+
 ## Known follow-ups
 - The seed creates student 1 (Ravi) itself, so restoring a students dump fails with a duplicate key; use `REPLACE INTO students ...` to keep the original row.
 - Writers stall if they write a whole question block in one edit. Tell them to append at most 10 questions per edit.
 - New questions in dl-neuron and dl-loss-gd are about 42-45% `out`, and in plotting about 57% `out` (targets 35% / 30%). A later pass can turn some into code mcqs.
 - The Python core banks are too `out`-heavy (STANDARD.md wants about 35%). Round 3 appends conceptual mcq/tf/fill, never converts. Pass 1 (18-Nov-2026, `f1056e8`): +40 each to py-conditions (now 62% out), py-dicts (56%), py-strings (54%), py-lists (52%). Pass 2 (18-Nov-2026, `fc57c1c`): +40-41 each to py-classes (233, 51% out), py-variables (195, 48%), py-functions (190, 46%), py-loops (189, 44%), py-errors (208, 42%), py-basics (188, 42%), py-comprehensions (176, 41%). Pass 3 (18-Nov-2026, `2745db9`): +40 each to np-arrays (243, 37% out), np-operations (255, 35%), pd-dataframes (234, 50%), pd-cleaning (248, 52%). Pass 4 (19/20-Nov-2026, `c5fa429`): +40 each to py-conditions (231, 52% out), py-dicts (226, 46%), py-strings (233, 45%), py-classes (273, 43%), pd-cleaning (288, 45%), pd-dataframes (274, 42%). Pass 5 (21-Nov-2026, `a0a7e4f`): +30 py-conditions (261, 46% out), +30 py-lists (228, 45%), +40 plotting (192, 46%), +25 py-variables (220, 43%). Every bank is now at or below ~46% out. **Type-mix work is done** unless a later pass wants to push toward 35%. Remaining slightly high: py-functions 46%, dl-loss-gd 45%. Unrun facts to spot-check: PyTorch `state_dict` aliasing, `model.eval()` vs `no_grad()`, forward-hook `handle.remove()` (py-loops/py-functions L4), TabError and stale .pyc answers (py-basics L4).
 - Python 3.12+ `sum()` of floats is compensated: `sum([0.1]*10) == 1.0` is True. Explanations must contrast it with a `+=` loop.
-- Cloud-native: S1-S6 are topped up from current-batch material (06-Dec-2026). Still old-batch only: cnas-ai-services, cnas-llm-rag, cnas-containers-k8s, cnas-iot-analytics. Top them up when the Lecture 7+ decks and transcripts arrive. There are still no past papers. Edge M1-M8 slides are used (08-Dec); the remaining edge source is the Lab 1 Task 2 numbers and future labs.
+- Cloud-native: S1-S6 are topped up from current-batch material (06-Dec-2026). Still old-batch only (deepened to 123-128 on 08-Dec from old sources): cnas-ai-services, cnas-llm-rag, cnas-containers-k8s, cnas-iot-analytics. Top them up when the Lecture 7+ decks and transcripts arrive. There are still no past papers. Edge M1-M8 slides are used (08-Dec); the remaining edge source is the Lab 1 Task 2 numbers and future labs.
 
 ## Log
 | Date | What happened |
@@ -238,3 +240,4 @@ Image-only slides (technologies pyramid, DevOps dimensions, DataOps architecture
 | 07-Dec-2026 | Edge Lab 1 top-up (brief, report, Extensions A-E, Task 2 guide): +105 across edge-deployment, edge-benchmarking, edge-optimization, edge-data-iot, edge-foundations; 1 new topic. 10,439 total. Pushed `1e59282`, DB reloaded (student row kept). |
 | 08-Dec-2026 | Edge slides top-up (full M1-M8 deck + notes PDF): +295 across all 8 edge-* subjects; 3 new topics; 4 existing questions fixed. 10,734 total. Pushed `74c3acf`, DB reloaded (student row kept). |
 | 08-Dec-2026 | LLM assignment top-up: llmc-finetuning +31 (1A brief, was on disk only since 07-Dec) and llmc-inference +34 (1B Part C). 10,799 total. Pushed `8263e1d`, DB reloaded (student row kept). |
+| 08-Dec-2026 | No new material, so the four old-batch-only cnas banks were deepened above 120 (+124: ai-services 128, llm-rag 127, containers-k8s 123, iot-analytics 125). 10,923 total. Pushed `c271f4d`, DB reloaded (student row kept). |
