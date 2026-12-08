@@ -83,7 +83,7 @@ Course-material quirks the explanations point out:
 
 Topics the slides barely cover use standard practice, flagged in each spec: differential privacy, Self-RAG token names, text-to-SQL safety.
 
-**Next (course banks):** top up course banks as new material arrives. LLM sessions 4-8 are done (07-Dec). **next:** cloud-native Lecture 7+ decks (S7-15 subjects; not yet in `materials/` as of 07-Dec), then edge Module 2+ slides (none as of 07-Dec; edge Lab 1 is done, 07-Dec), then edge Lab 1 Task 2 numbers once the learner fills them in (questions test concepts only), then LLM sessions 9+ (llmc-finetuning onward still old-batch only). Plus the Known follow-ups below.
+**Next (course banks):** top up course banks as new material arrives. LLM sessions 4-8 are done (07-Dec). **next:** cloud-native Lecture 7+ decks (S7-15 subjects; not yet in `materials/` as of 08-Dec), then edge Lab 1 Task 2 numbers once the learner fills them in (questions test concepts only), then LLM sessions 9+ (llmc-finetuning onward still old-batch only; the LLM Assignment 1A docx and the assignment-variants PDF in Downloads, 06-Dec, are unused and could top up llmc-finetuning/llmc-pretraining). Edge M1-M8 slides are done (08-Dec). Plus the Known follow-ups below.
 
 ## Course banks: NLP Applications (AIMLCZG519), started 16-Nov-2026
 
@@ -115,20 +115,30 @@ Section `mledge` under `courses`, 8 subjects (one per handout module) in structu
 
 | Module | Subject | Count | Status |
 |--------|---------|-------|--------|
-| M1 | edge-foundations | 145 → 160 | done, pushed (top-up 17-Nov, Lab 1 07-Dec) |
-| M2 | edge-hardware | 102 | done, pushed (top-up 17-Nov) |
-| M3 | edge-data-iot | 95 → 115 | done, pushed (Lab 1 top-up 07-Dec) |
-| M4 | edge-deployment | 114 → 139 | done, pushed (webinar top-up 19-Nov, Lab 1 07-Dec) |
-| M5 | edge-mlops | 95 | done, pushed |
-| M6 | edge-optimization | 115 → 135 | done, pushed (webinar top-up 19-Nov, Lab 1 07-Dec) |
-| M7 | edge-security | 94 | done, pushed |
-| M8 | edge-benchmarking | 120 → 145 | done, pushed (webinar top-up 19-Nov, Lab 1 07-Dec) |
+| M1 | edge-foundations | 145 → 160 → 180 | done, pushed (top-up 17-Nov, Lab 1 07-Dec, slides 08-Dec) |
+| M2 | edge-hardware | 102 → 142 | done, pushed (top-up 17-Nov, slides 08-Dec) |
+| M3 | edge-data-iot | 95 → 115 → 150 | done, pushed (Lab 1 07-Dec, slides 08-Dec) |
+| M4 | edge-deployment | 114 → 139 → 169 | done, pushed (webinar 19-Nov, Lab 1 07-Dec, slides 08-Dec) |
+| M5 | edge-mlops | 95 → 140 | done, pushed (slides 08-Dec) |
+| M6 | edge-optimization | 115 → 135 → 175 | done, pushed (webinar 19-Nov, Lab 1 07-Dec, slides 08-Dec) |
+| M7 | edge-security | 94 → 144 | done, pushed (slides 08-Dec) |
+| M8 | edge-benchmarking | 120 → 145 → 180 | done, pushed (webinar 19-Nov, Lab 1 07-Dec, slides 08-Dec) |
 
 **Top-up, 17-Nov-2026, pushed `50aea96`.** New material: the CS1 slides (Module 1, 39 slides), transcripts for S1-3 and the learner's S1-3 notes (extracts in `C:/dev/quizdb-tools/edge-src/new/`). edge-foundations went 90 → 145 (+55, 21 edited), edge-hardware 90 → 102 (+12).
 - **Framework resolved:** the paper's "five-question deployment framework" is BLERP (bandwidth, latency, economics, reliability, privacy) applied letter by letter; connectivity sits under Reliability. The decision questions now use BLERP.
 - **Still unconfirmed:** the five pipeline stages (acquisition → preprocessing → inference → post-processing → action) appear in no slide or transcript. The course teaches sensing → inference → actuation plus a five-step development lifecycle. The bank keeps the five stages as a refinement because the papers ask for five.
 - **Material slips:** the S2 recording is dated 31-Oct-2026 (notes say ~8-Nov). The professor said "activation" for actuation, "transmitting signal" for transforming signals, and "LoRa, low range". Optimisation was announced for S13-14 (the handout says S11-12). The slide framework list includes the retired Google Cloud IoT Core, and Azure Data Box Edge is now Azure Stack Edge.
 - When the Module 2+ slides arrive, top up the other `edge-*` subjects the same way.
+
+**Slides top-up, 08-Dec-2026, pushed `74c3acf`.** Source: this semester's full deck `MLonEdgeCombinedPPT.pdf` (620 slides, M1-M7, in Downloads since 28-Nov) plus `BITS_WILP_output_MLonEdge.pdf` (379-page notes version; only its M8 "Benchmarking and Future Directions" part, pages 302-379, is not in the deck). Per-subject extracts are in `C:/dev/quizdb-tools/edge-src/combined/` (split by `split_edge_combined.py`); the writer brief is `C:/dev/quizdb-tools/edge-combined-brief.md`. +295: edge-security +50, edge-mlops +45, edge-hardware +40, edge-optimization +40, edge-data-iot +35, edge-benchmarking +35, edge-deployment +30, edge-foundations +20. New topics: `toolchain` (hardware), `pipelines` (data-iot), `feasibility` (foundations). Each spec has a "Slides top-up (Dec-2026)" section saying what the slides confirm or change (Movidius discontinued, Coral legacy; distillation α sits on the soft term, α = 0.7; TensorRT implicit calibration deprecated in favour of Q/DQ). Existing questions fixed: SGX "on NUC-class gateways" (deprecated on 11th/12th-gen client CPUs), the rounding-defence claims softened to the measured 98.1% vs 97.0% agreement, and the TVM `relay.build` explanation (Relax is current). Material slips the explanations state:
+  - **Hardware:** Coral listed as "GPU-based" (it is an ASIC, per the deck's own Coral slide). Orin Nano Super "~$199" (launched at $249). "65,000x" add-vs-DRAM energy credited to Horowitz (his 45 nm figures give ~1,400x). BCM2837 is the Pi 3 chip. TVM called a "virtual machine" (it is a compiler).
+  - **Data/IoT:** MQTT spelt out as "Message Queuing Telemetry Transport" (the name is historical; the broker is not a queue). "Redis (embedded mode)" (Redis is a server). The EdgeX vs ASA table rows are shifted by one. Kafka vs MQTT "fire-and-forget" ignores QoS 1/2. SQLite "on microcontrollers" needs a VFS and is rare below Linux-class.
+  - **Deployment:** `tflite_runtime` is replaced by LiteRT. OpenVINO `'MYRIAD'` is gone after 2022.3. `trtexec --calib` reads a calibration cache, not a dataset. ORT assigns nodes per provider in priority order, not "first available". TFLite Micro is "the only choice below 256 KB" but ExecuTorch also targets Cortex-M.
+  - **MLOps:** MDE scales with 1/sqrt(n), not 1/n. K3s HA also works with embedded etcd. Mender `batch_size` is a percentage. The psi() 1e-4 floor changes PSI (0.759 vs 1.221 at 1e-6). MLflow stages are deprecated in favour of aliases.
+  - **Optimization:** the outlier example's "S grows 8x, loses 3 bits" is the symmetric figure (asymmetric: 5.4x, ~2.4 bits). "22,400 GPU-hours" should be GPU-days. MnasNet 78.1% (A1 is 75.2%). DistilBERT memory and latency figures don't match 40% / 60%. Attention share is T/(6d+T), not T/(6d). A100 312/624 are FP16 TFLOPS.
+  - **Benchmarking:** sleep is 0.13% of charge, not 0.04%. TinyML activations are 4.5-6.8x over 520 KB (13.9x is against 256 KB). "Better median, worse tail" fits MobileNetV3-L vs MobileNetV2, not ShuffleNetV2. Split vs FL break-even is N ≥ 95.
+  - **Security:** the FL bandwidth slide's 384,800 B counts upload plus download (upload alone is 192,400 B). PQ-TLS "1184 + 1088 − 32 − 32 ≈ +2272 B" (the subtraction gives 2,208; +2,272 is right because the hybrid keeps the X25519 shares). AES-GCM "0.77 µs per KiB (9 GB/s)" is really 1.33 GB/s.
+  - **Foundations:** "privacy via FL without edge tooling" contradicts M7's "FL keeps data local, not private". The healthcare case credits blockchain with confidentiality (it gives tamper-evidence).
 
 **Lab 1 top-up, 07-Dec-2026, pushed `1e59282`.** Source: Lab Experiment 1 (EC-1) brief, the learner's report, code and Extensions A-E, and the Task 2 Edge Impulse guide (`machine-learning-on-the-edge/assignments/lab-1-foundations-of-edge-ai/`; brief text in `C:/dev/quizdb-tools/edge-src/lab1/brief.txt`; writer brief `C:/dev/quizdb-tools/edge-lab1-brief.md`). +105: edge-deployment +25 (new topic `serving-api`), edge-benchmarking +25, edge-optimization +20, edge-data-iot +20 (Task 2 magic wand), edge-foundations +15 (R1-R5). Each spec has a "Lab 1 top-up (Dec-2026)" section. Material slips the explanations state:
   - The brief says ~5,900 parameters; the model has 50,618 (43,706 with 'valid' padding).
@@ -200,7 +210,7 @@ Image-only slides (technologies pyramid, DevOps dimensions, DataOps architecture
 - New questions in dl-neuron and dl-loss-gd are about 42-45% `out`, and in plotting about 57% `out` (targets 35% / 30%). A later pass can turn some into code mcqs.
 - The Python core banks are too `out`-heavy (STANDARD.md wants about 35%). Round 3 appends conceptual mcq/tf/fill, never converts. Pass 1 (18-Nov-2026, `f1056e8`): +40 each to py-conditions (now 62% out), py-dicts (56%), py-strings (54%), py-lists (52%). Pass 2 (18-Nov-2026, `fc57c1c`): +40-41 each to py-classes (233, 51% out), py-variables (195, 48%), py-functions (190, 46%), py-loops (189, 44%), py-errors (208, 42%), py-basics (188, 42%), py-comprehensions (176, 41%). Pass 3 (18-Nov-2026, `2745db9`): +40 each to np-arrays (243, 37% out), np-operations (255, 35%), pd-dataframes (234, 50%), pd-cleaning (248, 52%). Pass 4 (19/20-Nov-2026, `c5fa429`): +40 each to py-conditions (231, 52% out), py-dicts (226, 46%), py-strings (233, 45%), py-classes (273, 43%), pd-cleaning (288, 45%), pd-dataframes (274, 42%). Pass 5 (21-Nov-2026, `a0a7e4f`): +30 py-conditions (261, 46% out), +30 py-lists (228, 45%), +40 plotting (192, 46%), +25 py-variables (220, 43%). Every bank is now at or below ~46% out. **Type-mix work is done** unless a later pass wants to push toward 35%. Remaining slightly high: py-functions 46%, dl-loss-gd 45%. Unrun facts to spot-check: PyTorch `state_dict` aliasing, `model.eval()` vs `no_grad()`, forward-hook `handle.remove()` (py-loops/py-functions L4), TabError and stale .pyc answers (py-basics L4).
 - Python 3.12+ `sum()` of floats is compensated: `sum([0.1]*10) == 1.0` is True. Explanations must contrast it with a `+=` loop.
-- Cloud-native: S1-S6 are topped up from current-batch material (06-Dec-2026). Still old-batch only: cnas-ai-services, cnas-llm-rag, cnas-containers-k8s, cnas-iot-analytics. Top them up when the Lecture 7+ decks and transcripts arrive. There are still no past papers. Edge Module 1 slides are in (17-Nov); top up the other `edge-*` subjects as the Module 2+ slides arrive.
+- Cloud-native: S1-S6 are topped up from current-batch material (06-Dec-2026). Still old-batch only: cnas-ai-services, cnas-llm-rag, cnas-containers-k8s, cnas-iot-analytics. Top them up when the Lecture 7+ decks and transcripts arrive. There are still no past papers. Edge M1-M8 slides are used (08-Dec); the remaining edge source is the Lab 1 Task 2 numbers and future labs.
 
 ## Log
 | Date | What happened |
@@ -223,3 +233,4 @@ Image-only slides (technologies pyramid, DevOps dimensions, DataOps architecture
 | 06-Dec-2026 | Cloud-native current-batch top-up (Lectures 1-6, S4-5 transcripts, CS01-06 notes, tech-debt paper, Assignment 1): +172 across cnas-apis, cnas-api-styles, cnas-cloudnative, cnas-data-pipelines, cnas-ml-pipelines; 4 new topics. 10,188 total. Pushed `95a0c6e`, DB reloaded (student row kept). |
 | 07-Dec-2026 | LLM course current-batch top-up (CS-4..CS-8 decks, Session 4-8 notes, scaling-laws notes): +146 across llmc-architecture, llmc-inference, llmc-pretraining, llmc-foundations; 2 new topics. 10,334 total. Pushed `542b4e6`, DB reloaded (student row kept). |
 | 07-Dec-2026 | Edge Lab 1 top-up (brief, report, Extensions A-E, Task 2 guide): +105 across edge-deployment, edge-benchmarking, edge-optimization, edge-data-iot, edge-foundations; 1 new topic. 10,439 total. Pushed `1e59282`, DB reloaded (student row kept). |
+| 08-Dec-2026 | Edge slides top-up (full M1-M8 deck + notes PDF): +295 across all 8 edge-* subjects; 3 new topics; 4 existing questions fixed. 10,734 total. Pushed `74c3acf`, DB reloaded (student row kept). |
