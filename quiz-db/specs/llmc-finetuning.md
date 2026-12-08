@@ -17,6 +17,7 @@
 | 8 | `lora-serving` | Merging and multi-tenant LoRA | small adapter file | merge W' = W + (α/r)BA, one base + N adapters | storage maths for N tenants, merged vs unmerged | Assignment 1A adapter counts on Qwen2.5-0.5B (q_proj + v_proj, GQA) |
 | 9 | `qlora` | Quantization and QLoRA | 4-bit base + 16-bit LoRA | bytes per param, 7B at 4-bit = 3.5 GB, dequantise on the fly | NF4 quantiles, paged optimizers, fp16 on a T4 | double quantization 0.5 -> 0.127 bits/param, ~3 GB saved on 65B |
 | 10 | `merging` | Model merging | one model from many | merging vs ensembling inference cost | Model Soups, same-base requirement | SLERP vs linear averaging (norm shrinkage) |
+| 11 | `cpt-practice` | Assignment 1A: the CPT pipeline in practice | cleaning filters, reuse the tokenizer, packing, lm_head = vocab, PPL = e^loss | BOS/EOS + packing counts, starting loss 2-4 vs ln V, held-out PPL % drop, forgetting check on general prompts | which cleaning step cuts most, overfitting on a tiny corpus, effective batch/steps, T4 has no bf16, Qwen has no BOS | cross-document attention in packed blocks, reading a 2% PPL drop, adaptation vs forgetting trade-off |
 
 ## Must-know facts
 - CPT = further training on new unlabelled text with the same LM objective (self-supervised, all weights), e.g. BioBERT. Full FT = all weights. PEFT = a small part. SFT = labelled input-output pairs. IFT is a type of SFT on instruction-response pairs ("nowadays SFT is IFT").
@@ -52,6 +53,12 @@
 - "BitFit is reparameterisation" -> selective (biases only).
 - Slide 16/17 name the factors the other way round (W_A is A x r) -> the count is the same; follow the standard B (d x r), A (r x k) of the notes.
 
+- "Train a domain tokenizer for CPT" -> reuse the pretrained tokenizer; new IDs scramble the embeddings.
+- "Starting CPT loss ~11 is normal" -> a loaded checkpoint starts at 2-4; ~ln(vocab) means random weights (10.8 for GPT-2's vocab, 11.9 for Qwen2.5's).
+- "Report the loss drop as the PPL drop" -> PPL is e^loss; a 15% loss drop is a ~26% PPL drop.
+- "Check forgetting on domain prompts / one model" -> general prompts, base vs CPT side by side.
+- "Adapter C is just a bigger Adapter B" -> its α/r is 1, not 2, so each update is scaled by half.
+
 ## Interview angle
 1. **"A SaaS company serves 30 enterprise clients from one LLM but cannot store 30 full copies. What do you do?"** PEFT, specifically LoRA: one frozen base in GPU memory plus 30 small adapters swapped per request (multi-tenant serving). Storage drops from 30 full models to one model plus a few MB per client.
 2. **"Derive LoRA from regular fine-tuning."** h = Wx + ΔWx; ΔW is as big as W; the update is low-rank, so write ΔW = BA with r << d, k; params r(d+k); B = 0 so training starts at the base model; scale α/r; merge after training.
@@ -65,3 +72,12 @@
 - Old-batch slides (`old-batch-slides.txt` ~1375-1545): hard vs soft prompt tuning, prefix tuning (trainable prefix vectors in all layers; more capacity, more compute, may overfit), the same PEFT/QLoRA/merging content.
 - Assignment guides `assignments/1A - CPT and QLoRA/guide.md` (+ explainer): CPT then QLoRA on Qwen2.5-0.5B; Adapter A/B/C = r 8/16/32, α 16/32/32, targets q,v / q,v / q,v,o; q_proj 896 -> 896, v_proj 896 -> 128 (GQA), 24 layers; NF4 + double quant config; fp16 on a T4. `1B .../guide.md`: Adapter B on Qwen2.5-1.5B, 4-bit can be slower at batch 1.
 - Exam patterns: the June-2026 midsems ask a 4-part scenario: "a team with a small GPU budget / a SaaS provider with 30 client tasks: (a) which fine-tuning approach (PEFT), (b) why better than full fine-tuning (memory, storage, one base + adapters), (c) one example method (LoRA, adapters, prefix tuning), (d) training on raw text with the LM objective is what (CPT) and how it differs from IFT / SFT". Answers are short justifications with the course's terms; the L3/L4 questions here mirror that with new scenarios, plus course-number calculations (adapter, LoRA, QLoRA bits/param) and "spot the wrong answer" traps.
+
+### Assignment 1A brief top-up (Dec-2026)
+31 questions added (127 total), new topic `cpt-practice`. Sources: the official brief `llm-engineering/assignments/Assignment 1A - CPT and SFT` (Part A Steps 1-5, Part B1-B3, optional set_adapter routing), the Enterprise Variants guide (V1-V6: open domain, telecom/SaaS troubleshooting, RBI/SEBI compliance, clinical protocols with a mandatory disclaimer, IT helpdesk, procurement) and the learner's 1A guide (Qwen2.5-0.5B, block 512, BATCH/ACCUM 1/16, <|endoftext|> as boundary, ~11.9 random start). Text extracts are in `C:/dev/quizdb-tools/llm-src/assign/`. No run outputs exist yet, so the questions test the method, not the learner's numbers.
+Slips in the brief that the explanations state:
+- "For T4 GPU, load in bfloat16": Turing has no native bf16; use fp16 on a T4 (CS-3 slide 22 says so too). bf16 and fp16 are both 2 bytes.
+- "Starting loss ≈ 10.8 means random init": 10.8 = ln(50,257), GPT-2's vocabulary. For Qwen2.5 (151,936) a random start is ≈ 11.9.
+- "Wrap each document with BOS": Qwen2.5's tokenizer has no BOS token; use <|endoftext|> as the separator.
+- Adapter C (r 32, α 32) has α/r = 1 while A and B have 2, so "high capacity" also halves the update scale.
+- Part B's {instruction, response} rows differ from the lecture's {instruction, input, output, ...} schema; both are schema-layer records rendered by the chat template.
