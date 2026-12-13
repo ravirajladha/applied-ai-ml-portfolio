@@ -1,0 +1,25 @@
+# LLM Assignment 1A: library versions the solution was tested with.
+# GPU server: install a CUDA build of torch first (https://pytorch.org/get-started/locally/), then:
+#     pip install -r requirements.txt
+# Minimum versions the notebook needs: transformers>=4.56, peft>=0.17, trl>=0.21, datasets>=3.0.
+# BITS virtual lab (Kubeflow): run setup_kubeflow.sh instead; it pins torch 2.6.0+cu124 and fixes the image's packages.
+torch>=2.6                # trl 1.19 needs torch >= 2.6
+transformers==5.27.0
+peft==0.22.0
+trl==1.19.0
+datasets==5.2.0
+accelerate==1.16.0
+bitsandbytes==0.50.2      # 4-bit NF4 (QLoRA); needs a CUDA GPU to be fast
+pymupdf==2.2
+langdetect==1.0.9
+numpy>=1.26
+pandas>=2.2
+pyarrow>=15
+matplotlib>=3.8
+brotli>=1.2               # older Brotli breaks huggingface_hub 2.x downloads
+jinja2>=3.1.6             # transformers' apply_chat_template refuses older versions
+# headless runner (run.py)
+nbclient>=0.10
+nbconvert>=7.16
+nbformat>=5.10
+ipykernel>=6.29

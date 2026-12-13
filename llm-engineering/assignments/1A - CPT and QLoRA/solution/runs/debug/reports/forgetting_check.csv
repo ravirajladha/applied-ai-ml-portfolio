@@ -1,0 +1,4 @@
+prompt,base_model,cpt_model,base has fact,cpt has fact,verdict
+The capital of France is,"Paris. It was founded in 843 by Charles Martel, a French king who conquered the Roman Empire and made it his own. The","Paris. It was founded in 843 by Charles Martel, a French king who made it his capital after the Norman Conquest. The",True,True,Retained
+Water boils at,212°F and ice melts at -30°F. What is the minimum temperature in Fahrenheit for which a mixture of 50 pounds,212°F and ice melts at -30°F. What is the minimum temperature in Fahrenheit for which a mixture of 50 pounds,True,True,Retained
+The speed of light is approximately,"300,000 kilometers per second. If the distance between two stars in space is measured to be 150 million kilometers","300,000 kilometers per second. If the distance between two stars in space is 150 million kilometers, how long",True,True,Retained

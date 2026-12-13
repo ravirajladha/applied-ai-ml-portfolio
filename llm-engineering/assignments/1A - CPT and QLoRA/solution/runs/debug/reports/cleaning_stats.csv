@@ -1,0 +1,6 @@
+step,documents,pages,words,pages_removed,% of raw pages removed
+0 raw extracted (after normalising),25,4864,1170957,0,0.0
+1 length filter,25,4641,1167068,223,4.6
+2 boilerplate/TOC filter,25,4510,1089447,131,2.7
+3 exact deduplication,25,4459,1077344,51,1.0
+4 language filter (en),25,4457,1077143,2,0.0

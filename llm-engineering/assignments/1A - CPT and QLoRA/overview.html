@@ -1,0 +1,880 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Assignment 1A · Mission overview</title>
+<style>
+:root{--bg:#f4f6fb;--panel:#fff;--ink:#0f172a;--muted:#64748b;--edge:#e2e8f0;
+--b:#3b82f6;--v:#8b5cf6;--g:#10b981;--y:#f59e0b;--r:#ef4444;--c:#06b6d4;--p:#ec4899;--s:#64748b;
+--shadow:0 8px 26px rgba(15,23,42,.08),0 1px 3px rgba(15,23,42,.05)}
+@media (prefers-color-scheme:dark){:root{--bg:#0b1120;--panel:#151d2e;--ink:#e8eefc;--muted:#94a3b8;--edge:#26324a;--shadow:0 8px 26px rgba(0,0,0,.4)}}
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--ink);line-height:1.6}
+.wrap{max-width:1100px;margin:0 auto;padding:24px 18px 60px}
+.hero{border-radius:22px;padding:26px 28px;color:#fff;background:linear-gradient(120deg,#3b82f6,#8b5cf6 45%,#ec4899);box-shadow:var(--shadow)}
+.hero h1{margin:0 0 6px;font-size:28px}
+.hero p{margin:0;opacity:.95;max-width:760px}
+.tags{margin-top:12px;display:flex;gap:8px;flex-wrap:wrap}
+.tag{background:rgba(255,255,255,.2);padding:4px 11px;border-radius:99px;font-size:13px;font-weight:600}
+/* tabs */
+.tabs{position:sticky;top:0;z-index:5;display:flex;gap:6px;flex-wrap:wrap;margin:18px 0 6px;padding:8px;background:var(--panel);border:1px solid var(--edge);border-radius:16px;box-shadow:var(--shadow)}
+.tab{border:0;background:transparent;color:var(--muted);font-weight:700;font-size:15px;padding:9px 16px;border-radius:11px;cursor:pointer}
+.tab:hover{background:var(--bg)}
+.tab.on{color:#fff}
+.tab[data-t=home].on{background:var(--b)} .tab[data-t=a].on{background:var(--g)} .tab[data-t=b].on{background:var(--p)}
+.tab[data-t=team].on{background:var(--v)} .tab[data-t=log].on{background:var(--y)}
+.pane{display:none} .pane.on{display:block}
+.grid{display:grid;gap:16px}
+.g4{grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}
+.g3{grid-template-columns:repeat(auto-fit,minmax(260px,1fr))}
+.g2{grid-template-columns:repeat(auto-fit,minmax(320px,1fr))}
+.card{background:var(--panel);border:1px solid var(--edge);border-radius:18px;padding:18px 20px;box-shadow:var(--shadow)}
+h2{margin:34px 0 12px;font-size:22px;display:flex;align-items:center;gap:10px}
+h2 .n{display:inline-grid;place-items:center;min-width:32px;height:32px;padding:0 6px;border-radius:10px;color:#fff;font-size:15px}
+h3{margin:0 0 6px}
+.stat{font-size:32px;font-weight:800;line-height:1.1}
+.lbl{color:var(--muted);font-size:13px;font-weight:600;text-transform:uppercase;letter-spacing:.04em}
+.mut{color:var(--muted);font-size:14px}
+.bar{height:12px;border-radius:99px;background:var(--edge);overflow:hidden;margin-top:10px}
+.bar i{display:block;height:100%;background:linear-gradient(90deg,var(--g),var(--c));width:0;transition:width .4s}
+.alert{border-left:6px solid var(--y);background:color-mix(in srgb,var(--y) 12%,var(--panel))}
+.tip{border-left:6px solid var(--c);background:color-mix(in srgb,var(--c) 10%,var(--panel))}
+/* pipeline */
+.pipe{display:flex;flex-wrap:wrap;gap:10px;align-items:stretch}
+.stage{flex:1 1 120px;border-radius:14px;padding:12px;color:#fff;cursor:pointer;transition:transform .15s;min-height:88px;border:3px solid transparent}
+.stage:hover{transform:translateY(-3px)}
+.stage.on{border-color:var(--ink);box-shadow:0 10px 24px rgba(0,0,0,.25)}
+.stage b{display:block;font-size:15px} .stage small{opacity:.92;font-size:12.5px}
+.arrow{align-self:center;color:var(--muted);font-size:20px}
+#stageInfo{margin-top:14px;min-height:120px}
+.kv{display:grid;grid-template-columns:130px 1fr;gap:6px 12px;font-size:14.5px}
+.kv>div:nth-child(odd){color:var(--muted);font-weight:600}
+/* todos */
+.todo{display:flex;gap:12px;align-items:flex-start;padding:10px 12px;border-radius:12px;border:1px solid var(--edge);margin-bottom:8px;cursor:pointer;background:var(--panel)}
+.todo:hover{background:color-mix(in srgb,var(--b) 6%,var(--panel))}
+.todo .box{flex:0 0 24px;height:24px;border-radius:7px;border:2px solid var(--muted);display:grid;place-items:center;font-weight:900;color:#fff}
+.todo.done .box{background:var(--g);border-color:var(--g)}
+.todo.done .t{text-decoration:line-through;opacity:.6}
+.num{font-weight:800;font-size:13px;padding:2px 8px;border-radius:7px;color:#fff;white-space:nowrap}
+.todo .t{font-size:14.5px}
+code{background:color-mix(in srgb,var(--v) 12%,transparent);padding:1px 6px;border-radius:6px;font-family:ui-monospace,Consolas,monospace;font-size:.92em}
+pre{background:#0f172a;color:#e2e8f0;padding:12px 14px;border-radius:12px;overflow:auto;font-size:13px;line-height:1.5}
+pre .k{color:#f472b6} pre .c{color:#94a3b8} pre .s{color:#86efac}
+.marks{display:flex;height:46px;border-radius:12px;overflow:hidden;font-weight:700;color:#fff;font-size:13px}
+.marks div{display:grid;place-items:center;text-align:center;padding:0 4px}
+table{width:100%;border-collapse:collapse;font-size:14.5px}
+th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--edge);vertical-align:top}
+th{color:var(--muted);font-size:12.5px;text-transform:uppercase;letter-spacing:.04em}
+tr.today td{background:color-mix(in srgb,var(--b) 12%,transparent)}
+.pill{display:inline-block;padding:2px 9px;border-radius:99px;font-size:12px;font-weight:700;color:#fff;white-space:nowrap}
+.flip{cursor:pointer;min-height:130px}
+.flip .back{display:none;color:var(--muted)} .flip.show .back{display:block} .flip.show .hint{display:none}
+.hint{color:var(--b);font-size:13px;font-weight:600;margin-top:6px}
+.btn{border:0;border-radius:10px;padding:8px 14px;font-weight:700;cursor:pointer;color:#fff;background:var(--b)}
+.btn.ghost{background:transparent;color:var(--muted);border:1px solid var(--edge)}
+/* deep dive */
+details.deep{background:var(--panel);border:1px solid var(--edge);border-radius:18px;box-shadow:var(--shadow);margin-bottom:14px;overflow:hidden}
+details.deep>summary{list-style:none;cursor:pointer;padding:16px 20px;display:flex;align-items:center;gap:12px;font-weight:800;font-size:17px}
+details.deep>summary::-webkit-details-marker{display:none}
+details.deep>summary .chev{margin-left:auto;transition:transform .2s;color:var(--muted)}
+details.deep[open]>summary .chev{transform:rotate(90deg)}
+details.deep>summary .badge{color:#fff;border-radius:10px;padding:4px 10px;font-size:13px}
+.deepbody{padding:0 20px 18px}
+.blk{border-radius:14px;padding:12px 14px;margin:10px 0}
+.blk h4{margin:0 0 4px;font-size:13px;text-transform:uppercase;letter-spacing:.05em}
+.blk.plain{background:color-mix(in srgb,var(--b) 9%,var(--panel))} .blk.plain h4{color:var(--b)}
+.blk.why{background:color-mix(in srgb,var(--v) 9%,var(--panel))} .blk.why h4{color:var(--v)}
+.blk.how{background:color-mix(in srgb,var(--g) 9%,var(--panel))} .blk.how h4{color:var(--g)}
+.blk.num{background:color-mix(in srgb,var(--c) 9%,var(--panel))} .blk.num h4{color:var(--c)}
+.blk.trap{background:color-mix(in srgb,var(--r) 9%,var(--panel))} .blk.trap h4{color:var(--r)}
+.blk.inf{background:color-mix(in srgb,var(--y) 11%,var(--panel))} .blk.inf h4{color:#b45309}
+.blk.viva{background:color-mix(in srgb,var(--p) 9%,var(--panel))} .blk.viva h4{color:var(--p)}
+.blk ul{margin:4px 0;padding-left:20px} .blk p{margin:4px 0}
+.mini{display:flex;gap:4px;flex-wrap:wrap;margin:8px 0}
+.mini span{padding:3px 7px;border-radius:6px;font-family:ui-monospace,Consolas,monospace;font-size:12px;color:#fff}
+/* team */
+.member{border-top:6px solid}
+.member input{font:inherit;font-weight:800;font-size:18px;border:0;border-bottom:2px dashed var(--edge);background:transparent;color:var(--ink);width:100%;padding:2px 0}
+.member ul{padding-left:18px;margin:8px 0}
+.handoff td:first-child{font-family:ui-monospace,Consolas,monospace;font-size:13px}
+.logrow td:first-child{white-space:nowrap;font-weight:700}
+/* story tab */
+.tab[data-t=start].on{background:linear-gradient(90deg,#06b6d4,#3b82f6)} .tab[data-t=gloss].on{background:var(--c)}
+.tab[data-t=story].on{background:linear-gradient(90deg,#f59e0b,#ec4899)}
+.story{max-width:760px;margin:22px auto 0}
+.scene{background:var(--panel);border:1px solid var(--edge);border-radius:24px;box-shadow:var(--shadow);padding:22px 24px;min-height:430px;animation:pop .45s ease}
+@keyframes pop{from{opacity:0;transform:translateY(14px) scale(.98)}to{opacity:1;transform:none}}
+.scene .chap{font-weight:800;font-size:13px;letter-spacing:.06em;text-transform:uppercase}
+.scene h3{font-size:24px;margin:4px 0 10px}
+.scene p.big{font-size:18px;line-height:1.65;margin:8px 0}
+.stagebox{height:150px;border-radius:18px;margin:14px 0;position:relative;overflow:hidden;display:flex;align-items:center;justify-content:center;gap:10px;font-size:44px}
+.word{display:inline-block;font-size:20px;font-weight:700;padding:6px 12px;border-radius:12px;color:#fff;opacity:0;animation:fadein .5s forwards}
+@keyframes fadein{to{opacity:1}}
+@keyframes bob{50%{transform:translateY(-8px)}}
+@keyframes fall{0%{transform:translateY(-60px);opacity:0}20%{opacity:1}100%{transform:translateY(90px) rotate(40deg);opacity:0}}
+@keyframes slide{from{transform:translateX(-120%)}to{transform:translateX(120%)}}
+@keyframes shrink{50%{transform:scale(.55)}}
+@keyframes blink{50%{opacity:.25}}
+@keyframes grow{from{width:95%}to{width:var(--w)}}
+.bob{display:inline-block;animation:bob 1.6s ease-in-out infinite}
+.chip{display:inline-block;background:color-mix(in srgb,var(--v) 14%,var(--panel));color:var(--v);border-radius:99px;padding:3px 11px;font-size:13.5px;font-weight:700;margin:3px 4px 0 0}
+.chip b{color:var(--ink)}
+.check{margin-top:14px;border-radius:14px;padding:12px 14px;background:color-mix(in srgb,var(--y) 13%,var(--panel));cursor:pointer}
+.check .ans{display:none;margin-top:6px;color:var(--muted)} .check.show .ans{display:block} .check.show .tap{display:none}
+.nav{display:flex;align-items:center;justify-content:space-between;margin-top:16px;gap:10px}
+.dots{display:flex;gap:6px} .dots i{width:11px;height:11px;border-radius:50%;background:var(--edge);cursor:pointer} .dots i.on{background:var(--p)}
+.meter{height:22px;border-radius:99px;background:var(--edge);overflow:hidden;width:80%}
+.meter i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,#ef4444,#f59e0b,#10b981);animation:grow 3s ease-in-out infinite alternate}
+.hook{font-size:17px;font-weight:600;color:var(--muted);margin:0 0 4px}
+.tiny{font-size:11.5px;font-weight:700;color:var(--muted)}
+.stagebox{height:auto;min-height:170px;padding:14px;flex-wrap:wrap}
+.hbars{width:70%}
+.hb{display:grid;grid-template-columns:120px 1fr 60px;gap:8px;align-items:center;font-size:13px;font-weight:700;margin:4px 0}
+.hb div{height:14px;background:var(--edge);border-radius:99px;overflow:hidden}
+.hb i{display:block;height:100%;width:0;border-radius:99px;animation:barin 1s forwards}
+@keyframes barin{to{width:var(--w)}}
+.funnel{width:70%}
+.flow,.teamflow{display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:center;font-size:40px}
+.pipe2{width:44px;height:6px;background:var(--edge);border-radius:99px;position:relative;overflow:hidden}
+.pipe2 i{position:absolute;top:0;left:-30%;width:30%;height:100%;background:var(--p);border-radius:99px;animation:run 1.8s linear infinite}
+@keyframes run{to{left:100%}}
+.morph{display:flex;gap:6px}
+.mtok{position:relative;display:inline-grid;min-width:72px;height:36px;border-radius:10px;background:#06b6d4;color:#fff;font:700 14px ui-monospace,Consolas,monospace;place-items:center}
+.mtok em,.mtok strong{grid-area:1/1;font-style:normal;animation:swapA 4s infinite;animation-delay:inherit}
+.mtok strong{animation-name:swapB;opacity:0}
+@keyframes swapA{0%,40%{opacity:1}50%,90%{opacity:0}100%{opacity:1}}
+@keyframes swapB{0%,40%{opacity:0}50%,90%{opacity:1}100%{opacity:0}}
+.car{display:inline-block;font:700 12px ui-monospace,monospace;background:#0891b2;color:#fff;border-radius:6px;padding:8px 8px;margin-left:4px;vertical-align:middle}
+.layers{display:flex;flex-direction:column-reverse;gap:2px;width:120px;margin-right:18px}
+.layers i{display:block;height:4px;border-radius:3px;background:#10b981;opacity:.25;animation:lay 1.7s infinite}
+@keyframes lay{0%,100%{opacity:.25}10%{opacity:1;transform:scaleX(1.12)}}
+svg{color:var(--ink)}
+.draw{stroke-dasharray:420;stroke-dashoffset:420;animation:draw 3.5s ease-out infinite}
+@keyframes draw{70%,100%{stroke-dashoffset:0}}
+.dot{opacity:0;animation:fadeLoop 3.5s infinite}
+@keyframes fadeLoop{0%,55%{opacity:0}70%,100%{opacity:1}}
+.pop{animation:popin .45s both}
+@keyframes popin{from{opacity:0;transform:scale(.6)}to{opacity:1;transform:none}}
+.flipcard{width:230px;height:120px;perspective:700px;margin-right:16px}
+.fc-in{position:relative;width:100%;height:100%;transform-style:preserve-3d;animation:flip 5s infinite}
+@keyframes flip{0%,40%{transform:rotateY(0)}50%,90%{transform:rotateY(180deg)}100%{transform:rotateY(360deg)}}
+.fc{position:absolute;inset:0;backface-visibility:hidden;border-radius:14px;color:#fff;font-size:15px;font-weight:800;padding:12px;line-height:1.35}
+.fc small{font-weight:500;font-size:13px}
+.fc.f{background:#8b5cf6} .fc.b{background:#10b981;transform:rotateY(180deg)}
+.lora{display:flex;align-items:center;gap:8px;margin-right:18px}
+.Wm{width:96px;height:96px;border-radius:10px;background:repeating-linear-gradient(45deg,#93c5fd 0 6px,#bfdbfe 6px 12px);color:#1e3a8a;font:800 22px system-ui;display:grid;place-items:center;text-align:center;line-height:1.1}
+.Wm small{font-size:10px}
+.Bm,.Am{background:#ec4899;color:#fff;font:800 15px system-ui;display:grid;place-items:center;border-radius:6px;animation:popin .6s both,glow 1.6s 1s infinite}
+.Bm{width:22px;height:96px} .Am{width:96px;height:22px;animation-delay:.3s,1.3s}
+@keyframes glow{50%{box-shadow:0 0 14px #ec4899}}
+.squish{display:inline-block;animation:shrink 2.4s ease-in-out infinite}
+.three{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;width:100%;font-size:34px;text-align:center}
+.type{font:600 13px ui-monospace,Consolas,monospace;white-space:nowrap;overflow:hidden;width:0;margin:6px auto 0;border-right:2px solid var(--p);animation:typing 2s steps(22) forwards,blink 1s infinite}
+@keyframes typing{to{width:calc(var(--n)*1ch)}}
+.boxes{display:flex;gap:12px;flex-wrap:wrap;justify-content:center}
+.boxes div{width:130px;height:110px;border-radius:16px;background:var(--panel);border:2px solid var(--g);display:grid;place-items:center;font-size:36px;text-align:center}
+.boxes small{font-size:12px;font-weight:700;display:block}
+.tcol{display:flex;flex-direction:column;gap:2px;align-items:flex-start;font-size:14px;background:var(--panel);border:2px solid;border-radius:14px;padding:10px 12px;min-width:150px}
+.tcol small{font-size:12.5px;color:var(--muted)}
+.kwgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:8px;margin-top:6px}
+.kw{background:var(--bg);border:1px solid var(--edge);border-left:5px solid;border-radius:10px;padding:7px 10px;display:flex;flex-direction:column}
+.kw b{font-size:14px} .kw span{font-size:13px;color:var(--muted)}
+.kw.lit{background:color-mix(in srgb,var(--p) 16%,var(--panel));transform:scale(1.04);box-shadow:0 6px 18px rgba(236,72,153,.25);transition:all .25s}
+.kw{transition:all .25s}
+.check.lit{outline:3px solid var(--y);animation:blink 1.2s 2}
+.spin{display:inline-block;font-size:44px;animation:spin 2.4s ease-in-out infinite}
+@keyframes spin{0%,100%{transform:rotate(-40deg)}50%{transform:rotate(60deg)}}
+.cells{display:flex;flex-direction:column;gap:7px;width:90%}
+.cellm{background:var(--panel);border:1px solid var(--edge);border-left:5px solid var(--g);border-radius:9px;padding:7px 10px;font:600 13.5px ui-monospace,Consolas,monospace;display:flex;gap:10px;align-items:center}
+.cellm.inf{border-left-color:var(--y);font-family:system-ui;font-style:italic}
+.cellm .ok{color:var(--g);margin-left:auto}
+.typing2{color:var(--v);white-space:nowrap;overflow:hidden;width:0;border-right:2px solid var(--v);animation:typing 1.4s 1s steps(15) forwards}
+.typing2{--n:15}
+#p-story:fullscreen{background:var(--bg);overflow:auto;padding:20px}
+#p-story:fullscreen .story{max-width:1000px}
+footer{margin-top:40px;color:var(--muted);font-size:13px;text-align:center}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<div class="hero">
+  <h1>🛠️ Assignment 1A: turn a general LLM into a Linux helpdesk expert</h1>
+  <p>A small pretrained model (Qwen2.5-0.5B) <b>reads</b> Linux admin manuals (Part A, CPT), then <b>learns to answer questions</b> through a small LoRA adapter on a 4-bit copy of itself (Part B, QLoRA).</p>
+  <div class="tags"><span class="tag">15 marks</span><span class="tag">Variant 5 · IT Helpdesk</span><span class="tag">Colab T4 (free)</span><span class="tag">Team of 3</span><span class="tag">Due Sat 19-Dec</span></div>
+</div>
+
+<nav class="tabs" id="tabs">
+  <button class="tab on" data-t="start">🧭 Start here</button>
+  <button class="tab" data-t="story">🧒 Story</button>
+  <button class="tab" data-t="home">🏠 Overview</button>
+  <button class="tab" data-t="a">🅰️ Part A deep dive</button>
+  <button class="tab" data-t="b">🅱️ Part B deep dive</button>
+  <button class="tab" data-t="team">👥 Teamwork</button>
+  <button class="tab" data-t="gloss">📖 Glossary</button>
+</nav>
+
+<!-- ============================== START HERE ============================== -->
+<section class="pane on" id="p-start">
+<div class="card" style="margin-top:20px;border-left:6px solid var(--c)">
+  <h3 style="font-size:21px">👋 New here? Read this first (2 minutes)</h3>
+  <p style="margin:0">This page is a <b>complete, beginner-friendly guide to LLM Assignment 1A</b>. It's here so the whole team understands the assignment <i>before</i> we split the work. No installs, no login and no internet needed: it all runs inside this one file. Nothing you click here changes anything for anyone else.</p>
+</div>
+
+<h2><span class="n" style="background:var(--p)">📜</span>The story behind this assignment</h2>
+<div class="grid g2">
+  <div class="card"><h3>🏫 The course</h3><p class="mut" style="margin:0"><b>LLM Engineering</b> (Large Language Models for Generative AI). Assignment 1 is worth <b>15 marks</b> and we chose option <b>1A</b>. The same cleaned data is reused in Assignment 2, so doing it well now pays off later.</p></div>
+  <div class="card"><h3>🎯 The task in one line</h3><p class="mut" style="margin:0">Take a small, general AI model and turn it into an <b>IT helpdesk assistant</b> for Linux. First it <b>reads</b> Linux manuals (Part A), then it <b>practises answering</b> questions (Part B).</p></div>
+  <div class="card"><h3>🌍 Why companies do this</h3><p class="mut" style="margin:0">Banks, hospitals and IT teams want assistants that know <i>their</i> documents. Big general chatbots are costly, may not know internal docs, and sending private data outside is risky. A <b>small model trained on your own documents</b> is cheap, private and focused. That's exactly our pipeline.</p></div>
+  <div class="card"><h3>🏁 What we end up with</h3><p class="mut" style="margin:0">A notebook that goes from <b>25 raw PDFs</b> to a model that answers Linux questions, with proof: a loss curve, a perplexity drop, a forgetting check and a before/after comparison. It's also a strong <b>interview story</b> for every one of us.</p></div>
+</div>
+
+<h2><span class="n" style="background:var(--g)">🗺️</span>Your reading path (about 60 minutes in total)</h2>
+<div class="grid g4" id="path"></div>
+
+<h2><span class="n" style="background:var(--v)">🧭</span>How to explore each tab</h2>
+<div class="card" style="padding:6px 10px">
+<table>
+ <thead><tr><th>Tab</th><th>What's inside</th><th>What to click / try</th></tr></thead>
+ <tbody>
+  <tr><td><b>🧭 Start here</b></td><td>This page: background, reading path, help</td><td>The coloured reading-path cards jump to each tab</td></tr>
+  <tr><td><b>🧒 Story</b></td><td>21 animated slides that explain the whole assignment simply</td><td><b>Next →</b> or the keyboard arrows · tap each 🤔 yellow box <i>after</i> guessing · 🎵 Music for background music · ⛶ Present for full screen · ▶ Autoplay</td></tr>
+  <tr><td><b>🏠 Overview</b></td><td>The pipeline, where the marks are, the 17 blanks, key ideas, the skip list, the interview answer</td><td>Click a <b>coloured pipeline stage</b> to see its details · click a TODO to tick it (saved only in your browser) · tap the idea cards to flip them</td></tr>
+  <tr><td><b>🅰️ Part A deep dive</b></td><td>Steps 1–5 explained properly</td><td>Click a step's title bar to open or close it. Each step has 7 coloured boxes: plain words → why → how → numbers → traps → what to write → viva question</td></tr>
+  <tr><td><b>🅱️ Part B deep dive</b></td><td>B1–B3: dataset, QLoRA, comparison</td><td>The same fold-out cards as Part A</td></tr>
+  <tr><td><b>👥 Teamwork</b></td><td>How we work together: one folder, one notebook, key dates</td><td>Read it once</td></tr>
+  <tr><td><b>📖 Glossary</b></td><td>Every new word in one place</td><td>Type in the <b>search box</b> to filter</td></tr>
+ </tbody>
+</table>
+</div>
+
+<h2><span class="n" style="background:var(--y)">🎮</span>Controls cheat-sheet</h2>
+<div class="grid g4">
+  <div class="card"><b>→ / ←</b><div class="mut">next or previous slide in the Story tab</div></div>
+  <div class="card"><b>🤔 yellow box</b><div class="mut">guess first, then tap to reveal the answer</div></div>
+  <div class="card"><b>🎵 Music</b><div class="mut">optional background music, one mood per slide, with a volume slider</div></div>
+  <div class="card"><b>⛶ Present</b><div class="mut">full screen, good for a screen-share</div></div>
+  <div class="card"><b>▶ Autoplay</b><div class="mut">moves to the next slide every 11 s</div></div>
+  <div class="card"><b>▶ fold-out bars</b><div class="mut">in the deep-dive tabs, click to open or close</div></div>
+  <div class="card"><b>✓ ticks</b><div class="mut">TODO ticks are saved only in <i>your</i> browser</div></div>
+  <div class="card"><b>🔗 links</b><div class="mut">blue links jump to another tab</div></div>
+</div>
+
+<h2><span class="n" style="background:var(--r)">❓</span>FAQ for first-timers</h2>
+<div class="grid g2" id="faq"></div>
+</section>
+
+<!-- ============================== STORY ============================== -->
+<section class="pane" id="p-story">
+<div class="story">
+  <div id="scene"></div>
+  <div class="nav">
+    <button class="btn ghost" id="prevB">← Back</button>
+    <div class="dots" id="dots"></div>
+    <span style="display:flex;gap:6px"><button class="btn ghost" id="musicB">🔇 Music off</button><input type="range" id="volR" min="0" max="100" value="50" style="display:none;width:80px" title="music volume"><button class="btn ghost" id="autoB">▶ Autoplay</button><button class="btn ghost" id="fullB">⛶ Present</button><button class="btn" id="nextB" style="background:var(--p)">Next →</button></span>
+  </div>
+  <p class="mut" style="text-align:center;margin-top:14px">🎵 Music: each slide has its own mood, with pops and chimes synced to the animations · ▶ Autoplay changes slide every 11 s · 21 slides · keywords from the assignment · 👤 tag = who owns that step · ← → keys · ⛶ Present for the team call</p>
+</div>
+</section>
+
+<!-- ============================== OVERVIEW ============================== -->
+<section class="pane" id="p-home">
+<h2><span class="n" style="background:var(--y)">!</span>Where we are</h2>
+<div class="grid g4">
+  <div class="card"><div class="lbl">Templates built</div><div class="stat" style="color:var(--g)">14-Nov ✓</div><div class="mut">explainer, notebook and guide, all pushed</div></div>
+  <div class="card"><div class="lbl">TODOs done</div><div class="stat" style="color:var(--b)"><span id="doneN">0</span> / 17</div><div class="bar"><i id="doneBar"></i></div></div>
+  <div class="card"><div class="lbl">Steps finished</div><div class="stat" style="color:var(--r)" id="stepsDone">0 / 8</div><div class="mut" id="stepsNote">no cells run yet, so nothing is trained</div></div>
+  <div class="card"><div class="lbl">Days to deadline</div><div class="stat" style="color:var(--p)" id="days">11</div><div class="mut">submit Sat 19-Dec</div></div>
+</div>
+<div class="card alert" style="margin-top:16px">
+  <b>Where we start:</b> the notebook is ready: all the boilerplate is written and only <b>17 short blanks</b> (mostly one line each) plus the written observations are left. Total GPU time is about an hour on free Colab. Very doable as a team before <b>Sat 19-Dec</b>.
+</div>
+
+<h2><span class="n" style="background:var(--b)">1</span>The whole pipeline in one strip (click a stage)</h2>
+<div class="card"><div class="pipe" id="pipe"></div><div id="stageInfo"></div></div>
+
+<h2><span class="n" style="background:var(--v)">2</span>Where the 15 marks are</h2>
+<div class="card">
+  <div class="marks">
+    <div style="flex:2;background:#3b82f6">Clean<br>2</div><div style="flex:2;background:#06b6d4">Tokenize<br>2</div>
+    <div style="flex:2;background:#10b981">Model<br>2</div><div style="flex:2;background:#f59e0b">Train<br>2</div>
+    <div style="flex:2;background:#ef4444">Eval<br>2</div><div style="flex:2;background:#8b5cf6">Data<br>2</div>
+    <div style="flex:2;background:#ec4899">QLoRA<br>2</div><div style="flex:1;background:#64748b">Eval<br>1</div>
+  </div>
+  <p class="mut" style="margin:12px 0 0">The first five blocks are <b>Part A (10)</b> and the last three are <b>Part B (5)</b>. The ✍️ <b>inference cells</b> (your written observations) are <b>mandatory in every step</b>. A step with correct code but no inference loses marks.</p>
+</div>
+
+<h2><span class="n" style="background:var(--g)">3</span>The 17 blanks (click to tick; it is saved in this browser)</h2>
+<div class="grid g2"><div id="todosA"></div><div id="todosB"></div></div>
+<button class="btn ghost" onclick="resetTodos()">Reset my ticks</button>
+
+<h2><span class="n" style="background:var(--c)">4</span>The 8 ideas, as SDE analogies (click to flip)</h2>
+<div class="grid g4" id="ideas"></div>
+
+<h2><span class="n" style="background:var(--r)">5</span>Skip list: zero marks, so don't spend time on these</h2>
+<div class="grid g4">
+  <div class="card">🚫 The optional multi-adapter routing extension</div>
+  <div class="card">🚫 Training adapters A and C (<b>B only</b>)</div>
+  <div class="card">🚫 An LLM-generated Q&amp;A set (the heuristic is enough)</div>
+  <div class="card">🚫 MinHash near-dedup (just <i>mention</i> it)</div>
+</div>
+
+<h2><span class="n" style="background:var(--s)">6</span>The interview angle (say it in one minute)</h2>
+<div class="card" style="border-left:6px solid var(--v)">
+  <p style="margin-top:0"><i>"I took Qwen2.5-0.5B and adapted it to IT helpdesk work in two stages. First, continual pre-training on about 25 cleaned Linux admin manuals: length, boilerplate, dedup and language filters, packed into 512-token blocks with EOS boundaries. Domain perplexity dropped by <b>[X]%</b>, and a side-by-side check on general facts showed no catastrophic forgetting. Then QLoRA: I froze a 4-bit NF4 copy and trained a rank-16 adapter on the q and v projections, about 0.2% of the parameters, on instruction pairs built from the manuals. The adapter answers in helpdesk style, while the base model just continues text."</i></p>
+  <p class="mut" style="margin-bottom:0"><b>SDE version:</b> CPT is like onboarding a new hire by having them read the whole internal wiki. LoRA is a small patch file on top of a read-only binary. 4-bit is like running a compressed build to save RAM.</p>
+</div>
+</section>
+
+<!-- ============================== PART A ============================== -->
+<section class="pane" id="p-a">
+<div class="card tip" style="margin-top:20px">
+  <b>How to read this tab:</b> open one step at a time. Each step goes in the same order:
+  <span class="pill" style="background:var(--b)">plain words</span>
+  <span class="pill" style="background:var(--v)">why</span>
+  <span class="pill" style="background:var(--g)">how the code does it</span>
+  <span class="pill" style="background:var(--c)">numbers to expect</span>
+  <span class="pill" style="background:var(--r)">traps</span>
+  <span class="pill" style="background:var(--y)">what to write ✍️</span>
+  <span class="pill" style="background:var(--p)">viva question</span>.
+  For the interactive demos, go to the matching <code>explainer.html</code> section.
+</div>
+<h2><span class="n" style="background:var(--g)">A</span>Part A: Continual Pre-Training (10 marks)</h2>
+<p class="mut" style="margin-top:-6px"><b>The one-sentence idea:</b> the model already knows English. We make it keep doing its original job, guessing the next token, but only on Linux manuals, so the domain words, commands and file paths become "normal" to it.</p>
+<div id="deepA"></div>
+</section>
+
+<!-- ============================== PART B ============================== -->
+<section class="pane" id="p-b">
+<div class="card tip" style="margin-top:20px">
+  <b>Why there is a Part B at all:</b> after Part A, the model <i>knows</i> Linux but still behaves like autocomplete. Ask "How do I open port 80?" and it may continue with "How do I open port 443? How do I…". Part B teaches it the <b>format</b> "question in, answer out", cheaply, by training a small adapter instead of the whole model.
+</div>
+<h2><span class="n" style="background:var(--p)">B</span>Part B: QLoRA instruction tuning (5 marks)</h2>
+<div id="deepB"></div>
+</section>
+
+<!-- ============================== TEAMWORK ============================== -->
+<section class="pane" id="p-team">
+<h2><span class="n" style="background:var(--v)">👥</span>How we work together</h2>
+<div class="card tip"><b>The idea:</b> first, <b>everyone understands the whole assignment</b> (that's what this page is for). Then we agree in the group chat who takes which part. Nothing is assigned yet.</div>
+<div class="grid g2" style="margin-top:16px">
+  <div class="card"><h3>📁 One shared Drive folder</h3><p class="mut" style="margin:0">The notebook saves everything to <code>MyDrive/llm_assignment_1a</code>. One of us creates that folder and shares it as <b>Editor</b>. Everyone else right-clicks it under "Shared with me" and chooses <b>Organize → Add shortcut → My Drive</b>. The same path then works in everyone's Colab, with no code changes.</p></div>
+  <div class="card"><h3>📓 One notebook, one submission</h3><p class="mut" style="margin:0">We submit <b>one</b> notebook with outputs from <b>one clean "Run all"</b>, plus its HTML export, the JSONL file and the corpus zip. Work in your own copy if you like, then we merge before the final run.</p></div>
+  <div class="card"><h3>🔗 The parts depend on each other</h3><p class="mut" style="margin:0">Part B needs the model trained in Part A, and training needs the cleaned data. So the early parts should finish early, and whoever is waiting can read ahead.</p></div>
+  <div class="card"><h3>☁️ Colab tips</h3><p class="mut" style="margin:0">Free Colab gives each Google account its own GPU quota. Choose <b>Runtime → Change runtime type → T4 GPU</b>. Disconnect when you're done. If it drops mid-way, nothing is lost: re-run the first setup cell and continue.</p></div>
+  <div class="card"><h3>💬 A short daily check-in</h3><p class="mut" style="margin:0">Three lines in the group each evening: <b>done</b> / <b>next</b> / <b>blocked</b>. A blocker gets fixed the same day.</p></div>
+  <div class="card alert"><h3>🎤 Everyone explains everything</h3><p style="margin:0">We split the <b>work</b>, not the <b>understanding</b>. In a viva, anyone can be asked about any part. Use the 🎤 viva questions in the Part A and Part B tabs to test yourself.</p></div>
+</div>
+<h2><span class="n" style="background:var(--p)">📅</span>Key dates</h2>
+<div class="card" style="padding:6px 10px"><table><thead><tr><th>When</th><th>What</th></tr></thead><tbody>
+  <tr><td><b>This week</b></td><td>Everyone reads this page (Story → Part A → Part B), and we agree on the split in the group chat</td></tr>
+  <tr><td><b>Around 13-Dec</b></td><td>Part A done: the model is trained and saved in the shared folder</td></tr>
+  <tr><td><b>Around 17-Dec</b></td><td>Part B done, everything merged, one full Run all, HTML exported</td></tr>
+  <tr><td><b>Sat 19-Dec</b></td><td>🚀 Submit</td></tr>
+</tbody></table></div>
+</section>
+
+<!-- ============================== GLOSSARY ============================== -->
+<section class="pane" id="p-gloss">
+<h2><span class="n" style="background:var(--c)">📖</span>Glossary: every new word, in plain English</h2>
+<input id="gq" placeholder="🔍 Search a word… (e.g. loss, LoRA, token)" style="width:100%;font:inherit;font-size:16px;padding:12px 16px;border-radius:14px;border:1px solid var(--edge);background:var(--panel);color:var(--ink);margin-bottom:14px">
+<div class="grid g3" id="glossary"></div>
+</section>
+
+<footer>Read in this order: 🧭 Start here → 🧒 Story → 🅰️ Part A → 🅱️ Part B → 👥 Teamwork · The notebook (<code>practice.ipynb</code>) and the interactive <code>explainer.html</code> come with the shared Drive folder</footer>
+</div>
+
+<script>
+/* ===================== STATE KEPT IN THE REPO (edit after each session) ===================== */
+const REPO_DONE_TODOS = [];      // TODO numbers verified done in the notebook
+const REPO_STEPS_DONE = 0;       // of 8 (Steps 1-5, B1-B3)
+const LOG = [ // kept for the author's own tracking, not shown on the page
+ ['08-Dec','Team guide shared: Start here, Story (21 slides), Overview, Part A/B deep dives, Teamwork, Glossary.'],
+];
+
+/* ===================== STORY (teen version, presentable) ===================== */
+const W=(t,c,d)=>`<span class="word" style="background:${c};animation-delay:${d}s">${t}</span>`;
+const bar=(lbl,w,c,d,val)=>`<div class="hb"><span>${lbl}</span><div><i style="--w:${w}%;background:${c};animation-delay:${d}s"></i></div><b>${val}</b></div>`;
+const bob=(e,d,lbl)=>`<span class="bob" style="animation-delay:${d}s;text-align:center">${e}${lbl?`<br><small class="tiny">${lbl}</small>`:''}</span>`;
+const OWN=['#3b82f6','#f59e0b','#ec4899'];
+const scenes=[
+ {c:'#ec4899',mood:'calm',chap:'Start here',title:'Welcome, team! 👋',own:null,marks:'',
+  hook:'About 15 minutes. No LLM background needed.',
+  stage:`<div class="flow">${bob('👋',0,'you')}<span class="pipe2"><i></i></span>${bob('📖',.2,'read 19 slides')}<span class="pipe2"><i style="animation-delay:.6s"></i></span>${bob('🧠',.4,'understand')}<span class="pipe2"><i style="animation-delay:1.2s"></i></span>${bob('🙋',.6,'pick a role')}</div>`,
+  kw:[['Next → / ← keys','move between slides'],['🤔 yellow box','guess first, then tap'],['🎵 Music button','optional background music'],['📖 Glossary tab','search any new word'],['Other tabs (top)','Overview, Part A, Part B, Team'],['The goal','understand, then split work']],
+  q:'What should you do before tapping a yellow box?',a:'Guess the answer in your head first. Guessing then checking is what makes it stick.'},
+ {c:'#3b82f6',mood:'curious',chap:'The robot',title:'An LLM = a next-word guessing machine 🤖',own:null,marks:'',
+  hook:'It sees words and bets on the next one.',
+  stage:`<div style="display:flex;flex-direction:column;gap:10px;align-items:center;width:100%">
+    <div>${W('The','#3b82f6',.1)}${W(' cat','#06b6d4',.4)}${W(' sat','#10b981',.7)}${W(' on','#f59e0b',1)}${W(' the','#8b5cf6',1.3)} <span class="word" style="background:#ec4899;animation:fadein .4s 3.2s forwards,blink 1s 3.6s infinite">mat</span></div>
+    <div class="hbars">${bar('mat',62,'#ec4899',1.6,'62%')}${bar('floor',21,'#8b5cf6',1.8,'21%')}${bar('sofa',9,'#06b6d4',2,'9%')}</div></div>`,
+  kw:[['LLM','large language model'],['token','a word-piece'],['next-token prediction','its only game'],['probability','a bet on each word'],['pretrained / base model','already read the internet'],['Qwen2.5-0.5B','our model, 0.5B params']],
+  q:'Where does "answering questions" come from if it only guesses next words?',a:'From training. Show it enough question → answer text and the most likely next words become the answer (that\'s Part B).'},
+
+ {c:'#8b5cf6',mood:'adventure',chap:'The mission',title:'Variant 5: IT Helpdesk assistant 🧑‍🔧',own:null,marks:'15 marks',
+  hook:'General robot → Linux expert → helpdesk answerer.',
+  stage:`<div class="flow">${bob('🤖',0,'base')}<span class="pipe2"><i></i></span>${bob('📚',.2,'Part A · CPT')}<span class="pipe2"><i style="animation-delay:.6s"></i></span>${bob('🃏',.4,'Part B · QLoRA')}<span class="pipe2"><i style="animation-delay:1.2s"></i></span>${bob('🧑‍🔧',.6,'helpdesk bot')}</div>`,
+  kw:[['Part A · CPT','continual pre-training, 10 marks'],['domain adaptation','learn Linux vocabulary'],['Part B · IFT/SFT','instruction fine-tuning, 5 marks'],['QLoRA','cheap fine-tuning trick'],['Enterprise Variant 5','IT helpdesk domain'],['Colab T4','free 16 GB GPU']],
+  q:'Why two parts and not just flashcards straight away?',a:'A learns WHAT (Linux knowledge); B learns HOW to behave (answer format). Knowledge first, manners second.'},
+
+ {c:'#06b6d4',mood:'adventure',chap:'Why it matters',title:'Why would a company do this? 🏢',own:null,marks:'',
+  hook:'Own documents + small model = cheap, private, focused.',
+  stage:`<div class="flow" style="font-size:36px">${bob('🏦',0,'bank')}${bob('🏥',.2,'hospital')}${bob('🖥️',.4,'IT support')}<span class="pipe2"><i></i></span>${bob('📄',.3,'their docs')}<span class="pipe2"><i style="animation-delay:.6s"></i></span>${bob('🤖',.5,'their own assistant')}</div>`,
+  kw:[['domain','a specialised topic (ours: Linux)'],['private data','stays inside the company'],['small model','cheap to run, fast'],['big chatbot','general, costly, external'],['our version','Linux manuals → helpdesk']],
+  q:'Why not just use a big public chatbot?',a:'It may not know internal documents, costs more at scale, and sending private data outside can break company rules.'},
+ {c:'#f59e0b',mood:'light',chap:'Basics',title:'Training vs using a model 🏋️ vs 🗣️',own:null,marks:'',
+  hook:'Training = studying. Inference = answering.',
+  stage:`<div style="display:flex;gap:16px;align-items:center;flex-wrap:wrap;justify-content:center"><span class="spin">🎛️</span><span class="spin" style="animation-delay:.3s">🎛️</span><span class="spin" style="animation-delay:.6s">🎛️</span>
+    <span style="font-size:15px;font-weight:700;line-height:1.8;text-align:left">🏋️ training: knobs <b style="color:#f59e0b">move</b><br>🗣️ inference: knobs <b style="color:#3b82f6">fixed</b><br>⚡ GPU: does the maths fast</span></div>`,
+  kw:[['weights / parameters','the knobs a model learns'],['training','adjust knobs using examples'],['inference','use the model, knobs fixed'],['fine-tuning','extra training on our data'],['GPU','thousands of sums at once'],['VRAM','GPU memory, T4 = 16 GB'],['epoch','one full pass over data'],['step','one knob update']],
+  q:'Why do we need a GPU and not just a laptop?',a:'Training is billions of multiplications. A GPU does thousands at once; a laptop CPU would take days.'},
+ {c:'#64748b',mood:'mysterious',chap:'Big picture',title:'Their training vs our training 📏',own:null,marks:'',
+  hook:'Its makers did the expensive part. We do the cheap last mile.',
+  stage:`<div style="width:80%">${bar('pre-training (by its makers)',100,'#64748b',.2,'trillions')}${bar('our CPT (Part A)',22,'#f59e0b',.8,'millions')}${bar('our QLoRA (Part B)',8,'#ec4899',1.4,'thousands')}<div class="tiny" style="text-align:center;margin-top:6px">tokens of text seen · bar lengths not to scale</div></div>`,
+  kw:[['pre-training','huge text, big GPU farms'],['CPT','our manuals, 1 free GPU'],['QLoRA','~2000 Q&A pairs'],['each stage','starts from the last one'],['our cost','₹0 on free Colab']],
+  q:'Why don\'t we train a model from scratch?',a:'From scratch needs trillions of tokens and lots of GPUs. Starting from a pretrained model, we only teach the last mile: Linux, then answering.'},
+ {c:'#06b6d4',mood:'techy',chap:'Basics',title:'Our toolkit 🧰',own:null,marks:'',
+  hook:'All free. All in the browser.',
+  stage:`<div class="boxes">${[['🐍','Python'],['📓','Jupyter notebook'],['☁️','Google Colab'],['🤗','Hugging Face'],['💾','Google Drive']].map(([e,t],i)=>`<div class="pop" style="animation-delay:${i*.25}s;width:110px;height:95px">${e}<small>${t}</small></div>`).join('')}</div>`,
+  kw:[['Python','the programming language'],['notebook (.ipynb)','code + notes in cells'],['Google Colab','free GPU notebook online'],['Hugging Face 🤗','where Qwen downloads from'],['transformers','load + train models'],['peft','LoRA adapters'],['trl · SFTTrainer','instruction fine-tuning'],['bitsandbytes','4-bit compression'],['Google Drive','saves work if Colab drops']],
+  q:'Colab disconnects halfway. Is everything lost?',a:'No. The notebook saves to Google Drive. Re-run the first setup cell, then continue from your step.'},
+ {c:'#10b981',mood:'playful',chap:'Basics',title:'How our notebook works 📓',own:null,marks:'',
+  hook:'Run top to bottom. Fill blanks. Write what you saw.',
+  stage:`<div class="cells">
+    <div class="cellm pop" style="animation-delay:.1s"><span>▶</span> Cell 0 · setup <b class="ok">✓</b></div>
+    <div class="cellm pop" style="animation-delay:.6s"><span>▶</span> <code># TODO 1</code> ________ <b class="typing2">page.get_text()</b></div>
+    <div class="cellm pop" style="animation-delay:1.4s"><span>✔</span> assert passed <b class="ok">✓</b></div>
+    <div class="cellm pop inf" style="animation-delay:2s"><span>✍️</span> Your inference: "the length filter removed most because…"</div></div>`,
+  kw:[['cell','one block of code or text'],['Shift + Enter','run the cell'],['# TODO','a blank you fill (17 total)'],['assert','auto-checker; red = fix TODO'],['✍️ inference cell','your written observations'],['outputs','results under each cell']],
+  q:'An assert turns red. What does it mean?',a:'The TODO above it isn\'t right yet. The error message names the TODO to fix.'},
+ {c:'#3b82f6',mood:'playful',chap:'Step 1 · Data',title:'Collect → extract → clean 🧹',own:null,marks:'2 marks',
+  hook:'25 PDFs in, only useful English pages out.',
+  stage:`<div class="funnel">
+    ${bar('raw pages',100,'#94a3b8',.1,'100%')}${bar('length filter',80,'#3b82f6',.5,'↓')}${bar('boilerplate / TOC',66,'#06b6d4',.9,'↓')}${bar('exact dedup',58,'#8b5cf6',1.3,'↓')}${bar('language = en',55,'#10b981',1.7,'✓ clean')}</div>
+    <span style="position:relative;width:60px;height:120px"><span style="position:absolute;animation:fall 2s infinite">📄</span><span style="position:absolute;left:24px;animation:fall 2s .8s infinite">🗑️</span></span>`,
+  kw:[['PyMuPDF (fitz)','PDF → text, per page'],['length filter','drop pages < 50 words'],['boilerplate filter','drop TOC, legal pages'],['exact dedup','md5 fingerprint, drop twins'],['language filter','langdetect, keep "en"'],['domain_corpus/*.txt','deliverable 4']],
+  q:'The assignment asks which filter mattered most. How do you find out?',a:'Look at the counts table: the filter with the biggest drop in pages is the answer. Then explain WHY for this corpus.'},
+
+ {c:'#06b6d4',mood:'train chug',chap:'Step 2 · Tokens',title:'Text → numbers → full train carriages 🚂',own:null,marks:'2 marks',
+  hook:'Same dictionary as the model; no empty seats.',
+  stage:`<div style="display:flex;flex-direction:column;gap:12px;align-items:center;width:100%">
+    <div class="morph">${['sudo','·dnf','·install','·httpd'].map((t,i)=>`<span class="mtok" style="animation-delay:${i*.25}s"><em>${t}</em><strong>${[18882,47593,4582,54320][i]}</strong></span>`).join('')}</div>
+    <div style="white-space:nowrap;animation:slide 6s linear infinite;font-size:34px">🚂<span class="car">512</span><span class="car">512</span><span class="car">512</span><span class="car">512</span></div></div>`,
+  kw:[['tokenizer','reuse the pretrained one'],['vocab','~151K word-pieces'],['BOS / EOS','<|endoftext|> marks doc edges'],['packing','concat all, cut equal'],['BLOCK_SIZE = 512','tokens per carriage'],['Parquet','saved table file']],
+  q:'Why NOT train our own tokenizer?',a:'The model\'s memory is indexed by its own token IDs. New IDs = scrambled meanings, like changing primary keys in a database.'},
+
+ {c:'#10b981',mood:'mysterious',chap:'Step 3 · Model',title:'Open the hood 🔧🧠',own:null,marks:'2 marks',
+  hook:'Count, inspect, take a "before" photo.',
+  stage:`<div class="layers">${Array.from({length:24},(_,i)=>`<i style="animation-delay:${i*.07}s"></i>`).join('')}</div>
+    <div style="font-size:15px;font-weight:700;line-height:1.7;text-align:left">🧱 24 layers<br>👀 14 heads · 2 KV<br>📏 hidden 896<br>🎯 lm_head = vocab<br><span style="animation:blink 1.2s infinite">📸 baseline</span></div>`,
+  kw:[['from_pretrained()','load trained weights'],['parameters','~494M knobs'],['decoder layers','24 stacked blocks'],['attention heads','14 (2 KV, GQA)'],['lm_head','one score per vocab word'],['baseline','3 answers before training']],
+  q:'What should lm_head\'s output size equal, and why?',a:'vocab_size: it gives one score per possible token, so it must cover the whole dictionary.'},
+
+ {c:'#f59e0b',mood:'building',chap:'Step 4 · Train',title:'CPT training: watch the loss fall 📉',own:null,marks:'2 marks',
+  hook:'Guess, check, nudge knobs. Repeat thousands of times.',
+  stage:`<svg viewBox="0 0 320 130" width="100%" height="130"><line x1="30" y1="110" x2="310" y2="110" stroke="currentColor" opacity=".3"/><line x1="30" y1="10" x2="30" y2="110" stroke="currentColor" opacity=".3"/>
+    <text x="34" y="20" font-size="10" fill="currentColor" opacity=".6">loss ~3</text><text x="250" y="125" font-size="10" fill="currentColor" opacity=".6">steps →</text>
+    <path class="draw" d="M30,22 C60,30 80,70 120,82 S200,92 300,94" fill="none" stroke="#f59e0b" stroke-width="4" stroke-linecap="round"/>
+    <circle class="dot" cx="160" cy="88" r="6" fill="#ef4444"/><text class="dot" x="150" y="76" font-size="11" fill="#ef4444" font-weight="700">plateau</text></svg>`,
+  kw:[['loss','cross-entropy "oops score"'],['start ≈ 2–4','pretrained = good'],['≈ 11.9','random = broken load'],['labels = input_ids','text is its own answer key'],['TrainerCallback','hook that records loss'],['LR 2e-5 · cosine · warmup','gentle nudges'],['batch 2×8 = 16','gradient accumulation'],['checkpoint','save cpt_model/']],
+  q:'Why such a tiny learning rate (2e-5)?',a:'The model already knows a lot. Big steps would overwrite it (forgetting). We nudge, not rebuild.'},
+
+ {c:'#ef4444',mood:'tense → solved',chap:'Step 5 · Evaluate',title:'Did it learn? Did it forget? 📝',own:null,marks:'2 marks',
+  hook:'Two tests: surprise score and memory check.',
+  stage:`<div style="width:55%">${bar('base PPL',90,'#94a3b8',.2,'😮 high')}${bar('CPT PPL',62,'#10b981',.8,'🙂 lower')}<div class="tiny" style="text-align:center;margin-top:4px">target: 10–40% drop</div></div>
+    <div style="font-size:15px;font-weight:700;line-height:1.9">🇫🇷 capital → Paris <span class="pop" style="color:#10b981">✓</span><br>💧 boils → 100 °C <span class="pop" style="color:#10b981;animation-delay:.4s">✓</span><br>💡 light → 3×10⁸ m/s <span class="pop" style="color:#10b981;animation-delay:.8s">✓</span></div>`,
+  kw:[['held-out 10%','docs never trained on'],['perplexity (PPL)','e^loss = surprise'],['% drop','(base − CPT) / base'],['catastrophic forgetting','new skill erases old'],['Retained / Degraded','your verdict column'],['fix','LR ÷10 or half steps']],
+  q:'Why measure on documents the model never saw?',a:'No peeking. Seen pages show memory, unseen pages show real learning, like an exam vs homework.'},
+
+ {c:'#10b981',mood:'adventure',chap:'Part A recap',title:'Part A done: what we have now ✅',own:null,marks:'10 marks',
+  hook:'A model that speaks Linux, but doesn\'t answer yet.',
+  stage:`<div class="flow" style="font-size:30px">${['🧹','🚂','📸','📖','📝'].map((e,i)=>`<span class="pop" style="animation-delay:${i*.3}s">${e}<b class="ok" style="font-size:16px">✓</b></span>`).join('')}<span class="pipe2"><i style="animation-delay:1.6s"></i></span>${bob('🤖📚',.2,'cpt_model/')}</div>`,
+  kw:[['cpt_model/','saved Linux-reading model'],['PPL went down','it learned the domain'],['facts Retained','it didn\'t forget'],['still rambles','continues text, no answers'],['next: Part B','teach it to answer']],
+  q:'Ask the CPT model "How do I restart nginx?". What might it do?',a:'Keep writing manual-style text or more questions instead of a clean answer. That\'s exactly why Part B exists.'},
+ {c:'#8b5cf6',mood:'light',chap:'B1 · Dataset',title:'Build instruction flashcards 🃏',own:null,marks:'2 marks',
+  hook:'Turn manual sections into Q → A pairs.',
+  stage:`<div class="flipcard"><div class="fc-in"><div class="fc f">❓ instruction<br><small>"How do I configure firewall zones on RHEL 9?"</small></div><div class="fc b">💬 response<br><small>"firewalld uses zones to define trust levels…"</small></div></div></div>
+    <div style="font-size:15px;font-weight:700;line-height:1.8">🃏 ~2000 pairs<br>🟢 80% train<br>🟣 20% eval</div>`,
+  kw:[['instruction','the user question'],['response','answer from the manual'],['JSONL','one JSON per line'],['heuristic method','heading → question'],['synthetic method','LLM writes pairs (+prompt)'],['grounded','no outside facts'],['80 / 20 split','train / eval counts']],
+  q:'What does "grounded" mean for a response?',a:'Every fact in the answer comes from our cleaned manuals, so we never teach the model made-up stuff.'},
+
+ {c:'#ec4899',mood:'techy',chap:'B2 · QLoRA',title:'Freeze + squish the brain, train a tiny add-on 🎒',own:null,marks:'2 marks',
+  hook:'Train ~0.2% of the knobs, not 100%.',
+  stage:`<div class="lora"><div class="Wm">W<br><small>❄️ frozen · 4-bit</small></div><span style="font-size:26px">+</span><div class="Bm">B</div><div class="Am">A</div></div>
+    <div style="font-size:15px;font-weight:700;line-height:1.8"><span class="squish">16-bit 🧠 → 4-bit</span><br>r = 16 · α = 32<br>q_proj + v_proj<br>~1.08M trainable</div>`,
+  kw:[['LoRA','W + B·A, only B, A learn'],['rank r','thinness of B and A'],['alpha (α)','strength, scale α/r'],['Adapter B','r16 · α32 · q,v (ours)'],['NF4 4-bit','compressed frozen base'],['bitsandbytes · peft','the libraries'],['SFTTrainer','supervised fine-tune loop'],['chat template','<|im_start|>user …']],
+  q:'Adapters A, B, C differ how? Why pick B?',a:'A = r8 (fast, may underfit), B = r16 (balanced), C = r32 + o_proj (best, most VRAM). B is the best trade-off on a free T4; the assignment needs only one.'},
+
+ {c:'#64748b',mood:'triumphant',chap:'B3 · Compare',title:'Same question, three robots 🏆',own:null,marks:'1 mark',
+  hook:'Base vs CPT vs CPT + adapter, side by side.',
+  stage:`<div class="three">
+    <div>${bob('🤖',0,'base')}<p class="type" style="--n:22">How do I? How do I…</p></div>
+    <div>${bob('🤖📚',.2,'CPT')}<p class="type" style="--n:22;animation-delay:1s">firewalld zones are…</p></div>
+    <div>${bob('🤖🎒',.4,'CPT + B')}<p class="type" style="--n:22;animation-delay:2s">1. Run firewall-cmd ✓</p></div></div>`,
+  kw:[['same 3 domain prompts','fair comparison'],['chat=True','wrap in chat template'],['greedy decoding','repeatable outputs'],['hallucination','confident made-up command'],['observations','what changed, and why']],
+  q:'CPT gave knowledge, the adapter gave… what?',a:'Behaviour: answering in a helpful format instead of rambling on.'},
+
+ {c:'#10b981',mood:'calm',chap:'Submit',title:'What we hand in 📦',own:null,marks:'',
+  hook:'4 files. Inferences in every step.',
+  stage:`<div class="boxes">${[['📓','notebook + outputs'],['🌐','HTML export'],['🃏','instruction_dataset.jsonl'],['📚','domain_corpus zip']].map(([e,t],i)=>`<div class="pop" style="animation-delay:${i*.3}s">${e}<small>${t}</small></div>`).join('')}</div>`,
+  kw:[['✍️ inference cells','mandatory, own words'],['one clean Run all','outputs from one run'],['nbconvert --to html','HTML export'],['deadline','Sat 19-Dec']],
+  q:'Correct code, empty inference cells: full marks?',a:'No. "Detailed inferences and justification are mandatory" is in the assignment for every step.'},
+
+ {c:'#8b5cf6',mood:'team anthem',chap:'Teamwork',title:'How we work as a team 👥',own:null,marks:'15 marks',
+  hook:'One folder. One notebook. One submission.',
+  stage:`<div class="flow">${bob('🙋',0,'')}${bob('🙋',.2,'')}${bob('🙋',.4,'')}<span class="pipe2"><i></i></span>${bob('📁',.2,'shared Drive')}<span class="pipe2"><i style="animation-delay:.6s"></i></span>${bob('📓',.4,'one notebook')}<span class="pipe2"><i style="animation-delay:1.2s"></i></span>${bob('🚀',.6,'submit')}</div>`,
+  kw:[['understand first','everyone reads this page'],['then split','agree in the group chat'],['shared Drive folder','same path for all'],['one clean Run all','outputs for submission'],['parts depend','Part B needs Part A'],['daily check-in','done / next / blocked']],
+  q:'Why should everyone understand every part, even ones they don\'t do?',a:'In a viva anyone can be asked anything, and it\'s also our interview story. We split the work, not the understanding.'},
+ {c:'#3b82f6',mood:'curious',chap:'Self-check',title:'Quick check: 6 questions 🧠',own:null,marks:'',
+  hook:'Guess, then tap. 5 out of 6 = ready.',
+  stage:`<div class="flow" style="font-size:44px">${bob('🧠',0)}${bob('❓',.2)}${bob('✅',.4)}</div>`,kw:[],
+  quiz:[['What does CPT stand for, and what does it do?','Continual Pre-Training: keep doing next-word training, but on our Linux manuals.'],
+   ['The training loss starts at about 11.9. Good or bad?','Bad. The pretrained weights did not load, so it is guessing randomly. A pretrained model starts at about 2–4.'],
+   ['What perplexity drop counts as a successful CPT run?','10–40% lower on the held-out text.'],
+   ['What is catastrophic forgetting, and how do we check it?','Learning Linux makes it forget general facts. We ask 3 general questions to both models and mark Retained or Degraded.'],
+   ['In QLoRA, what is frozen and what learns?','The base model is frozen (and compressed to 4-bit). Only the small LoRA adapter B·A learns, about 0.2% of the knobs.'],
+   ['Which adapter do we train, with which settings?','Adapter B: r = 16, alpha = 32, on q_proj and v_proj.']],
+  q:'',a:''},
+ {c:'#ec4899',mood:'team anthem',chap:'Your move',title:'Your next 3 steps 🚀',own:null,marks:'',
+  hook:'Do these today. About 30 minutes.',
+  stage:`<div class="boxes">${[['1️⃣','read Part A + Part B tabs'],['2️⃣','skim the 📖 Glossary'],['3️⃣','say in the group which part you\'d like']].map(([e,t],i)=>`<div class="pop" style="animation-delay:${i*.35}s;width:150px">${e}<small>${t}</small></div>`).join('')}</div>`,
+  kw:[['Part A / Part B tabs','deep dive for each step'],['📖 Glossary tab','every new word'],['👥 Teamwork tab','how we work, key dates'],['shared folder','notebook + data, coming'],['deadline','Sat 19-Dec'],['stuck?','ask the group, same day']],
+  q:'Which tab should you open when a word confuses you?',a:'📖 Glossary. Type the word in the search box.'}
+
+];
+const teamNames=()=>JSON.parse(localStorage.getItem('1a-members')||'null')||['Ravi','Member 2','Member 3'];
+function teamStage(){const n=teamNames();const cols=[
+  [n[0],'Data','Step 1 · Step 2 · B1','6 marks','corpus · parquet · JSONL'],
+  [n[1],'Model + training','Step 3 · Step 4','4 marks','cpt_model/'],
+  [n[2],'Eval + QLoRA + merge','Step 5 · B2 · B3','5 marks','adapter · final notebook']];
+  return `<div class="teamflow">${cols.map((c,i)=>`${i?'<span class="pipe2"><i style="animation-delay:'+i*.5+'s"></i></span>':''}<div class="tcol pop" style="border-color:${OWN[i]};animation-delay:${i*.3}s"><span class="pill" style="background:${OWN[i]}">M${i+1}</span><b>${c[0]}</b><small>${c[1]}</small><small>${c[2]}</small><small><b>${c[3]}</b></small><small>📦 ${c[4]}</small></div>`).join('')}</div>`}
+let si=+(localStorage.getItem('1a-scene2')||0);if(si>=scenes.length)si=0;
+const dots=document.getElementById('dots');
+scenes.forEach((_,i)=>{const d=document.createElement('i');d.title=scenes[i].chap;d.onclick=()=>showScene(i);dots.appendChild(d)});
+function showScene(i){si=(i+scenes.length)%scenes.length;localStorage.setItem('1a-scene2',si);const s=scenes[si];const n=teamNames();
+  const own=s.own===null?'':`<span class="pill" style="background:${OWN[s.own]}">👤 M${s.own+1} · ${n[s.own]}</span>`;
+  document.getElementById('scene').innerHTML=`<div class="scene" style="border-top:7px solid ${s.c}">
+   <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span class="chap" style="color:${s.c}">${String(si+1).padStart(2,'0')} / ${scenes.length} · ${s.chap}</span>${s.marks?`<span class="pill" style="background:${s.c}">${s.marks}</span>`:''}${own}</div>
+   <h3>${s.title}</h3><p class="hook">${s.hook}</p>
+   <div class="stagebox" style="background:color-mix(in srgb,${s.c} 11%,var(--panel))">${s.team?teamStage():s.stage}</div>
+   ${s.kw.length?`<div class="kwgrid">${s.kw.map(([k,v],j)=>`<div class="kw pop" style="border-left-color:${s.c};animation-delay:${.15+j*.08}s"><b>${k.replace(/</g,'&lt;')}</b><span>${v.replace(/</g,'&lt;')}</span></div>`).join('')}</div>`:''}
+   ${(s.quiz||[[s.q,s.a]]).map(([q,a],j)=>`<div class="check pop" style="animation-delay:${s.quiz?j*.12:0}s" onclick="this.classList.toggle('show');if(this.classList.contains('show'))sfx('chime')">🤔 <b>${s.quiz?(j+1)+'. ':''}${q}</b> <span class="tap mut">(think, then tap)</span><div class="ans">✅ ${a}</div></div>`).join('')}</div>`;
+  [...dots.children].forEach((d,j)=>d.classList.toggle('on',j===si));
+  document.getElementById('prevB').disabled=si===0;document.getElementById('nextB').textContent=si===scenes.length-1?'Start over ↺':'Next →';
+  if(typeof onScene==='function')onScene()}
+document.getElementById('prevB').onclick=()=>showScene(si-1);
+document.getElementById('nextB').onclick=()=>showScene(si+1);
+/* ---- sound: generated background music (one mood per slide) + effects synced to the animations ---- */
+let AC=null,master=null,lp=null,noiseBuf=null;
+function ac(){if(!AC){AC=new (window.AudioContext||window.webkitAudioContext)();
+  lp=AC.createBiquadFilter();lp.type='lowpass';lp.frequency.value=2400;master=AC.createGain();master.gain.value=0;lp.connect(master).connect(AC.destination);
+  noiseBuf=AC.createBuffer(1,AC.sampleRate*.5,AC.sampleRate);const d=noiseBuf.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1}
+  if(AC.state==='suspended')AC.resume();return AC}
+const MAJ=[[0,4,7],[7,11,14],[9,12,16],[5,9,12]], MIN=[[0,3,7],[8,12,15],[3,7,10],[10,14,17]],
+      MYS=[[0,3,7],[5,8,12],[0,3,7],[7,10,14]], RES=[[0,3,7],[5,8,12],[7,11,14],[0,4,7]], LIFT=[[0,4,7],[5,9,12],[7,11,14],[5,9,12]];
+const MOOD_LIST=[ // looked up by each scene's `mood` name
+ {name:'curious',     bpm:100,root:60,prog:MAJ, wave:'triangle',arp:'up',    cut:2200},
+ {name:'adventure',   bpm:112,root:62,prog:LIFT,wave:'triangle',arp:'updown',cut:2600,hat:1,kick:1},
+ {name:'playful',     bpm:116,root:65,prog:MAJ, wave:'square',  arp:'pluck', cut:1800,hat:1},
+ {name:'train chug',  bpm:120,root:67,prog:LIFT,wave:'triangle',arp:'up',    cut:2000,chug:1,kick:1},
+ {name:'mysterious',  bpm:88, root:57,prog:MYS, wave:'sine',    arp:'slow',  cut:1400},
+ {name:'building',    bpm:104,root:64,prog:MIN, wave:'sawtooth',arp:'up',    cut:1500,kick:1,hat:1},
+ {name:'tense → solved',bpm:96,root:62,prog:RES,wave:'triangle',arp:'updown',cut:1900,kick:1},
+ {name:'light',       bpm:108,root:70,prog:MAJ, wave:'sine',    arp:'updown',cut:2600,hat:1},
+ {name:'techy',       bpm:118,root:61,prog:MIN, wave:'square',  arp:'fast',  cut:1300,kick:1,hat:1},
+ {name:'triumphant',  bpm:112,root:60,prog:LIFT,wave:'sawtooth',arp:'updown',cut:2300,kick:1,hat:1},
+ {name:'calm',        bpm:90, root:65,prog:MAJ, wave:'sine',    arp:'slow',  cut:1800},
+ {name:'team anthem', bpm:110,root:67,prog:MAJ, wave:'triangle',arp:'updown',cut:2600,kick:1,hat:1}];
+const MOODS=scenes.map(s=>MOOD_LIST.find(m=>m.name===s.mood)||MOOD_LIST[0]);
+let musicOn=false,vol=.5,mood=MOODS[0],pending=null,step=0,nextT=0,clock=null;
+const hz=m=>440*Math.pow(2,(m-69)/12);
+function note(m,t,dur,type,v,att=.01,dest=lp){const o=AC.createOscillator(),g=AC.createGain();o.type=type;o.frequency.setValueAtTime(hz(m),t);
+  g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(v,t+att);g.gain.exponentialRampToValueAtTime(.0001,t+dur);o.connect(g).connect(dest);o.start(t);o.stop(t+dur+.05)}
+function noise(t,dur,v,freq,type='highpass'){const s=AC.createBufferSource(),f=AC.createBiquadFilter(),g=AC.createGain();s.buffer=noiseBuf;f.type=type;f.frequency.value=freq;
+  g.gain.setValueAtTime(v,t);g.gain.exponentialRampToValueAtTime(.0001,t+dur);s.connect(f).connect(g).connect(lp);s.start(t);s.stop(t+dur+.02)}
+function kick(t){const o=AC.createOscillator(),g=AC.createGain();o.frequency.setValueAtTime(130,t);o.frequency.exponentialRampToValueAtTime(42,t+.16);
+  g.gain.setValueAtTime(.22,t);g.gain.exponentialRampToValueAtTime(.0001,t+.22);o.connect(g).connect(lp);o.start(t);o.stop(t+.25)}
+function playStep(s,t){const M=mood,sp=60/M.bpm/4,ch=M.prog[Math.floor(s/16)%4],R=M.root;
+  if(s%16===0)ch.forEach(c=>note(R+c-12,t,sp*16,'sine',.045,.35));            // pad chord, one per bar
+  if(s%8===0)note(R+ch[0]-24,t,sp*7,'triangle',.11,.02);                       // bass
+  const arpEvery={fast:1,up:2,updown:null,pluck:2,slow:4}[M.arp];
+  if(s%arpEvery===0){const k=s/arpEvery;let idx;
+    if(M.arp==='updown'){const seq=[0,1,2,3,2,1];idx=seq[k%6]}else idx=k%4;
+    const m=R+(idx===3?ch[0]+12:ch[idx]);note(m,t,M.arp==='pluck'?sp*.9:sp*arpEvery*.95,M.wave,M.wave==='sine'?.05:.025)}
+  if(M.kick&&s%4===0)kick(t);
+  if(M.hat&&s%4===2)noise(t,.05,.035,7000);
+  if(M.chug&&s%2===0)noise(t,.09,s%4===0?.09:.045,1200,'bandpass');           // choo-choo
+}
+function tick(){if(!AC)return;const sp=()=>60/mood.bpm/4;
+  while(nextT<AC.currentTime+.15){if(pending&&step%4===0){mood=pending;pending=null;step=0;lp.frequency.setTargetAtTime(mood.cut,nextT,.3)}
+    playStep(step,nextT);nextT+=sp();step=(step+1)%64}}
+function musicStart(){ac();mood=MOODS[si]||MOODS[0];lp.frequency.value=mood.cut;step=0;nextT=AC.currentTime+.08;
+  master.gain.cancelScheduledValues(AC.currentTime);master.gain.setTargetAtTime(vol*.6,AC.currentTime,.4);clearInterval(clock);clock=setInterval(tick,25)}
+function musicStop(){if(!AC)return;master.gain.setTargetAtTime(0,AC.currentTime,.25);setTimeout(()=>{if(!musicOn)clearInterval(clock)},900)}
+function sfx(k){if(!musicOn||!AC)return;const t=AC.currentTime;try{
+  if(k==='whoosh'){const s=AC.createBufferSource(),f=AC.createBiquadFilter(),g=AC.createGain();s.buffer=noiseBuf;f.type='bandpass';f.Q.value=2;
+    f.frequency.setValueAtTime(300,t);f.frequency.exponentialRampToValueAtTime(3000,t+.35);g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.12,t+.1);g.gain.exponentialRampToValueAtTime(.0001,t+.45);
+    s.connect(f).connect(g).connect(master);s.start(t);s.stop(t+.5)}
+  if(k==='pop')note(84+Math.floor(Math.random()*5),t,.12,'triangle',.05,.005,master);
+  if(k==='chime'){note(88,t,.6,'sine',.07,.005,master);note(95,t+.12,.7,'sine',.05,.005,master)}
+}catch(e){}}
+function onScene(){if(!musicOn)return;sfx('whoosh');pending=MOODS[si];
+  const s=scenes[si];s.kw.forEach((_,j)=>setTimeout(()=>sfx('pop'),150+j*80+60));      // one pop per keyword card as it pops in
+  if(s.team)[0,1,2].forEach(j=>setTimeout(()=>sfx('pop'),j*300+80))}
+document.getElementById('musicB').onclick=e=>{musicOn=!musicOn;e.target.textContent=musicOn?'🎵 Music on':'🔇 Music off';
+  document.getElementById('volR').style.display=musicOn?'':'none';musicOn?musicStart():musicStop()};
+document.getElementById('volR').oninput=e=>{vol=e.target.value/100;if(AC&&musicOn)master.gain.setTargetAtTime(vol*.6,AC.currentTime,.1)};
+document.addEventListener('visibilitychange',()=>{if(AC&&musicOn){document.hidden?AC.suspend():AC.resume()}});
+let auto=null;document.getElementById('autoB').onclick=e=>{if(auto){clearInterval(auto);auto=null;e.target.textContent='▶ Autoplay'}
+  else{auto=setInterval(()=>showScene(si+1),11000);e.target.textContent='⏸ Pause'}};
+document.getElementById('fullB').onclick=()=>{const el=document.getElementById('p-story');document.fullscreenElement?document.exitFullscreen():el.requestFullscreen&&el.requestFullscreen()};
+document.addEventListener('keydown',e=>{if(!document.getElementById('p-story').classList.contains('on')||e.target.tagName==='INPUT')return;
+  if(e.key==='ArrowRight')showScene(si+1);if(e.key==='ArrowLeft')showScene(si-1)});
+showScene(si);
+
+/* ===================== TABS ===================== */
+function go(t){document.querySelectorAll('.tab').forEach(b=>b.classList.toggle('on',b.dataset.t===t));
+  document.querySelectorAll('.pane').forEach(p=>p.classList.toggle('on',p.id==='p-'+t));
+  history.replaceState(null,'','#'+t);window.scrollTo({top:0,behavior:'smooth'})}
+document.querySelectorAll('.tab').forEach(b=>b.onclick=()=>go(b.dataset.t));
+if(location.hash)go(location.hash.slice(1)||'home');
+
+/* ===================== PIPELINE ===================== */
+const stages=[
+ {c:'#3b82f6',t:'1 · PDFs → text',s:'download, extract, clean',what:'25 RHEL and Ubuntu PDFs download automatically. Read each page to text, then run four filters: too few words, boilerplate/TOC, exact duplicates and non-English.',todo:'TODO 1–4',sde:'An ETL job: extract, validate and dedupe rows before loading.',report:'A count table after each filter, and which filter removed the most.',expl:'§2'},
+ {c:'#06b6d4',t:'2 · Tokens + packing',s:'BOS/EOS, 512-blocks',what:'Use the model\'s own tokenizer. Wrap each doc as [BOS] + ids + [EOS], join all docs into one stream and cut it into 512-token blocks with no padding. Save as Parquet.',todo:'TODO 5–7',sde:'Filling network packets back-to-back instead of half-empty ones.',report:'Total tokens, average doc length and the number of blocks.',expl:'§3'},
+ {c:'#10b981',t:'3 · Load + inspect',s:'params, layers, lm_head',what:'Load Qwen2.5-0.5B. Count trainable parameters and read the architecture from the config. Check that lm_head rows equal vocab_size. Save 3 baseline answers.',todo:'TODO 8–9',sde:'Reading a dependency\'s schema before you patch it.',report:'The parameter count, the architecture table, the lm_head check and 3 baseline outputs.',expl:'§4'},
+ {c:'#f59e0b',t:'4 · CPT training',s:'loss curve, checkpoint',what:'Next-token training on the manuals. A callback records the loss, which should start at about 2–4 and flatten. Save the checkpoint.',todo:'TODO 10–11',sde:'A slow "compile" that bakes the domain into the weights. The callback is a metrics hook.',report:'The loss plot, the plateau step and the checkpoint path.',expl:'§5'},
+ {c:'#ef4444',t:'5 · Perplexity + forgetting',s:'learned? forgot?',what:'PPL on the 10% of manuals the model never saw, base vs CPT, with the % drop (target 10–40%). Then 3 general prompts side by side, each marked Retained or Degraded.',todo:'TODO 12–14',sde:'New feature tests (PPL) plus a regression suite (forgetting).',report:'Base PPL, CPT PPL, the % drop and the verdict table.',expl:'§6'},
+ {c:'#8b5cf6',t:'B1 · Q&A dataset',s:'JSONL, 80/20',what:'Turn manual sections into question→answer pairs. Write JSONL and split 80/20.',todo:'TODO 15–16',sde:'Writing test fixtures: input/expected-output pairs.',report:'The JSONL file, 5 samples and the counts.',expl:'§7–§8'},
+ {c:'#ec4899',t:'B2 · QLoRA adapter',s:'4-bit base + r=16',what:'Load the CPT model in 4-bit NF4 (frozen), attach Adapter B and train only the adapter.',todo:'TODO 17',sde:'A plugin on top of a read-only, compressed binary.',report:'The trainable % and the hyperparameters, with reasons.',expl:'§9–§10'},
+ {c:'#64748b',t:'B3 · Compare',s:'base vs CPT vs adapter',what:'The same 3 helpdesk questions through all three models; write what changed.',todo:'none',sde:'An A/B/C test of three builds.',report:'The comparison table and observations.',expl:'§7'}
+];
+const pipe=document.getElementById('pipe'),info=document.getElementById('stageInfo');
+stages.forEach((s,i)=>{if(i){const a=document.createElement('div');a.className='arrow';a.textContent='→';pipe.appendChild(a)}
+  const d=document.createElement('div');d.className='stage';d.style.background=s.c;d.innerHTML=`<b>${s.t}</b><small>${s.s}</small>`;d.onclick=()=>pick(i);pipe.appendChild(d)});
+function pick(i){[...pipe.querySelectorAll('.stage')].forEach((e,j)=>e.classList.toggle('on',j===i));const s=stages[i];
+  info.innerHTML=`<h3 style="color:${s.c}">${s.t}</h3><p style="margin:0 0 10px">${s.what}</p><div class="kv"><div>Your blanks</div><div>${s.todo}</div><div>Report</div><div>${s.report}</div><div>SDE analogy</div><div>${s.sde}</div><div>Explainer</div><div>${s.expl}</div><div>Deep dive</div><div><a href="#" onclick="go('${i<5?'a':'b'}');return false">open the ${i<5?'🅰️':'🅱️'} tab →</a></div></div>`}
+pick(0);
+
+/* ===================== TODOS ===================== */
+const todos=[
+ [1,'#3b82f6','Extract every page: <code>[page.get_text() for page in doc]</code>'],
+ [2,'#3b82f6','Length filter: <code>len(text.split()) &gt;= MIN_WORDS</code>'],
+ [3,'#3b82f6','Dedup fingerprint: <code>hashlib.md5(norm.encode()).hexdigest()</code>'],
+ [4,'#3b82f6','Language filter: <code>detect(text[:2000]) == "en"</code>'],
+ [5,'#06b6d4','Wrap doc: <code>[BOS] + ids + [EOS]</code> (no auto special tokens)'],
+ [6,'#06b6d4','Flatten all id lists into one <code>stream</code>'],
+ [7,'#06b6d4','Slice <code>stream</code> into exact 512 blocks, drop the leftover'],
+ [8,'#10b981','Count params: <code>sum(p.numel() … if p.requires_grad)</code>'],
+ [9,'#10b981','lm_head rows: <code>model.lm_head.weight.shape[0]</code>'],
+ [10,'#f59e0b','Dataset item: input_ids, attention_mask, <b>labels = input_ids</b>'],
+ [11,'#f59e0b','Callback: if <code>"loss" in logs</code>, store step + loss'],
+ [12,'#ef4444','Perplexity: <code>math.exp(mean(losses))</code>'],
+ [13,'#ef4444','% drop: <code>(base − cpt) / base × 100</code>'],
+ [14,'#ef4444','Verdicts: <code>Retained</code> / <code>Degraded</code> per prompt'],
+ [15,'#8b5cf6','Write <code>pairs</code> to JSONL, one <code>json.dumps</code> per line'],
+ [16,'#8b5cf6','80/20 split by slicing at <code>int(0.8*len(pairs))</code>'],
+ [17,'#ec4899','LoraConfig: <code>r=16, lora_alpha=32, ["q_proj","v_proj"]</code>']
+];
+const KEY='1a-todos';let done=JSON.parse(localStorage.getItem(KEY)||'[]');
+function renderTodos(){['todosA','todosB'].forEach(id=>document.getElementById(id).innerHTML='');
+  const all=new Set([...done,...REPO_DONE_TODOS]);
+  todos.forEach(([n,c,t])=>{const el=document.createElement('div');const d=all.has(n);el.className='todo'+(d?' done':'');
+    el.innerHTML=`<div class="box">${d?'✓':''}</div><span class="num" style="background:${c}">TODO ${n}</span><span class="t">${t}</span>`;
+    el.onclick=()=>{done=done.includes(n)?done.filter(x=>x!==n):[...done,n];localStorage.setItem(KEY,JSON.stringify(done));renderTodos()};
+    document.getElementById(n<=9?'todosA':'todosB').appendChild(el)});
+  document.getElementById('doneN').textContent=all.size;document.getElementById('doneBar').style.width=(all.size/17*100)+'%'}
+function resetTodos(){done=[];localStorage.removeItem(KEY);renderTodos()}
+renderTodos();
+document.getElementById('stepsDone').textContent=REPO_STEPS_DONE+' / 8';
+if(REPO_STEPS_DONE>0)document.getElementById('stepsNote').textContent='verified in the notebook';
+
+/* ===================== IDEAS ===================== */
+const ideas=[
+ ['CPT','Continual pre-training: keep doing next-token prediction, but on your domain text.','A new hire reads the whole internal wiki before taking tickets.','#3b82f6'],
+ ['Packing','Join all docs and cut into equal blocks, so no padding is wasted.','Filling TCP packets back-to-back.','#06b6d4'],
+ ['Loss','How wrong the next-token guesses are. Pretrained starts at 2–4; about 11.9 means random weights.','The failing-test count, where lower is better.','#10b981'],
+ ['Perplexity','e^loss: how many tokens the model is "torn between".','The average number of guesses before a cache hit.','#f59e0b'],
+ ['Forgetting','Domain training can overwrite general knowledge.','A refactor that breaks old features. Run the regression suite.','#ef4444'],
+ ['Instruction tuning','Train on question→answer pairs so the model answers instead of continuing text.','Turning an autocomplete into a request/response API.','#8b5cf6'],
+ ['LoRA','Freeze W and learn two thin matrices B·A (rank r, scale α/r).','A small patch file over a read-only binary.','#ec4899'],
+ ['QLoRA','LoRA on a 4-bit NF4 frozen base, so it fits a free T4.','Running the patch against a compressed build to save RAM.','#64748b']
+];
+const ig=document.getElementById('ideas');
+ideas.forEach(([h,a,b,c])=>{const d=document.createElement('div');d.className='card flip';d.style.borderTop=`5px solid ${c}`;
+  d.innerHTML=`<b style="color:${c};font-size:17px">${h}</b><div style="margin-top:6px;font-size:14.5px">${a}</div><div class="hint">Tap for the SDE analogy →</div><div class="back" style="margin-top:8px;font-size:14px">💡 ${b}</div>`;
+  d.onclick=()=>d.classList.toggle('show');ig.appendChild(d)});
+
+/* ===================== DEEP DIVES ===================== */
+const toks=(arr)=>'<div class="mini">'+arr.map(([t,c])=>`<span style="background:${c}">${t}</span>`).join('')+'</div>';
+const deepA=[
+{c:'#3b82f6',badge:'Step 1 · 2 marks',title:'Data collection, extraction and cleaning',todo:'TODO 1–4',
+plain:`We download 25 Linux admin manuals (24 Red Hat Enterprise Linux 9 guides plus the Ubuntu Server guide) and turn every PDF page into plain text. Raw PDF text is messy: title pages, "this page intentionally left blank", tables of contents, legal notices and the same copyright footer repeated on every page. We throw that junk out <b>before</b> the model sees it.`,
+why:`<p>A model learns whatever you feed it. Feed it 500 copies of a legal notice and it learns to write legal notices. Cleaning is the cheapest quality win in all of ML: <b>garbage in, garbage out</b>.</p><p>Each filter has a reason:</p><ul><li><b>Length</b>: a page with under 50 words is a title, a divider or a blank page, with no sentences to learn from.</li><li><b>Boilerplate/TOC</b> (written for you): a contents page is a list of headings plus page numbers, which teaches nothing.</li><li><b>Exact dedup</b>: Red Hat guides share identical pages ("Providing feedback", "Making open source more inclusive"). Duplicates make the model memorise instead of generalise, and waste GPU time.</li><li><b>Language</b>: we want English only. A stray non-English page is noise for an English helpdesk.</li></ul>`,
+how:`<p>The notebook keeps one row per page: <code>(document, page number, text)</code>. After each filter it calls <code>record(...)</code>, which builds the before/after table the assignment asks for.</p><ul><li><b>TODO 1</b>: PyMuPDF opens the PDF; a list comprehension collects <code>page.get_text()</code> for every page.</li><li><b>TODO 2</b>: split on whitespace, count the words and compare with <code>MIN_WORDS = 50</code>.</li><li><b>TODO 3</b>: lower-case the text, strip punctuation, then take an <b>md5 hash</b>. The hash is a 32-character fingerprint: two pages with the same text get the same hash. A <code>set</code> of seen hashes drops repeats in O(1) per page.</li><li><b>TODO 4</b>: <code>langdetect.detect()</code> on the first 2000 characters returns a code like <code>'en'</code>. Using only the first 2000 characters keeps it fast.</li></ul><p>A normaliser (also written for you) first removes lines that repeat on 30%+ of a document's pages (running headers and footers) and re-joins sentences the PDF wrapped mid-line.</p>`,
+num:`Thousands of raw pages go in, and every row of the stats table should be ≤ the row above. The <code>assert</code> checks that the page count never goes up and never hits zero. Expect the <b>length</b> or <b>boilerplate</b> filter to remove the most, but report what <i>your</i> table says.`,
+trap:`<ul><li>Forgetting to <b>return</b> in TODO 2–4 leaves <code>None</code>, which Python treats as False, so every page gets dropped and the assert fires.</li><li><code>langdetect</code> is random on short or code-heavy text. Mention it as a weakness. Pages full of shell commands can be misclassified.</li><li>Exact dedup misses <i>near</i>-duplicates (one changed word). Only <b>mention</b> MinHash; don't build it.</li><li>If a PDF download fails, skip it. 20+ PDFs is plenty. Note it in the inference.</li></ul>`,
+inf:`<ul><li>Paste the before/after counts and name the filter that removed the most, saying <b>why</b> in this corpus (for example, Red Hat guides share many identical front-matter pages).</li><li>Justify <code>MIN_WORDS = 50</code>: about 3–4 real sentences.</li><li>One limitation: exact vs near dedup, and langdetect on command-heavy pages.</li></ul>`,
+viva:`"Why clean before CPT rather than let the model sort it out?" → Every token costs GPU time and teaches the model something. Duplicates and boilerplate get over-learned and crowd out real content.`},
+
+{c:'#06b6d4',badge:'Step 2 · 2 marks',title:'Tokenization and the packed dataset',todo:'TODO 5–7',
+plain:`A model can't read letters, only <b>numbers</b>. The tokenizer cuts text into pieces (tokens) and maps each to an ID from a fixed dictionary (the vocabulary). Then we glue every document into one long stream of IDs and cut it into equal 512-token blocks, like cutting a long ribbon into equal lengths.`+toks([['&lt;|endoftext|&gt;','#64748b'],['sudo','#3b82f6'],[' dnf','#06b6d4'],[' install','#10b981'],[' http','#f59e0b'],['d','#f59e0b'],[' …','#94a3b8'],['&lt;|endoftext|&gt;','#64748b'],['Fire','#8b5cf6'],['wall','#8b5cf6'],[' zones','#ec4899']]),
+why:`<ul><li><b>Reuse the model's own tokenizer</b>: the model's embedding table is indexed by these exact IDs. A new tokenizer would give ID 4521 a different meaning. That's like changing a database's primary keys and expecting old foreign keys to still work.</li><li><b>BOS/EOS markers</b>: once documents are glued together, the model needs a signal that "a new document starts here", so it doesn't try to link the end of the firewall guide to the start of the storage guide.</li><li><b>Packing instead of padding</b>: if every page were padded to 512, a 120-token page would waste 392 slots of pure filler that the GPU still computes. Packing gives <b>zero waste</b>: every slot is real text.</li><li><b>Block size 512</b>: Qwen supports 32K, but attention cost grows with length², and a T4 has 16 GB. 512 is a comfortable fit.</li></ul>`,
+how:`<ul><li><b>TODO 5</b>: <code>tok(text, add_special_tokens=False)['input_ids']</code> gives the raw IDs; then <code>[BOS_ID] + ids + [EOS_ID]</code>. We turn off the tokenizer's own special tokens so they aren't added twice.</li><li><b>TODO 6</b>: flatten a list of lists into one list (a nested comprehension, or <code>itertools.chain</code>).</li><li><b>TODO 7</b>: slice every 512 IDs; the short leftover at the end is dropped so every block is exactly 512.</li></ul><p>The split into train and eval happens by <b>document</b> (10% of whole manuals held out), not by block. That way the evaluation text is truly unseen. Watch the size, though: our manuals differ a lot in length, so 10% of the <i>documents</i> can be only ~1% of the <i>tokens</i>. Print the eval block count. If it is tiny, hold out a contiguous ~10% window of pages from every manual instead.</p>`,
+num:`Qwen's vocabulary has about 151K tokens. English averages about 1.3 tokens per word, and Linux text with paths and flags runs higher. The three asserts check: the first ID is BOS and the last is EOS, every block is 512 long, and the token count divided by 512 equals the number of blocks.`,
+trap:`<ul><li>Qwen2.5 has <b>no separate BOS</b>: <code>&lt;|endoftext|&gt;</code> is both BOS and EOS. That's fine (see the inference question), but say it explicitly.</li><li>A "sequence length is longer than…" warning is harmless here; we chunk afterwards.</li><li>Splitting by block instead of by document would leak eval text into training, making perplexity look better than it really is.</li></ul>`,
+inf:`<ul><li>Report the total tokens, the average document length in tokens and the number of packed sequences.</li><li>Why reuse the pretrained tokenizer (the ID ↔ embedding alignment)?</li><li>Packing vs padding: estimate the waste (average page tokens vs 512).</li><li>The same token for BOS and EOS: is that a problem? (No. The model only needs to know "boundary here".)</li><li>Why 512 and not 32K (length² attention, T4 memory)?</li></ul>`,
+viva:`"Doesn't packing let one document's tokens attend to another's?" → Yes, within a block. The EOS marker tells the model a boundary happened. Fancier setups mask attention across documents, but plain packing with EOS is standard for CPT.`},
+
+{c:'#10b981',badge:'Step 3 · 2 marks',title:'Model loading and architecture inspection',todo:'TODO 8–9',
+plain:`We load the pretrained Qwen2.5-0.5B (about half a billion numbers, the "weights") and inspect it before changing it: how many layers, how many attention heads, how wide each layer is, and whether its final layer produces one score per vocabulary word. We also save 3 answers <b>before</b> training, as a "before" photo.`,
+why:`<ul><li>You can't explain a change without a baseline. The 3 baseline outputs become the left column of the comparison in Step 5 and B3.</li><li>The parameter count tells you memory needs. Full training stores weights + gradients + 2 Adam states ≈ 4 copies × 4 bytes × 0.5B ≈ <b>8 GB</b>, which fits a 16 GB T4 with room for activations. That's why a 0.5B model was chosen.</li><li>The <b>lm_head</b> is the final layer that turns the model's hidden vector into a score for every token in the vocabulary. If its size didn't match <code>vocab_size</code>, the model couldn't predict some tokens.</li></ul>`,
+how:`<ul><li><b>TODO 8</b>: loop over <code>model.parameters()</code>; each is a tensor; <code>p.numel()</code> is its number of elements; sum those where <code>p.requires_grad</code> is True.</li><li><b>TODO 9</b>: <code>model.lm_head.weight</code> has shape <code>(vocab_size, hidden_size)</code>, so the number of rows is <code>.shape[0]</code>.</li><li>The architecture table is read from <code>model.config</code> for you.</li></ul>`,
+num:`<table><tr><th>Property</th><th>Qwen2.5-0.5B</th></tr><tr><td>Parameters</td><td>about 494M (the assert requires &gt; 400M)</td></tr><tr><td>Decoder layers</td><td>24</td></tr><tr><td>Attention heads / KV heads</td><td>14 / 2 (grouped-query attention)</td></tr><tr><td>Hidden size / head dim</td><td>896 / 64</td></tr><tr><td>FFN size</td><td>4864</td></tr><tr><td>vocab_size (config)</td><td>151,936, more than the tokenizer's ~151,665: padded</td></tr><tr><td>Tied embeddings</td><td>True</td></tr></table><p class="mut">Check these against your own printed table; your output is what counts.</p>`,
+trap:`<ul><li>The config vocab (151,936) is bigger than the tokenizer length. That's deliberate padding to a GPU-friendly multiple (a multiple of 64/128 makes matrix multiplies faster). It's an inference question, not a bug.</li><li>Tied embeddings: the input embedding and lm_head share one matrix, saving about 136M parameters (151,936 × 896).</li><li>The baseline outputs will look like <i>continuation</i>, not answers. That's expected for a base model.</li></ul>`,
+inf:`<ul><li>Report the parameter count, layers, heads, hidden size and head dim.</li><li>Why pad the vocabulary? What does tying save?</li><li>Read the 3 baseline outputs: answering or continuing? Are the commands right?</li></ul>`,
+viva:`"Why 14 query heads but only 2 KV heads?" → Grouped-query attention: groups of query heads share one key/value head, which shrinks the KV cache at inference (covered in the course's inference-optimisation sessions).`},
+
+{c:'#f59e0b',badge:'Step 4 · 2 marks',title:'The CPT training loop and loss analysis',todo:'TODO 10–11',
+plain:`Now the model "reads" the manuals. For each 512-token block it guesses every next token, we measure how wrong it was (the <b>loss</b>), and nudge all 494M weights slightly to be less wrong. Repeat about one pass over the data. We record the loss at every step and draw the curve.`,
+why:`<ul><li><b>labels = input_ids</b>: in next-token training the answer key is the text itself, shifted by one. The library does the shift internally, so you hand over the same IDs as labels.</li><li><b>Small learning rate (2e-5)</b>: the model is already good. A big LR would overwrite what it knows (catastrophic forgetting). We <i>nudge</i>, we don't retrain.</li><li><b>Warmup + cosine</b>: start gently (5% warmup), then slowly decay, which avoids an early spike.</li><li><b>Effective batch 16</b> (2 × 8 accumulation): a T4 can hold only 2 blocks at once, so we add up gradients over 8 mini-batches before one update. It's like batching DB writes.</li><li><b>Gradient checkpointing</b>: recompute activations instead of storing them, trading speed for memory.</li></ul>`,
+how:`<ul><li><b>TODO 10</b>: <code>__getitem__</code> returns <code>{'input_ids': ids, 'attention_mask': torch.ones_like(ids), 'labels': ids.clone()}</code>. The mask is all ones because packed blocks have no padding.</li><li><b>TODO 11</b>: the Trainer calls <code>on_log</code> every step with a <code>logs</code> dict. If <code>'loss'</code> is in it, append the step and the loss. This is the <b>observer pattern</b>, a hook.</li></ul><pre><span class="c"># first: a 30-step smoke test, to see the curve start at ~2–4</span>
+MAX_STEPS = <span class="s">30</span>   <span class="c"># then set back to -1 for the full epoch</span></pre>`,
+num:`<ul><li>The starting loss is about <b>2–4</b>. If it's about 11.9 = ln(151,936), the model is guessing uniformly, so the weights didn't load.</li><li>The loss falls quickly in the first few dozen steps, then flattens (the <b>plateau</b>); the notebook prints the step.</li><li>A full epoch on a T4 takes about 30–45 minutes.</li></ul>`,
+trap:`<ul><li>CUDA out of memory: set <code>BATCH, ACCUM = 1, 16</code> (same effective batch).</li><li>Loss rising or spiking: the LR is too high, so use 1e-5 or a longer warmup.</li><li>Colab idle disconnect mid-run: keep the tab active. The checkpoint saves only at the end.</li><li>Don't force bf16 on a T4. <code>BF16_OK</code> handles it.</li></ul>`,
+inf:`<ul><li>The starting loss and why ~2–4 vs ~11.9 (ln of the vocab).</li><li>The plateau step and what a plateau means (the easy domain patterns are learned and returns diminish).</li><li>Justify the LR, warmup and steps, and what you'd change on a spike.</li><li>The wall-clock time and the GPU type.</li></ul>`,
+viva:`"Why is the CPT learning rate 10× smaller than for LoRA?" → In CPT every weight moves and the weights are already good, so big steps destroy knowledge. LoRA matrices start at zero and are tiny, so they need bigger steps to learn anything.`},
+
+{c:'#ef4444',badge:'Step 5 · 2 marks',title:'Evaluation: perplexity and catastrophic forgetting',todo:'TODO 12–14',
+plain:`Two questions. <b>Did it learn the domain?</b> Measure perplexity on manuals it never saw, before vs after. <b>Did it forget the world?</b> Ask "The capital of France is…" to both models and compare.`,
+why:`<ul><li><b>Perplexity = e<sup>loss</sup></b>, which turns loss into "how many tokens the model is torn between". PPL 20 means it's as unsure as picking from 20 options. Lower is better.</li><li>We use the <b>held-out 10%</b> because training text would flatter the model (memorisation). This is the train/test split you know from ML.</li><li><b>Catastrophic forgetting</b>: training only on Linux can overwrite general facts. The general prompts are a <b>regression test</b>.</li></ul>`,
+how:`<ul><li><b>TODO 12</b>: average the per-batch losses, then <code>math.exp(mean_loss)</code>. Run under <code>no_grad</code>: no training, just measuring.</li><li><b>TODO 13</b>: <code>(base_ppl − cpt_ppl) / base_ppl × 100</code>.</li><li><b>TODO 14</b>: <b>you</b> read the 3 general outputs side by side and type <code>'Retained'</code> or <code>'Degraded'</code>. Human judgement, which is the point.</li></ul>`,
+num:`A successful CPT run lowers domain PPL by <b>10–40%</b>. With LR 2e-5 and one epoch, general facts should mostly be <b>Retained</b>.`,
+trap:`<ul><li>Below 10% drop: probably too few steps (was <code>MAX_STEPS</code> left at 30?).</li><li>Degraded general answers: LR ÷10 or halve the steps (the assignment's own tip). Mixing in some general text ("replay") is the textbook fix. Mention it.</li><li>Base and CPT both in fp32 at once on a T4 is fine at 0.5B. The cleanup cell frees memory afterwards.</li></ul>`,
+inf:`<ul><li>Base PPL, CPT PPL and the % drop, compared with the 10–40% range.</li><li>The forgetting table with verdicts, plus one sentence on why (small LR, one epoch).</li><li>The domain prompts before vs after: more Linux-like wording? correct commands?</li></ul>`,
+viva:`"Lower perplexity means the model is more correct, right?" → Not exactly. It means the model is less <i>surprised</i> by domain text. It can be fluent and still wrong. That's why we also read outputs and do Part B.`}
+];
+const deepB=[
+{c:'#8b5cf6',badge:'B1 · 2 marks',title:'Building the instruction dataset',todo:'TODO 15–16',
+plain:`We turn the cleaned manuals into <b>question → answer</b> pairs. The manuals have numbered headings like "4.2. Configuring firewall zones" followed by the explanation. The heuristic turns the heading into a question ("Walk me through configuring firewall zones on RHEL 9.") and the first ~160 words under it into the answer.`,
+why:`<ul><li>The model learns behaviour from examples. Show it a couple of thousand "question → helpful answer" pairs and it picks up the <b>format</b>.</li><li>Answers come <b>only from the manual text</b> (grounded), so we don't teach it made-up facts.</li><li><b>JSONL</b> (one JSON object per line) can be streamed and appended, and it's the standard for fine-tuning data. Think newline-delimited logs.</li><li><b>80/20 split</b>: eval pairs measure whether it generalises or just memorised.</li></ul>`,
+how:`<ul><li>Section parsing and question templates are written for you. A fixed random seed per title makes the dataset <b>reproducible</b>.</li><li>Sections titled "Prerequisites", "Verification" and similar are skipped (bad questions).</li><li><b>TODO 15</b>: open the file and, per pair, <code>f.write(json.dumps({'instruction':…, 'response':…}, ensure_ascii=False) + '\\n')</code>.</li><li><b>TODO 16</b>: <code>n_train = int(0.8 * len(pairs))</code>, then slice. The data is already shuffled with SEED.</li></ul><pre>{<span class="k">"instruction"</span>: <span class="s">"What are the steps for configuring firewall zones on RHEL 9?"</span>, <span class="k">"response"</span>: <span class="s">"firewalld uses zones to …"</span>}</pre>`,
+num:`Up to <code>MAX_PAIRS = 2000</code> pairs at about 250 tokens each gives about 1,600 train and 400 eval. That's enough for a 0.5B model on a T4 in roughly 15–20 minutes.`,
+trap:`<ul><li>Heuristic answers are the <i>start</i> of a section, so some are cut off or are lists of steps without context. Look at the 5 samples and name this weakness.</li><li>If you use an LLM to generate pairs instead, the assignment requires the <b>exact prompt</b> (it's in the notebook's optional box). The heuristic is enough.</li></ul>`,
+inf:`<ul><li>The method (heuristic) and why, plus its weaknesses from the 5 samples.</li><li>Justify the size: number of pairs, average tokens and the T4 time budget.</li><li>The train/eval counts and the seed. How responses stay grounded.</li></ul>`,
+viva:`"Heuristic or LLM-generated: which is better?" → An LLM gives more natural questions and complete answers, but it can hallucinate and costs money. The heuristic is free, reproducible and 100% grounded, but has stiff phrasing. A common production pattern is LLM generation plus a grounding check.`},
+
+{c:'#ec4899',badge:'B2 · 2 marks',title:'QLoRA fine-tuning with Adapter B',todo:'TODO 17',
+plain:`Instead of retraining all 494M weights again, we <b>freeze</b> the CPT model, compress it to <b>4 bits</b> per weight to save memory, and bolt small trainable "side matrices" (LoRA) onto two of its layers. Only those side matrices learn. That's about 1 million numbers instead of 494 million.`,
+why:`<p><b>LoRA in one picture:</b> a weight matrix W (896 × 896) stays frozen. We learn <b>B</b> (896 × 16) and <b>A</b> (16 × 896); their product B·A is an 896 × 896 "correction" built from just 2 × 896 × 16 numbers. The rank <b>r = 16</b> is how thin the matrices are. <b>α / r = 32 / 16 = 2</b> scales how strongly the correction counts.</p>
+<p><b>Q in QLoRA:</b> the frozen W is stored in <b>NF4</b> (4-bit NormalFloat, with levels chosen to match how weights are distributed around zero). It is decompressed to fp16 on the fly for each multiply. Memory drops to roughly a quarter of fp16.</p>
+<p><b>Why q_proj and v_proj:</b> these are the attention "query" and "value" projections. The original LoRA paper found adapting them gives most of the gain for the least cost.</p>
+<p><b>Chat template:</b> Qwen expects conversations written as <code>&lt;|im_start|&gt;user … &lt;|im_end|&gt;&lt;|im_start|&gt;assistant …</code>. Training in that exact format is what makes "answer mode" switch on later.</p>`,
+how:`<pre>lora_cfg = LoraConfig(
+    r=<span class="s">16</span>, lora_alpha=<span class="s">32</span>,                   <span class="c"># TODO 17: Adapter B from the table</span>
+    target_modules=[<span class="s">'q_proj'</span>, <span class="s">'v_proj'</span>],
+    lora_dropout=<span class="s">0.05</span>, bias=<span class="s">'none'</span>, task_type=<span class="s">'CAUSAL_LM'</span>)</pre>
+<p>Everything else is written: <code>BitsAndBytesConfig</code> (NF4, double-quant, fp16 compute on T4), <code>prepare_model_for_kbit_training</code>, and <code>SFTTrainer</code> with LR <b>2e-4</b>, 2 epochs and max length 512.</p>`,
+num:`<table><tr><th></th><th>Per layer</th><th>× 24 layers</th></tr><tr><td>q_proj (896→896)</td><td>16 × (896+896) = 28,672</td><td rowspan="2">≈ <b>1.08M trainable</b>, about <b>0.2%</b> of 494M</td></tr><tr><td>v_proj (896→128, 2 KV heads × 64)</td><td>16 × (896+128) = 16,384</td></tr></table><p>The adapter file is a few MB vs about 1 GB for the full model. That's the production win: one base model and many swappable adapters.</p>`,
+trap:`<ul><li>Load the <b>CPT</b> checkpoint (<code>CPT_DIR</code>), not the original base model, or Part A's work is wasted.</li><li>On a T4 the compute dtype must be fp16 (no bf16). Already handled.</li><li>Eval loss rising while train loss falls means overfitting, so use fewer epochs.</li><li>A <code>TypeError</code> on <code>max_length</code> means old <code>trl</code>: re-run the pip cell and restart.</li></ul>`,
+inf:`<ul><li>Why Adapter B (balanced quality/cost vs A underfitting and C's VRAM)? Report the trainable count and %.</li><li>The hyperparameters (batch, LR, epochs, max length), and why the LR is 10× the CPT LR.</li><li>Train vs eval loss: overfitting or not?</li><li>The adapter file size vs the full model, and why that matters in production.</li></ul>`,
+viva:`"Why does LoRA work with so few parameters?" → The change fine-tuning needs is "low-rank": it lives in a small subspace, so a thin B·A captures most of it. B starts at zero, so training begins exactly at the original model and can't break it on step 1.`},
+
+{c:'#64748b',badge:'B3 · 1 mark',title:'Evaluation analysis: base vs CPT vs CPT + adapter',todo:'no new code',
+plain:`The same 3 helpdesk prompts go through all three versions, side by side. The adapter version is asked inside the chat template, so it should <b>answer</b>, while the other two <b>continue text</b>.`,
+why:`This is the "demo" of the whole assignment: three builds, one test, a visible difference. Base → CPT shows <b>knowledge</b> (domain words). CPT → adapter shows <b>behaviour</b> (answer format).`,
+how:`<code>generate(qmodel, p, chat=True)</code> adds a column to the same table from Step 3 and Step 5, saved as <code>final_comparison.csv</code>. Decoding is greedy (<code>do_sample=False</code>), so results are repeatable.`,
+num:`There's no metric target; this is qualitative. Judge each output on correctness, completeness, domain terms and any <b>hallucinated</b> command or flag.`,
+trap:`A 0.5B model <b>will</b> make some things up. Say so honestly. Spotting a made-up flag earns more credit than claiming perfection.`,
+inf:`<ul><li>Per prompt: more correct? more complete? better domain terms? any hallucination?</li><li>Does the adapter answer where base continued? Why (instruction tuning)?</li><li>One concrete improvement: better pairs, Adapter C, more epochs or LLM-generated data.</li></ul>`,
+viva:`"How would you evaluate this properly in production?" → A held-out Q&A set scored by exact-match or an LLM-as-judge rubric, plus a human spot check and a regression suite of general prompts, run in CI like tests.`}
+];
+function renderDeep(id,arr){const host=document.getElementById(id);
+  arr.forEach((d,i)=>{const el=document.createElement('details');el.className='deep';if(i===0)el.open=true;el.style.borderLeft=`6px solid ${d.c}`;
+    el.innerHTML=`<summary><span class="badge" style="background:${d.c}">${d.badge}</span>${d.title}<span class="pill" style="background:${d.c};opacity:.85">${d.todo}</span><span class="chev">▶</span></summary>
+    <div class="deepbody">
+      <div class="blk plain"><h4>💬 In plain words</h4><p>${d.plain}</p></div>
+      <div class="blk why"><h4>🎯 Why it matters</h4>${d.why}</div>
+      <div class="blk how"><h4>🔧 How the code does it</h4>${d.how}</div>
+      <div class="blk num"><h4>📏 Numbers to expect</h4>${d.num}</div>
+      <div class="blk trap"><h4>⚠️ Traps</h4>${d.trap}</div>
+      <div class="blk inf"><h4>✍️ What to write in the inference cell</h4>${d.inf}</div>
+      <div class="blk viva"><h4>🎤 Viva / interview question</h4><p>${d.viva}</p></div>
+    </div>`;host.appendChild(el)})}
+renderDeep('deepA',deepA);renderDeep('deepB',deepB);
+
+/* ===================== START HERE + GLOSSARY ===================== */
+const today=new Date();today.setHours(0,0,0,0);
+[['1','🧒 Story','15 min','Animated slides: the whole assignment, simply','story','#ec4899'],
+ ['2','🅰️ Part A','25 min','Read the 5 step cards, one at a time','a','#10b981'],
+ ['3','🅱️ Part B','15 min','Read the 3 cards: dataset, QLoRA, compare','b','#ec4899'],
+ ['4','👥 Teamwork','5 min','How we work, then agree on the split','team','#8b5cf6']].forEach(([n,t,m,d,tab,c])=>{
+  const el=document.createElement('div');el.className='card pop';el.style.cssText=`cursor:pointer;border-top:6px solid ${c};animation-delay:${n*.12}s`;
+  el.innerHTML=`<div class="stat" style="color:${c}">${n}</div><b style="font-size:17px">${t}</b> <span class="pill" style="background:${c}">${m}</span><div class="mut" style="margin-top:6px">${d}</div><div class="hint">Open →</div>`;
+  el.onclick=()=>go(tab);document.getElementById('path').appendChild(el)});
+[['Do I need to install anything?','No. This page runs in your browser. The real work happens in Google Colab, which is also in the browser.'],
+ ['Do I need a powerful laptop or a GPU?','No. Colab lends you a free T4 GPU (16 GB). Any laptop with Chrome is fine.'],
+ ['I barely know Python. Is that OK?','Yes. The notebook is already written; only 17 short blanks are left, each with a hint, and an automatic check tells you if it\'s right.'],
+ ['What are "inference cells"?','Text cells where we write what we observed and why. They are mandatory in every step, and marks depend on them.'],
+ ['Will my ticks or clicks change anything for others?','No. Everything you click is saved only in your own browser.'],
+ ['Where are the notebook and data?','In the shared Google Drive folder (see 👥 Teamwork). The PDFs download automatically when the notebook runs.'],
+ ['How long does training take?','About 30–45 minutes for Part A training and 15–20 minutes for Part B on a free T4. Everything else is quick.'],
+ ['What if I get stuck?','Each deep-dive card has a ⚠️ Traps box with common errors and fixes. Otherwise ask in the group the same day.']].forEach(([q,a])=>{
+  const el=document.createElement('div');el.className='card check';el.style.margin='0';el.onclick=()=>el.classList.toggle('show');
+  el.innerHTML=`❓ <b>${q}</b> <span class="tap mut">(tap)</span><div class="ans">${a}</div>`;document.getElementById('faq').appendChild(el)});
+const GLOSS=[
+ ['AI model','A program that learned its behaviour from data instead of hand-written rules.','#3b82f6'],
+ ['LLM','Large Language Model: a model that predicts the next word, trained on huge amounts of text.','#3b82f6'],
+ ['Token','A word or word-piece turned into a number. "httpd" might be 2 tokens.','#06b6d4'],
+ ['Tokenizer','The tool that cuts text into tokens and maps them to IDs. We must use the model\'s own one.','#06b6d4'],
+ ['Vocabulary','The fixed list of all tokens a model knows (about 151K for Qwen).','#06b6d4'],
+ ['Parameters / weights','The millions of numbers ("knobs") inside a model that training adjusts. Qwen2.5-0.5B has about 494M.','#10b981'],
+ ['Pretrained / base model','A model already trained on general text by its makers. Our starting point.','#10b981'],
+ ['Qwen2.5-0.5B','The small open model we use (made by Alibaba). Fits a free GPU.','#10b981'],
+ ['Training','Showing the model examples and nudging its weights to make fewer mistakes.','#f59e0b'],
+ ['Inference','Using a trained model to produce output. The weights don\'t change.','#f59e0b'],
+ ['Fine-tuning','Extra training of a pretrained model on our own data.','#f59e0b'],
+ ['CPT (continual pre-training)','Keep doing next-word training, but on our domain text (Linux manuals). Part A.','#f59e0b'],
+ ['Corpus','The collection of text we train on: our cleaned manuals.','#3b82f6'],
+ ['Deduplication','Removing repeated (identical) pages so the model doesn\'t over-learn them.','#3b82f6'],
+ ['BOS / EOS','Special "start" and "end" tokens that mark where each document begins and ends.','#06b6d4'],
+ ['Packing','Joining all token streams and cutting them into equal 512-token blocks, so there is no padding waste.','#06b6d4'],
+ ['Parquet','A compact table file format for saving data.','#06b6d4'],
+ ['Layer','One processing block of the model. Qwen2.5-0.5B stacks 24.','#10b981'],
+ ['Attention head','A part of a layer that decides which earlier words matter for the next guess.','#10b981'],
+ ['lm_head','The model\'s last layer: one score per vocabulary token.','#10b981'],
+ ['Loss','A number for "how wrong the guesses are". Lower is better; a pretrained model starts at about 2–4.','#f59e0b'],
+ ['Learning rate (LR)','How big each weight nudge is. Too big and it forgets or spikes.','#f59e0b'],
+ ['Epoch / step','Epoch = one full pass over the data. Step = one weight update.','#f59e0b'],
+ ['Batch','How many examples are processed together before an update.','#f59e0b'],
+ ['Checkpoint','A saved copy of the model at a point in training.','#f59e0b'],
+ ['GPU / VRAM','A chip that does thousands of maths operations at once / its memory (a T4 has 16 GB).','#64748b'],
+ ['Google Colab','Free online notebooks with a GPU, in the browser.','#64748b'],
+ ['Hugging Face','The website and libraries where models like Qwen are downloaded from.','#64748b'],
+ ['Perplexity (PPL)','e^loss. Roughly "how many options the model is torn between". Lower = less surprised.','#ef4444'],
+ ['Held-out / eval set','Data kept aside and never trained on, used to test fairly.','#ef4444'],
+ ['Catastrophic forgetting','When new training makes the model forget general knowledge.','#ef4444'],
+ ['Instruction tuning (IFT / SFT)','Training on question → answer pairs so the model answers instead of rambling. Part B.','#8b5cf6'],
+ ['JSONL','A text file with one JSON record per line.','#8b5cf6'],
+ ['Chat template','The model\'s exact format for writing a conversation as text.','#8b5cf6'],
+ ['LoRA','Freeze the model and train two small extra matrices (B·A) instead of all the weights.','#ec4899'],
+ ['Rank (r) / alpha (α)','r = how big the LoRA matrices are; α = how strongly they count. Ours: r=16, α=32.','#ec4899'],
+ ['Quantization / 4-bit / NF4','Storing weights with fewer bits to save memory. NF4 is a smart 4-bit format.','#ec4899'],
+ ['QLoRA','LoRA on top of a 4-bit compressed, frozen model. Cheap enough for a free GPU.','#ec4899'],
+ ['Adapter','The small trained LoRA add-on, saved separately (a few MB).','#ec4899'],
+ ['Hallucination','The model confidently stating something false or made up.','#64748b'],
+ ['Notebook cell / assert','A block in the notebook / an automatic check that stops with a message if something is wrong.','#64748b'],
+ ['Inference cell (✍️)','Our written observations under each step. Mandatory for marks.','#64748b']];
+function renderGloss(f=''){const g=document.getElementById('glossary');g.innerHTML='';const q=f.toLowerCase();
+  GLOSS.filter(([t,d])=>(t+' '+d).toLowerCase().includes(q)).forEach(([t,d,c])=>{const el=document.createElement('div');el.className='card';el.style.borderLeft=`6px solid ${c}`;el.style.padding='12px 16px';
+    el.innerHTML=`<b style="color:${c}">${t}</b><div class="mut" style="margin-top:3px">${d}</div>`;g.appendChild(el)});
+  if(!g.children.length)g.innerHTML='<div class="mut">No match. Try another word.</div>'}
+document.getElementById('gq').oninput=e=>renderGloss(e.target.value);renderGloss();
+
+/* ===================== COUNTDOWN ===================== */
+const left=Math.ceil((new Date('2026-12-19')-today)/864e5);document.getElementById('days').textContent=left>=0?left:'past';
+</script>
+</body>
+</html>

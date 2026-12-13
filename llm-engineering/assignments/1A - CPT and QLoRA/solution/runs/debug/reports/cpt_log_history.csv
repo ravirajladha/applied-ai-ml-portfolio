@@ -1,0 +1,5 @@
+loss,grad_norm,learning_rate,epoch,step,eval_loss,eval_model_preparation_time,eval_runtime,eval_samples_per_second,eval_steps_per_second,train_runtime,train_samples_per_second,train_steps_per_second,total_flos,train_loss
+2.965376853942871,15.1571044921875,0.0,0.0006176652254478073,1,,,,,,,,,,
+2.6870265007019043,14.005181312561035,2e-05,0.0012353304508956147,2,,,,,,,,,,
+,,,0.0012353304508956147,2,2.879669666290283,0.0087,14.2821,0.14,0.14,,,,,
+,,,0.0012353304508956147,2,,,,,,133.1571,0.03,0.015,4397852000256.0,2.8262016773223877

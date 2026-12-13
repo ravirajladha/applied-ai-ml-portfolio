@@ -1,0 +1,31 @@
+[17:12:54] profile=smoke kernel=llm1a workdir=C:\Users\ravir\llm_assignment_1a
+C:\ProgramData\anaconda3\Lib\site-packages\zmq\_future.py:724: RuntimeWarning: Proactor event loop does not implement add_reader family of methods required for zmq. Registering an additional selector thread for add_reader support via tornado. Use `asyncio.set_event_loop_policy(WindowsSelectorEventLoopPolicy())` to avoid this warning.
+  self._get_loop()
+[17:12:57] cell  2 (1/26) start  · import importlib.util, subprocess, sys
+[17:13:01] cell  2 done in     4.2 s
+[17:13:01] cell  3 (2/26) start  · import os, re, gc, json, math, time, random, hashlib, collections, pla
+[17:13:13] cell  3 done in    12.0 s
+[17:13:13] cell  5 (3/26) start  · import subprocess, urllib.request
+[17:13:13] cell  5 done in     0.3 s
+[17:13:13] cell  7 (4/26) start  · try:
+[17:13:29] cell  7 done in    15.8 s
+[17:13:29] cell  9 (5/26) start  · BOILER_LINE = [re.compile(p) for p in [r'^\d{1,4}$', r'^CHAPTER \d+\. 
+[17:13:31] cell  9 done in     1.5 s
+[17:13:31] cell 10 (6/26) start  · from langdetect import detect, DetectorFactory
+[17:14:32] cell 10 done in    61.7 s
+[17:14:32] cell 11 (7/26) start  · audit = [{'filter': step, 'document': d, 'page': i, 'start of removed 
+[17:14:33] cell 11 done in     0.3 s
+[17:14:33] cell 12 (8/26) start  · corpus = collections.defaultdict(list)
+[17:14:33] cell 12 done in     0.1 s
+[17:14:33] cell 15 (9/26) start  · from transformers import AutoTokenizer, AutoConfig
+[17:14:39] cell 15 done in     6.4 s
+[17:14:39] cell 16 (10/26) start  · def doc_to_ids(text):
+[17:14:55] cell 16 done in    15.8 s
+[17:14:55] cell 19 (11/26) start  · from transformers import AutoModelForCausalLM
+[17:14:58] cell 19 done in     3.3 s
+[17:14:58] cell 20 (12/26) start  · IM_END = tok.convert_tokens_to_ids('<|im_end|>')
+[17:15:53] cell 20 done in    54.8 s
+[17:15:53] cell 23 (13/26) start  · from transformers import Trainer, TrainingArguments, TrainerCallback, 
+[17:15:53] cell 23 done in     0.2 s
+[17:15:53] cell 24 (14/26) start  · BATCH, ACCUM = P['cpt_batch_accum']
+STOPPED by request 17:30 (laptop RAM); go straight to the GPU run

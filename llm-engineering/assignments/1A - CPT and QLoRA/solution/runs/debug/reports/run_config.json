@@ -1,0 +1,44 @@
+{
+  "environment": {
+    "run profile": "debug",
+    "device": "cpu",
+    "GPU": "none",
+    "VRAM (GB)": 0.0,
+    "bf16 supported": false,
+    "python": "3.13.5",
+    "torch": "2.6.0",
+    "transformers": "5.27.0",
+    "peft": "0.22.0",
+    "trl": "1.19.0",
+    "datasets": "5.2.0",
+    "CPU threads": 8,
+    "work dir": "C:\\Users\\ravir\\llm_assignment_1a"
+  },
+  "profile_settings": {
+    "block_size": 512,
+    "cpt_batch_accum": [
+      1,
+      2
+    ],
+    "cpt_max_steps": 2,
+    "cpt_lr": 2e-05,
+    "cpt_optim": "adafactor",
+    "cpt_eval_blocks": 2,
+    "cpt_eval_points": 1,
+    "ppl_max_blocks": 2,
+    "ppl_batch": 2,
+    "general_ppl_blocks": 2,
+    "gen_tokens": 16,
+    "max_pairs": 2000,
+    "sft_batch": 2,
+    "sft_accum": 1,
+    "sft_epochs": 1,
+    "sft_max_steps": 2,
+    "sft_lr": 0.0002,
+    "sft_max_len": 512,
+    "sft_eval_limit": 2,
+    "sft_logging_steps": 1,
+    "quant_4bit": false,
+    "n_gen_eval": 1
+  }
+}
