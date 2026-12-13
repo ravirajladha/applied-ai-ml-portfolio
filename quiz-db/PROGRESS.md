@@ -246,4 +246,4 @@ Image-only slides (technologies pyramid, DevOps dimensions, DataOps architecture
 | 08-Dec-2026 | LLM assignment top-up: llmc-finetuning +31 (1A brief, was on disk only since 07-Dec) and llmc-inference +34 (1B Part C). 10,799 total. Pushed `8263e1d`, DB reloaded (student row kept). |
 | 08-Dec-2026 | No new material, so the four old-batch-only cnas banks were deepened above 120 (+124: ai-services 128, llm-rag 127, containers-k8s 123, iot-analytics 125). 10,923 total. Pushed `c271f4d`, DB reloaded (student row kept). |
 | 14-Dec-2026 | LLM 1A graded-run top-up: llmc-finetuning +39 (166), new topics `run-readout`, `data-quality`. 10,962 total. Pushed `d64a103`, DB reloaded (student row kept). Cloud-native Lecture 7+ still not in materials. |
-| 14-Dec-2026 | NLP & RAG revision-notes top-up: nlpa-rag 125 (+35, new topic `hybrid-search`), nlpa-qa-conv 122 (+32), nlpa-spellgrammar 128 (+28). 11,057 total. Pushed `HASH`, DB reloaded (student row kept). |
+| 14-Dec-2026 | NLP & RAG revision-notes top-up: nlpa-rag 125 (+35, new topic `hybrid-search`), nlpa-qa-conv 122 (+32), nlpa-spellgrammar 128 (+28). 11,057 total. Pushed `edeaf11`, DB reloaded (student row kept). |
