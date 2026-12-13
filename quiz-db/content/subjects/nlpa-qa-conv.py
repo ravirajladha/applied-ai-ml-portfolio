@@ -698,3 +698,317 @@ user -> LLM NLU -> {intent: refund, amount: 12000}
        topic="genai-conv", level=4),
     # END
 ]
+
+# --- NLP & RAG revision notes top-up (14-Dec-2026) ---
+QUESTIONS += [
+    # ------------------------------------------------------------------ L1
+    mcq("Which one-line summary of QA vs conversational AI matches the revision notes' key takeaway?",
+        ["QA focuses on answering specific questions; conversational AI supports multi-turn dialogue and keeps context",
+         "QA is built with rules; conversational AI is built with an LLM",
+         "QA works on text; conversational AI works on speech",
+         "QA generates free-form replies; conversational AI returns short fact spans"], 0,
+        "What separates them is scope, not technology.",
+        "QA treats each question mostly on its own and succeeds by returning the precise answer ('Who wrote Hamlet?' -> 'Shakespeare'). Conversational AI tracks history and state across turns, resolves references like 'book it for tomorrow' and decides what to say next. The rules-vs-LLM and text-vs-speech options are the classic misconception: both kinds can be built either way.",
+        topic="qa-basics", level=1,
+        diagram="""
+            QA                  Conversational AI
+goal     one question        a whole dialogue
+context  single turn         multi-turn, history + state
+output   fact / span         replies, clarifications, actions
+example  search answers      chatbots, virtual assistants
+"""),
+    tf("A QA system has to be built from hand-written rules, while a conversational AI system has to use an LLM.", False,
+       "Think of IR-based QA, BERT QA, ELIZA and IVR menus.",
+       "Both can be built with rules, statistical models or LLMs, on text or speech. IR-based QA used statistics, BERT QA is neural, ELIZA (a conversational system) was pure rules. The notes call this out as a common misconception: what separates them is scope, one question vs a whole conversation.",
+       topic="qa-basics", level=1),
+    fill("In answer-type detection, a question that starts with 'When' expects an answer of type ____.", "DATE",
+         "Who -> PERSON, Where -> LOCATION, When -> ?",
+         "The notes' mapping: Who -> PERSON, Where -> LOCATION, When -> DATE, How many -> NUMBER. The expected type narrows answer extraction to entities of that type (some taxonomies also allow TIME for 'when').",
+         topic="ir-qa", level=1),
+    mcq("A phone line says 'Press 1 for billing, press 2 for support' and moves through fixed menus. Which kind of dialogue system is this?",
+        ["Finite-state: fixed dialogue states and transitions, led by the system",
+         "LLM-based: free-form generation",
+         "Statistical NLP: trained intent and slot classifiers",
+         "Corpus-based retrieval chatbot"], 0,
+        "IVR = interactive voice response.",
+        "IVR menus are the textbook finite-state system: each menu is a state, each key press a transition, and the system decides what is asked when. Reliable for narrow tasks, but rigid: the user can't say anything the current state does not expect.",
+        analogy="Like a web app's fixed route table: only the routes you declared exist, and any other URL gets a 404.",
+        topic="chatbots", level=1),
+    mcq("Which of these is a typical output of a QA system, rather than of a conversational AI system?",
+        ["A fact or short span, such as 'William Shakespeare'",
+         "A clarification question such as 'Which date did you mean?'",
+         "An action such as booking a table after confirming details",
+         "A follow-up that refers back to an earlier turn"], 0,
+        "One question in, one precise answer out.",
+        "The notes' comparison: QA outputs a fact, span or short answer; conversational AI outputs free-form replies, clarifications and actions. The other three options all need memory of the conversation or a goal across turns.",
+        topic="qa-basics", level=1),
+    tf("Rule-based dialogue systems such as ELIZA are predictable, but brittle: an input that no hand-written pattern covers falls through to a generic reply.", True,
+       "Strengths and limits column of the notes' table.",
+       "Hand-written patterns give exactly the behaviour you wrote, which makes them predictable and easy to audit. But every new phrasing needs a new pattern, so they are brittle and hard to scale: anything unmatched gets 'Please go on.'",
+       topic="chatbots", level=1),
+    out("""ANSWER_TYPE = {"who": "PERSON", "where": "LOCATION",
+               "when": "DATE", "how many": "NUMBER"}
+q = "Where was Mahatma Gandhi born?"
+first = q.lower().split()[0]
+print(ANSWER_TYPE.get(first, "UNKNOWN"))""",
+        ["LOCATION", "PERSON", "UNKNOWN", "where"], 0,
+        "The first word, lower-cased, is the lookup key.",
+        "'Where' -> LOCATION, so answer extraction will only keep place names (Porbandar) and ignore the person and the date in the passage. This dictionary is a tiny answer-type detector, the first job of question processing.",
+        topic="ir-qa", level=1),
+    # ------------------------------------------------------------------ L2
+    out("""types = {"who": "PERSON", "where": "LOCATION",
+         "when": "DATE", "how many": "NUMBER"}
+for q in ["How many moons does Mars have?", "Who painted the Mona Lisa?"]:
+    words = q.lower().split()
+    print(types.get(words[0], "OTHER"))""",
+        ["OTHER\nPERSON", "NUMBER\nPERSON", "NUMBER\nOTHER", "KeyError"], 0,
+        "What is words[0] for the first question?",
+        "words[0] is 'how', which isn't a key ('how many' is), so .get returns 'OTHER'. A wh-detector must match the longest wh-phrase first ('how many', 'how much', 'how long') before falling back to single words; otherwise every 'How many...' question loses its NUMBER type.",
+        topic="ir-qa", level=2),
+    out("""candidates = [("Stratford", "LOCATION"), ("William Shakespeare", "PERSON"),
+              ("1603", "DATE"), ("Richard Burbage", "PERSON")]
+expected = "PERSON"          # 'Who wrote Hamlet?'
+print([text for text, ne in candidates if ne == expected])""",
+        ["['William Shakespeare', 'Richard Burbage']", "['William Shakespeare']",
+         "['Stratford', '1603']", "['William Shakespeare', 'Richard Burbage', 'Stratford', '1603']"], 0,
+        "The filter keeps every entity of the expected type, not just the right one.",
+        "Filtering by NE type removes the place and the date, but both people survive. Type filtering narrows the candidates; a later ranking step (keyword proximity, redundancy across passages) still has to pick Shakespeare over Burbage, the actor.",
+        topic="ir-qa", level=2),
+    mcq("What does answer-type detection do in a traditional IR-based QA pipeline?",
+        ["Finds the expected category of the answer (PERSON, LOCATION, DATE, NUMBER...) and uses it to guide query formulation and answer extraction",
+         "Decides whether the question is factoid or complex and refuses complex ones",
+         "Checks that the final answer is grammatical before it is shown",
+         "Picks which file format (PDF, HTML) to search"], 0,
+        "It is the notes' key takeaway for section 2.",
+        "It runs in question processing and pays off twice: the query can include type hints, and answer extraction only considers entities of the expected type. Factoid vs complex is question classification, a different step.",
+        analogy="Like a function's declared return type: before looking at any value, you already know a 'Who' function must return a Person.",
+        topic="ir-qa", level=2),
+    mcq("For 'Who wrote Hamlet?', the pipeline retrieves the right passage, but outputs '1603'. Which stage of the IR-based QA pipeline went wrong?",
+        ["Answer extraction: it should only consider PERSON entities and pick the matching span",
+         "Passage retrieval: it fetched the wrong passage",
+         "Question processing: 'Who' cannot be typed",
+         "Indexing: the document was never stored"], 0,
+        "The right passage was found. What happened after that?",
+        "Retrieval did its job; the passage contains the answer. Answer extraction picks the exact span that matches the expected answer type, and a DATE should never survive for a PERSON question. When debugging QA, first check whether the gold passage was retrieved: that tells you which stage to fix.",
+        topic="ir-qa", level=2,
+        diagram="""
+'Who wrote Hamlet?'
+ [question processing] type=PERSON, query='wrote Hamlet'
+ [passage retrieval]   '...Shakespeare wrote Hamlet c.1603...'  OK
+ [answer extraction]   keep PERSON -> 'Shakespeare' (not '1603')
+"""),
+    mcq("In the notes' evolution table, which row describes statistical NLP dialogue systems?",
+        ["Trained classifiers for explicit intent and slot labels, plus dialogue-state tracking and policies; robust, but needs labelled data for each domain",
+         "Hand-written patterns and templates; predictable, but brittle",
+         "Fixed states and transitions, system-led; reliable for narrow tasks, but rigid",
+         "Free-form generation with implicit intents and slots; flexible, but can hallucinate"], 0,
+        "'Statistical' means learned from labelled examples.",
+        "Statistical systems learn to label each utterance (intent = book_flight, slots = FROM/TO/DATE), keep a dialogue state across turns and choose the next action with a policy. Learning makes them robust to new phrasings, but every new domain needs its own annotated utterances.",
+        topic="task-oriented", level=2),
+    mcq("According to the notes, what is the hallmark of LLM-based conversational AI?",
+        ["Free-form generation, with intents and slots extracted implicitly through prompting or in-context learning",
+         "A trained intent classifier plus a separate BIO slot tagger",
+         "A fixed menu of states and key-press transitions",
+         "Keyword patterns that reflect the user's words back"], 0,
+        "No separate trained classifier per label.",
+        "An LLM reads the instruction and a few examples in the prompt and both understands and replies in one model. Intents and slots are still there, but implicit: nobody trained a classifier with those labels. The price: it can hallucinate and is harder to control.",
+        topic="genai-conv", level=2,
+        diagram="""
+rule-based   -> finite-state -> statistical NLP   -> LLM-based
+(ELIZA)         (IVR menus)     (intent/slot       (prompted,
+patterns        states+edges     classifiers, DST,  implicit
+                                 policy)            intent/slots)
+"""),
+    tf("A voice assistant that answers 'What's the weather in Pune?' and then forgets the exchange is acting as a QA system, even though it uses speech.", True,
+       "Does speech decide the category, or scope?",
+       "One self-contained question, one answer, no state kept: that is QA. Speech is only the input channel. If the user followed up with 'And tomorrow?' and the system resolved it to Pune, that would need conversational context.",
+       topic="qa-basics", level=2),
+    out("""T = {("menu", "1"): "billing", ("menu", "2"): "support",
+     ("billing", "0"): "menu", ("support", "0"): "menu"}
+state = "menu"
+for key in ["2", "0", "1", "9"]:
+    state = T.get((state, key), state)
+print(state)""",
+        ["billing", "menu", "support", "KeyError"], 0,
+        "An unknown key leaves the state where it is.",
+        "menu -2-> support -0-> menu -1-> billing; '9' has no transition from billing, so .get keeps 'billing'. That's a finite-state dialogue system in five lines: reliable and easy to test, but rigid, since any input outside the table does nothing useful.",
+        topic="chatbots", level=2,
+        diagram="""
+        1            0
+ menu ------> billing ----> menu
+   |  2
+   +------> support --0--> menu
+"""),
+    fill("In the notes' evolution table, the approach whose main limit is 'needs labelled data for each domain' is ____ NLP.", "statistical",
+         "Trained classifiers need training labels.",
+         "Statistical NLP systems train intent classifiers and slot taggers on annotated utterances. Moving from flights to hotels means new intents and slots, and so new labelled data. LLM-based systems reduce this by extracting intents and slots from a prompt.",
+         topic="task-oriented", level=2),
+    # ------------------------------------------------------------------ L3
+    mcq("A team says: 'Our new FAQ bot uses an LLM, so it is conversational AI; the old one used rules, so it was QA.' Each user question is answered on its own, with no memory. What is wrong with their claim?",
+        ["The category depends on scope, not technology: both bots answer one question at a time, so both are QA systems",
+         "Nothing: any LLM system is conversational AI",
+         "The old one was conversational because rules can hold state",
+         "Both are conversational because users type in natural language"], 0,
+        "The notes call 'one needs an LLM, the other uses rules' a misconception.",
+        "QA vs conversational AI is about one question vs a whole conversation (history, state, references). Swapping rules for an LLM changes how answers are produced, not the scope. In interviews, define the product by what it must remember and do across turns, then pick the technology.",
+        analogy="Like REST vs a stateful session: rewriting the handler in another language doesn't make a stateless endpoint stateful.",
+        topic="qa-basics", level=3),
+    out("""from collections import Counter
+qtype = {"who": "PERSON", "when": "DATE", "where": "LOCATION"}
+q = "When did Neil Armstrong land on the Moon?"
+expected = qtype[q.split()[0].lower()]
+ents = [("Neil Armstrong", "PERSON"), ("1969", "DATE"),
+        ("Sea of Tranquility", "LOCATION"), ("July 20", "DATE"), ("1969", "DATE")]
+votes = Counter(text for text, ne in ents if ne == expected)
+print(expected, votes.most_common(1)[0])""",
+        ["DATE ('1969', 2)", "DATE ('July 20', 1)", "PERSON ('Neil Armstrong', 1)", "DATE 1969"], 0,
+        "Filter by type first, then count repeats.",
+        "Answer type DATE keeps '1969' (twice) and 'July 20' (once); most_common returns a (text, count) tuple. Redundancy voting across passages is a classic answer-ranking signal in IR-based QA. Note it picks the more frequent span, not the most precise one: a real ranker also scores proximity and specificity.",
+        topic="ir-qa", level=3),
+    tf("Filtering candidate answers by named-entity type can only remove wrong answers; it can never remove the correct one.", False,
+       "What if the NER tagger is wrong?",
+       "If the tagger labels the true answer with the wrong type (e.g. 'Ratan Tata' tagged ORG because of the company name), a hard PERSON filter drops it and the system answers with the best remaining person, or nothing. Production systems treat type match as a strong score, not a hard gate, and measure NER accuracy separately.",
+       topic="ir-qa", level=3),
+    fill("For 'What year did India win its first Cricket World Cup?', the word 'What' alone is ambiguous; the noun after it, 'year', sets the expected answer type to ____.", "DATE",
+         "Who/Where/When are easy; 'What' needs the next noun.",
+         "'What' and 'Which' questions take their type from the head noun: 'What year' -> DATE, 'What city' -> LOCATION, 'Which company' -> ORGANIZATION. A detector that only reads the first word gets these wrong, which is why classic systems trained an answer-type classifier.",
+         topic="ir-qa", level=3),
+    out("""import re
+frame = {"city": None, "date": None, "guests": None}
+msg = "I'd like 2 rooms in Goa for 3 people"
+m = re.search(r"in (\\w+)", msg)
+frame["city"] = m.group(1) if m else None
+m = re.search(r"(\\d+)", msg)
+frame["guests"] = int(m.group(1)) if m else None
+print(frame)""",
+        ["{'city': 'Goa', 'date': None, 'guests': 2}",
+         "{'city': 'Goa', 'date': None, 'guests': 3}",
+         "{'city': 'Goa', 'guests': 2}",
+         "{'city': None, 'date': None, 'guests': 2}"], 0,
+        "re.search returns the FIRST match.",
+        "The first number in the message is 2 (rooms), not 3 (people), so the rule fills guests wrongly, and date stays None so the policy would ask for it. Hand-written slot rules are predictable but brittle: one new phrasing breaks them. Statistical slot taggers learn from context ('for 3 people'), which is why the field moved on.",
+        topic="task-oriented", level=3),
+    mcq("A finite-state hotel bot asks city, then date, then guests, one per state. The user's first message is 'Goa on Friday for 3'. What typically happens?",
+        ["It takes only what the current state expects (the city) and then asks for the date and guests again: the system leads, so extra information is wasted",
+         "It fills all three slots at once, because finite-state systems are mixed-initiative",
+         "It hallucinates a different city",
+         "It hands off to a human because it cannot parse a city"], 0,
+        "Who controls the order of questions in a finite-state system?",
+        "Finite-state systems are system-led: each state expects one kind of input. Frame-based / statistical systems fill any slots the user mentions in any order (mixed initiative), so they only ask for what is missing. That's the notes' 'reliable for narrow tasks, but rigid'.",
+        topic="chatbots", level=3,
+        diagram="""
+[ask city] --city--> [ask date] --date--> [ask guests] --> book
+user: 'Goa on Friday for 3'
+FSM:  city=Goa ... 'What date?'   (Friday, 3 ignored)
+frame: city=Goa, date=Friday, guests=3 -> book
+"""),
+    mcq("Why do statistical dialogue systems need new labelled data for each domain?",
+        ["Their intent classifier and slot tagger only know the labels they were trained on; a new domain brings new intents and slots (e.g. check_in_date) that need annotated examples",
+         "Statistical models can only read speech, not text",
+         "Dialogue-state tracking forgets everything between domains by design",
+         "Each domain uses a different tokenizer"], 0,
+        "What is the output space of a trained classifier?",
+        "A classifier trained on flight intents (book_flight, cancel_flight) cannot output book_hotel. Supporting hotels means defining new labels and annotating utterances. LLM-based systems cut this cost by describing intents and slots in the prompt, at the cost of control.",
+        analogy="Like an enum in a typed API: adding a new value means changing the schema and redeploying with new tests, not just sending a new string.",
+        topic="task-oriented", level=3),
+    out("""import re
+REFLECT = {"i": "you", "my": "your", "am": "are", "me": "you"}
+RULES = [(r"i am (.*)", "Why are you {0}?"),
+         (r"(.*)\\bmother\\b", "Tell me more about your family.")]
+def reply(text):
+    for pattern, template in RULES:
+        m = re.match(pattern, text.lower())
+        if m:
+            rest = " ".join(REFLECT.get(w, w) for w in m.group(1).split())
+            return template.format(rest)
+    return "Please go on."
+print(reply("I am upset with my mother"), reply("It rained all day"), sep="\\n")""",
+        ["Why are you upset with your mother?\nPlease go on.",
+         "Tell me more about your family.\nPlease go on.",
+         "Why are you upset with my mother?\nPlease go on.",
+         "Why are you upset with your mother?\nTell me more about your family."], 0,
+        "Rules are tried in order; the first match wins.",
+        "'i am (.*)' matches first, so the mother rule never fires; 'my' is reflected to 'your'. The second input matches nothing and gets the fallback. That's ELIZA's design in miniature: rule order is the priority system, so adding rules can silently change old behaviour (ELIZA used keyword ranks for this).",
+        topic="chatbots", level=3),
+    tf("In an LLM-based conversational system, there is no intent or slot extraction at all; the model just generates text.", False,
+       "The notes say 'implicitly', not 'never'.",
+       "The LLM still has to work out what the user wants and the details (intent and slots), but it does so implicitly from the prompt instead of via separately trained classifiers. When a system needs to act, you usually ask it to output them explicitly as JSON so code can validate them, as in agentic systems.",
+       topic="genai-conv", level=3),
+    # ------------------------------------------------------------------ L4
+    mcq("A telecom assistant must (a) block a lost SIM in a fixed, audited 4-step flow, (b) understand messy free text like 'my number's gone, phone stolen at the station', and (c) answer open questions about plans. Which design uses each generation of dialogue technology where it is strongest?",
+        ["LLM for understanding free text into a validated intent + slots; a deterministic state machine for the SIM-block flow; RAG over plan documents for open questions",
+         "One LLM prompt for all three, with 'follow the SIM-block steps' in the system prompt",
+         "A finite-state IVR for all three, with more menu options",
+         "A statistical intent classifier trained only on SIM-block data for all three"], 0,
+        "Match each requirement to the row whose strength fits it.",
+        "Finite-state: reliable and auditable for a narrow fixed task. LLM: flexible understanding of free text (implicit intent/slots), but harder to control, so its output is validated and then handed to code. Open questions need grounding, not memory. A prompt instruction is not an audit trail; menus can't cover open questions.",
+        topic="genai-conv", level=4,
+        diagram="""
+free text -> LLM NLU -> {intent, slots} -> schema check
+   intent=block_sim -> state machine (verify, block, confirm)
+   intent=plan_info -> RAG over plan docs -> answer + source
+"""),
+    out("""import json
+ALLOWED = {"book_flight": {"from", "to", "date"}}
+llm_text = '{"intent": "book_flights", "slots": {"from": "Pune", "to": "Goa"}}'
+parsed = json.loads(llm_text)
+missing = sorted(ALLOWED[parsed["intent"]] - set(parsed["slots"]))
+print(missing)""",
+        ["KeyError", "['date']", "[]", "JSONDecodeError"], 0,
+        "Compare the intent name the LLM produced with the keys of ALLOWED.",
+        "The JSON is valid, but the LLM wrote 'book_flights' (plural), which is not a known intent, so the dict lookup raises KeyError. Implicit, prompted extraction gives no guarantee of your label set; validate against a schema (or constrained output) and re-ask or fall back instead of crashing.",
+        topic="genai-conv", level=4),
+    mcq("Answer-type detection comes from pre-LLM IR-based QA. Where does the idea still earn its keep in a modern RAG system?",
+        ["As a cheap check on the generated answer and a routing signal: a 'When' question whose answer has no date, or a 'How many' answer with no number, is flagged or retried",
+         "Nowhere: LLMs make answer types obsolete",
+         "Only to choose the embedding model",
+         "Only to translate the question before retrieval"], 0,
+        "What can you validate in code that an LLM output should satisfy?",
+        "Knowing the expected type lets you validate the LLM's output (parse a date, find a number, match a known entity) and catch some hallucinated or evasive answers without another model call. It also helps route queries (exact IDs to keyword search). Interviewers like hearing that classic NLP ideas become guards around LLMs.",
+        topic="ir-qa", level=4),
+    mcq("A bank wants to replace its narrow 4-state bill-payment IVR flow, which works reliably, with an LLM-based bot 'to make it more reliable'. What is the honest trade-off?",
+        ["It gains flexibility (free phrasing, open questions) but loses predictability: the LLM can hallucinate and is harder to control, so the payment steps should stay deterministic",
+         "It becomes strictly more reliable, because LLMs understand language better",
+         "Nothing changes except cost",
+         "It becomes less flexible, because LLMs need labelled data for each domain"], 0,
+        "Read the strengths-and-limits column for both rows.",
+        "Finite-state: reliable for narrow tasks, but rigid. LLM-based: flexible and open-domain, but can hallucinate and is harder to control. For a payment flow, reliability is the requirement; use the LLM at the edges (understanding, explanations) and keep the money path in code. 'Needs labelled data per domain' is the statistical row's limit, not the LLM's.",
+        topic="chatbots", level=4),
+    mcq("Logs show 'Who...' questions fail 35% of the time. In 90% of the failures the gold passage was retrieved, and the extracted answer is the founder's company name (e.g. 'Infosys' for 'Who founded Infosys?'). Where should the team look first?",
+        ["Answer extraction: the NE tagger or the type filter, since the right passage arrived but a non-PERSON span won",
+         "The retriever, since 35% of answers are wrong",
+         "The embedding model, since it must be re-trained",
+         "Question processing, since 'Who' cannot map to PERSON"], 0,
+        "Was the gold passage there? Then retrieval is not the bottleneck.",
+        "Error attribution in a pipeline: gold passage present + wrong answer = extraction failure. An ORG beating a PERSON for a 'Who' question means the type check is missing, soft-weighted too low, or the founder's name was mis-tagged. Tuning the retriever would burn time on the stage that already works.",
+        topic="ir-qa", level=4),
+    out("""nlu = [("book_flight", 0.92, {"to": "Goa"}),
+       ("book_flight", 0.55, {"date": "Fri"}),
+       ("book_flight", 0.88, {"from": "Pune"})]
+state, actions = {}, []
+for intent, conf, slots in nlu:
+    if conf < 0.6:
+        actions.append("confirm")
+        continue
+    state.update(slots)
+    missing = [s for s in ("from", "to", "date") if s not in state]
+    actions.append("ask_" + missing[0] if missing else "book")
+print(actions, sorted(state))""",
+        ["['ask_from', 'confirm', 'ask_date'] ['from', 'to']",
+         "['ask_from', 'ask_from', 'book'] ['date', 'from', 'to']",
+         "['ask_from', 'confirm', 'book'] ['date', 'from', 'to']",
+         "['ask_to', 'confirm', 'ask_date'] ['from', 'to']"], 0,
+        "A low-confidence turn is not written into the state.",
+        "Turn 1 stores 'to' and asks for 'from'. Turn 2's NLU confidence is 0.55, so the policy confirms instead of committing 'Fri'. Turn 3 stores 'from', and 'date' is still missing. This is the statistical pipeline: classifier + confidence, dialogue-state tracking, then a policy. Writing low-confidence slots straight into state is how bots book the wrong day.",
+        topic="task-oriented", level=4),
+    mcq("Why is an LLM-based dialogue system 'harder to control' than a statistical modular one, in engineering terms?",
+        ["Its intents, slots and state are implicit inside one model, and its replies are free-form, so you can't inspect each stage or enumerate outputs; you control it with schemas, explicit state, guardrails and evals",
+         "LLMs are non-deterministic only because of GPU errors",
+         "Statistical systems never make mistakes",
+         "LLMs cannot follow instructions in a prompt"], 0,
+        "What can you unit-test in a modular pipeline?",
+        "In a modular pipeline you can test the intent classifier, the slot tagger, the state tracker and the policy separately and read the state at any turn. An LLM merges these steps, so errors (a hallucinated slot, an off-policy promise) appear only in the output. Teams win control back by asking for structured output, keeping state in code and running eval suites.",
+        analogy="Modular pipeline = microservices with typed contracts you can test one by one; a single LLM = one large service with a free-text API, testable only end to end.",
+        topic="genai-conv", level=4),
+    # END top-up
+]

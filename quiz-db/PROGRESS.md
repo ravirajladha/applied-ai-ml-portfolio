@@ -96,9 +96,9 @@ Section `nlpapps` under `courses`, with 9 subjects in structure.py, all marked `
 | Sessions | Subject | Count | Status |
 |----------|---------|-------|--------|
 | S1 | nlpa-overview | 87 | done, pushed |
-| S2 | nlpa-spellgrammar | 100 | done, pushed |
-| S3-4 | nlpa-rag | 90 | done, pushed |
-| S5-6 | nlpa-qa-conv | 90 | done, pushed |
+| S2 | nlpa-spellgrammar | 100 → 128 | done, pushed |
+| S3-4 | nlpa-rag | 90 → 125 | done, pushed |
+| S5-6 | nlpa-qa-conv | 90 → 122 | done, pushed |
 | S7 | nlpa-sentiment | 100 | done, pushed |
 | S8 | nlpa-ethics | 93 | done, pushed |
 | S10-12 | nlpa-mt | 100 | done, pushed |
@@ -110,6 +110,8 @@ All 9 were pushed together in `64243d4` (848 questions). The writers found these
 - **MT:** the EM slide counts only 1-to-1 alignments, so it is wrong from iteration 2. The BLEU r should be the closest reference length. rivière and fleuve are swapped.
 - **Sentiment:** the MCC slide is missing its square root.
 - **Ethics:** the slides mislabel Amazon Rekognition, the cropping model and Clearview, and give the GDPR fine in $ instead of EUR.
+
+**Revision-notes top-up, 14-Dec-2026.** Source: the study group's "NLP & RAG: Revision Notes" (4-page PDF, 12-Dec; text in `C:/dev/quizdb-tools/nlp-rag/notes.txt`). +95: nlpa-rag +35 (Graph RAG local/global, adaptive RAG, golden dataset, P@k/R@k/MRR/nDCG, new topic `hybrid-search` for BM25 + dense + RRF), nlpa-qa-conv +32 (QA vs conversational AI, answer-type detection, dialogue-system evolution), nlpa-spellgrammar +28 (GECToR edit tags, non-word vs real-word, noisy channel). Points where the notes are loose, as the explanations state them: GECToR's tag is `$TRANSFORM_VERB_VB_VBZ` in the paper; a context-free P(w) can't fix real-word errors; the Adaptive-RAG paper routes by query complexity, not by retrieval method; nDCG's ideal ranking uses all relevant items; MRR counts misses as 0; When -> DATE (some schemes use TIME).
 
 Thin-slide topics use the textbook (J&M) and say so in each spec: Graph RAG internals, dialogue state tracking, HMM/CRF, DP/model cards, S15 compression.
 
@@ -244,3 +246,4 @@ Image-only slides (technologies pyramid, DevOps dimensions, DataOps architecture
 | 08-Dec-2026 | LLM assignment top-up: llmc-finetuning +31 (1A brief, was on disk only since 07-Dec) and llmc-inference +34 (1B Part C). 10,799 total. Pushed `8263e1d`, DB reloaded (student row kept). |
 | 08-Dec-2026 | No new material, so the four old-batch-only cnas banks were deepened above 120 (+124: ai-services 128, llm-rag 127, containers-k8s 123, iot-analytics 125). 10,923 total. Pushed `c271f4d`, DB reloaded (student row kept). |
 | 14-Dec-2026 | LLM 1A graded-run top-up: llmc-finetuning +39 (166), new topics `run-readout`, `data-quality`. 10,962 total. Pushed `d64a103`, DB reloaded (student row kept). Cloud-native Lecture 7+ still not in materials. |
+| 14-Dec-2026 | NLP & RAG revision-notes top-up: nlpa-rag 125 (+35, new topic `hybrid-search`), nlpa-qa-conv 122 (+32), nlpa-spellgrammar 128 (+28). 11,057 total. Pushed `HASH`, DB reloaded (student row kept). |
