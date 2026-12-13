@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Assignment 1B explained: adaptation and production optimization</title>
+<style>
+  @page { size: A4; margin: 16mm 15mm 18mm 15mm; }
+  :root { --ink:#1d2433; --muted:#5b6478; --accent:#1f5fae; --soft:#eef4fb; --warn:#fff6e5; --ok:#eaf7ee; --line:#d8dee9; }
+  * { box-sizing: border-box; }
+  body { font-family: "Segoe UI", "Helvetica Neue", Arial, sans-serif; color: var(--ink); font-size: 10.6pt; line-height: 1.55; margin: 0; }
+  h1 { font-size: 22pt; margin: 0 0 4pt; color: var(--accent); line-height: 1.2; }
+  h2 { font-size: 15pt; color: var(--accent); border-bottom: 2px solid var(--accent); padding-bottom: 3pt; margin: 22pt 0 8pt; page-break-after: avoid; }
+  h3 { font-size: 12pt; margin: 14pt 0 5pt; page-break-after: avoid; }
+  p { margin: 5pt 0; }
+  .sub { color: var(--muted); font-size: 11pt; margin-bottom: 14pt; }
+  .page-break { page-break-before: always; }
+  table { border-collapse: collapse; width: 100%; margin: 7pt 0 10pt; font-size: 9.6pt; page-break-inside: avoid; }
+  th, td { border: 1px solid var(--line); padding: 4pt 6pt; text-align: left; vertical-align: top; }
+  th { background: var(--soft); }
+  code { font-family: Consolas, "Courier New", monospace; font-size: 9.2pt; background: #f3f5f8; padding: 0 3px; border-radius: 3px; }
+  pre { font-family: Consolas, "Courier New", monospace; font-size: 8.9pt; background: #f3f5f8; border: 1px solid var(--line); border-radius: 5px; padding: 7pt 9pt; white-space: pre-wrap; page-break-inside: avoid; margin: 6pt 0; }
+  .box { border-radius: 6px; padding: 7pt 10pt; margin: 8pt 0; page-break-inside: avoid; }
+  .idea { background: var(--soft); border-left: 4px solid var(--accent); }
+  .warn { background: var(--warn); border-left: 4px solid #d99a1e; }
+  .ok { background: var(--ok); border-left: 4px solid #2f9a55; }
+  .box b.t { display: block; margin-bottom: 2pt; }
+  ul, ol { margin: 4pt 0 6pt 16pt; padding: 0; }
+  li { margin: 2pt 0; }
+  .flow { display: flex; flex-wrap: wrap; gap: 4pt; align-items: center; margin: 8pt 0; font-size: 9.2pt; }
+  .flow span.s { background: var(--soft); border: 1px solid #b9cde6; border-radius: 5px; padding: 4pt 6pt; }
+  .flow span.a { color: var(--muted); }
+  .toc li { margin: 1pt 0; }
+  .qa dt { font-weight: 600; margin-top: 7pt; }
+  .qa dd { margin: 2pt 0 0 12pt; }
+  .small { font-size: 9pt; color: var(--muted); }
+</style>
+</head>
+<body>
+
+<h1>Assignment 1B, explained simply</h1>
+<div class="sub">LLMs for Generative AI (AIMLCZG536) · QLoRA adaptation → decoding, speculative decoding, 4-bit → cost per 1M tokens · 15 marks<br>
+Enterprise Variant 5: IT Helpdesk &amp; Incident Resolution · read this before running the notebook</div>
+
+<div class="box idea"><b class="t">The whole assignment in three sentences</b>
+We take a base model (Qwen2.5-1.5B), see how it answers 3 helpdesk questions, and fine-tune a small LoRA adapter so it
+answers properly (Parts A and B, 7 marks). Then we stop training and become a <b>performance engineer</b>: with the
+prompts fixed, we change one inference setting at a time (how tokens are picked, a draft model helping, 4-bit weights) and
+measure quality, speed, memory and rupees per million tokens (Part C, 8 marks). The marks are in the written reasoning:
+which setting would you deploy, and why, citing your own numbers.</div>
+
+<h3>Contents</h3>
+<ol class="toc">
+  <li>1A vs 1B: what is different</li>
+  <li>Words you need</li>
+  <li>Our choices and why</li>
+  <li>Part A: corpus and baseline</li>
+  <li>Part B: QLoRA adapter</li>
+  <li>Part C1: decoding strategies</li>
+  <li>Part C2: speculative decoding</li>
+  <li>Part C3: 4-bit quantization and cost</li>
+  <li>How to measure speed honestly</li>
+  <li>Viva / interview questions with answers</li>
+  <li>What can go wrong and the fix</li>
+</ol>
+
+<h2>1. 1A vs 1B: what is different</h2>
+<table>
+<tr><th style="width:25%"></th><th>Assignment 1A</th><th>Assignment 1B</th></tr>
+<tr><td>Main question</td><td>Can training make the model know the domain?</td><td>Can we adapt it cheaply, then serve it fast and cheap?</td></tr>
+<tr><td>Training</td><td>CPT (full weights) + QLoRA</td><td>QLoRA only (no CPT, no tokenizing/packing)</td></tr>
+<tr><td>Measured</td><td>loss, perplexity, forgetting</td><td>answer quality, tokens/second, VRAM, cost per 1M tokens</td></tr>
+<tr><td>Marks weight</td><td>Part A (CPT) 10</td><td>Part C (inference optimization) 8</td></tr>
+<tr><td>Shared</td><td colspan="2">Same domain, same PDFs, same 3 domain prompts, same Adapter B, same Prayogshala volume and model cache</td></tr>
+</table>
+<p><b>SDE analogy.</b> 1A is "build the service". 1B is "load-test it and choose the cheapest production config that is
+still correct": the same thinking as picking an instance type or a cache strategy, backed by benchmark numbers.</p>
+
+<h2>2. Words you need</h2>
+<table>
+<tr><th style="width:22%">Word</th><th style="width:46%">Plain meaning</th><th>SDE analogy</th></tr>
+<tr><td>Decoding</td><td>How the next token is chosen from the model's probability list.</td><td>The selection policy over a ranked result list.</td></tr>
+<tr><td>Greedy</td><td>Always take the single most likely token.</td><td><code>argmax</code>; deterministic.</td></tr>
+<tr><td>Beam search</td><td>Keep the best N partial answers in parallel; return the best full one.</td><td>Best-first search with a fixed frontier.</td></tr>
+<tr><td>Sampling</td><td>Pick the next token at random, weighted by probability.</td><td><code>random.choices(weights=…)</code></td></tr>
+<tr><td>Top-K</td><td>Sample only from the K most likely tokens.</td><td>Truncate the list to K, then pick.</td></tr>
+<tr><td>Top-P (nucleus)</td><td>Sample from the smallest set of tokens whose probabilities add to P (e.g. 0.9).</td><td>Truncate by cumulative share, not count.</td></tr>
+<tr><td>Temperature</td><td>Divide the scores by T before softmax: T &lt; 1 sharpens (safer), T &gt; 1 flattens (wilder).</td><td>A "creativity" knob.</td></tr>
+<tr><td>Throughput (tok/s)</td><td>Generated tokens per second.</td><td>Requests per second.</td></tr>
+<tr><td>Latency</td><td>Time for one answer.</td><td>p50 response time.</td></tr>
+<tr><td>VRAM</td><td>GPU memory. Weights + KV cache + activations must fit.</td><td>RAM on the server.</td></tr>
+<tr><td>Speculative decoding</td><td>A small draft model guesses several tokens; the big model checks them all in one pass.</td><td>Optimistic execution / branch prediction with verification.</td></tr>
+<tr><td>Quantization (NF4)</td><td>Store weights in 4 bits instead of 16; unpack them for each multiply.</td><td>Compressed storage, decompressed on read.</td></tr>
+<tr><td>Cost per 1M tokens</td><td>GPU-hours needed to generate 1M tokens × hourly price.</td><td>Cost per million requests.</td></tr>
+</table>
+
+<h2>3. Our choices and why</h2>
+<table>
+<tr><th style="width:22%">Choice</th><th style="width:30%">Picked</th><th>Why (say this in the viva)</th></tr>
+<tr><td>Domain + corpus</td><td>Variant 5, same PDFs as 1A</td><td>Reuse; the assignment needs ≥ 5 PDFs and we have ~31 (7 if the RHEL ones are missing).</td></tr>
+<tr><td>Target</td><td><code>Qwen/Qwen2.5-1.5B</code> base, bf16</td><td>Already cached by 1A; the assignment says load the base model in bfloat16.</td></tr>
+<tr><td>Draft</td><td><code>Qwen/Qwen2.5-0.5B</code></td><td>Speculative decoding needs the <b>same tokenizer/vocabulary</b>; same family guarantees it. 3× smaller.</td></tr>
+<tr><td>Why not a 3B/7B target?</td><td>-</td><td>Speed-up would be bigger, but 1A + 1B files would overflow the 15 GB volume. Mention it as an improvement.</td></tr>
+<tr><td>Adapter</td><td>B: r=16, α=32, q_proj + v_proj</td><td>The balanced option, same as 1A.</td></tr>
+<tr><td>Default best decoding</td><td>Greedy</td><td>Helpdesk answers are commands admins copy-paste: consistency beats variety. Change it if your C1 table says otherwise.</td></tr>
+<tr><td>Price</td><td>₹12.00/hr</td><td>The assignment's A100 rate; used for the L40S too (not listed).</td></tr>
+</table>
+
+<div class="page-break"></div>
+<h2>4. Part A: corpus and baseline (2 marks)</h2>
+<h3>A1: corpus (1 mark)</h3>
+<p>Same pipeline as 1A: extract page by page with PyMuPDF, remove repeated headers/footers, then four filters, with counts
+after each. The difference: 1B asks you to <b>state your methods</b>. Have these ready:</p>
+<table>
+<tr><th>Filter</th><th>Our method</th><th>One-line justification</th></tr>
+<tr><td>Length</td><td>≥ 50 words per page</td><td>About 3-4 sentences; removes title/blank/divider pages, keeps short procedures.</td></tr>
+<tr><td>Dedup</td><td>MD5 hash of lower-cased, punctuation-stripped text</td><td>Exact duplicates (repeated legal/feedback pages). Near-duplicates would need MinHash.</td></tr>
+<tr><td>Language</td><td><code>langdetect</code>, seeded, first 2,000 characters</td><td>Removes non-English pages; almost none here because we picked English editions.</td></tr>
+<tr><td>Boilerplate / TOC</td><td>pages that are &gt; 30% numbered headings, or contain legal/feedback phrases</td><td>Every Red Hat guide repeats them.</td></tr>
+</table>
+<p>In our dry run on the 7 open PDFs: 2,579 pages → 2,434 kept; the boilerplate/TOC filter removed the most (80 pages).
+With the RHEL guides added, expect the same pattern on a larger scale.</p>
+
+<h3>A2: baseline (1 mark)</h3>
+<p>Load the target in <b>bfloat16</b>, print parameters / layers / hidden size / vocabulary, and answer 3 domain questions
+with <b>no system prompt</b>, using the plain frame <code>Question: … Answer:</code>. For Qwen2.5-1.5B expect about 1.54B parameters,
+28 layers, hidden size 1536, 12 query heads sharing 2 key/value heads, vocabulary 151,936 (config) vs 151,665 (tokenizer).</p>
+<p><b>What to look for:</b> a base model often gets the first line right and then keeps going, writing a new "Question:".
+It was trained to continue text, not to answer and stop.</p>
+
+<h2>5. Part B: QLoRA adapter (5 marks)</h2>
+<p><b>B1 (2 marks).</b> Each numbered manual section becomes one pair: the title becomes a question and the first ~160 words of
+the section become the answer, so the answers are grounded in the corpus. Up to 3,000 pairs, 80/20 split with seed 42, saved as
+<code>instruction_dataset.jsonl</code>. The notebook also shows the exact LLM prompt template, which the assignment asks for if
+you use an LLM.</p>
+<p><b>B2 (2 marks).</b> The base model is loaded in 4-bit NF4 and frozen; Adapter B trains on top of it. The pairs are formatted
+with the chat template, and the loss is computed on the answer tokens only.</p>
+<table>
+<tr><th>Hyperparameter</th><th>Value</th><th>Why</th></tr>
+<tr><td>batch × accumulation</td><td>8 × 2 = 16</td><td>stable gradient, small memory</td></tr>
+<tr><td>learning rate</td><td>2e-4, cosine, 3% warmup</td><td>LoRA's B matrix starts at zero, so it needs bigger steps</td></tr>
+<tr><td>epochs</td><td>2</td><td>learn the format; watch the eval loss for overfitting</td></tr>
+<tr><td>max sequence length</td><td>512</td><td>covers nearly all pairs</td></tr>
+</table>
+<p><b>B3 (1 mark).</b> Baseline vs adapter, side by side, on the same 3 prompts. Judge correctness, terminology, completeness and
+hallucinations. Reference answers:</p>
+<pre>P1  firewall-cmd --permanent --add-port=8080/tcp   then   firewall-cmd --reload
+P2  nmcli connection modify &lt;con&gt; ipv4.method manual ipv4.addresses 192.0.2.10/24 ipv4.gateway ... ipv4.dns ...
+    nmcli connection up &lt;con&gt;
+P3  dnf provides /path/to/file</pre>
+
+<div class="page-break"></div>
+<h2>6. Part C1: decoding strategies (3 marks)</h2>
+<p>The model outputs a probability for every token. Decoding decides which one we take. Picture the next-token list after
+<code>firewall-cmd --</code>:</p>
+<pre>permanent  0.62   ← greedy always takes this
+add-port   0.20
+zone       0.09
+reload     0.05
+list-all   0.02   ← temperature 1.2 or top-k 50 may sometimes pick this
+...</pre>
+<table>
+<tr><th>Strategy</th><th>What happens</th><th>Expect</th></tr>
+<tr><td>Greedy</td><td>always the top token</td><td>fast, same output every run, may repeat itself</td></tr>
+<tr><td>Beam (4)</td><td>4 candidate answers in parallel</td><td>fluent, slowest (~4× work), can favour short generic answers</td></tr>
+<tr><td>Top-K 50</td><td>sample among the top 50</td><td>varied; more invented flags</td></tr>
+<tr><td>Top-P 0.9</td><td>sample among the tokens covering 90%</td><td>varied but adapts: narrow when the model is sure</td></tr>
+<tr><td>Temp 0.3 / 0.7 / 1.2</td><td>sharpen / mild / flatten, then sample</td><td>0.3 ≈ greedy; 1.2 = creative and risky</td></tr>
+</table>
+<p>The notebook also prints <b>distinct-2</b> (unique word pairs ÷ all word pairs): near 0 means the output loops,
+near 1 means it never repeats. Use it as evidence.</p>
+<div class="box ok"><b class="t">The 100-word analysis: a structure that scores</b>
+1) Your pick (greedy or temperature 0.3) and the reason (helpdesk = commands copied by admins, so correctness and
+consistency matter most). 2) One concrete example from your table where greedy was right. 3) One where a sampling strategy
+went wrong (invented flag, drift). 4) Beam's speed cost in your numbers. 5) Greedy's weakness (repetition) and the fix
+(a mild repetition penalty).</div>
+
+<h2>7. Part C2: speculative decoding (2 marks)</h2>
+<pre>Normal:      target writes 1 token per forward pass       → 150 passes for 150 tokens
+Speculative: draft (0.5B) guesses 5 tokens quickly
+             target (1.5B) checks all 5 in ONE pass
+             keeps the guesses it agrees with (+1 of its own) → fewer target passes</pre>
+<ul>
+  <li><b>Lossless with greedy.</b> The target only accepts tokens it would have picked anyway, so the text should be
+      <b>identical</b>. The notebook checks this per prompt.</li>
+  <li><b>Same tokenizer required.</b> The target checks the draft's token IDs directly, so both must share a vocabulary.</li>
+  <li><b>Why the gain may be small here.</b> The speed-up depends on (a) how often the target accepts the draft's guesses and
+      (b) how much cheaper a draft step is. At batch size 1, a forward pass of a small model is dominated by fixed overhead
+      (launching kernels for every layer), so 0.5B is not really 3× faster than 1.5B. With a 7B target the gain is larger.
+      On predictable text (commands, boilerplate) the acceptance rate is high, so it helps more.</li>
+</ul>
+
+<h2>8. Part C3: 4-bit quantization and cost (3 marks)</h2>
+<p>Three configurations, each alone on the GPU, on 10 prompts, with your best decoding, median of 2 runs:</p>
+<table>
+<tr><th>Config</th><th>Memory</th><th>Speed at batch 1 (typical)</th></tr>
+<tr><td>bf16</td><td>~3.1 GB weights</td><td>baseline</td></tr>
+<tr><td>4-bit NF4</td><td>~1.2 GB weights (less than half)</td><td>often <b>slower</b>: every multiply first unpacks 4-bit weights to bf16</td></tr>
+<tr><td>4-bit + speculative</td><td>4-bit target + bf16 draft</td><td>partly wins back the speed</td></tr>
+</table>
+<p><b>Cost formula</b> (from the assignment):</p>
+<pre>cost per 1M tokens = (1,000,000 ÷ throughput tok/s) ÷ 3600 × hourly rate
+
+Example on an A100 (Rs 12/hr):
+  40 tok/s → 1,000,000 / 40 = 25,000 s = 6.94 h → 6.94 × 12 = Rs 83.33
+  60 tok/s → 16,667 s = 4.63 h                → Rs 55.56</pre>
+<div class="box warn"><b class="t">The insight that earns the marks</b>
+Lower memory does not mean lower cost. If 4-bit is slower, it costs <i>more</i> per token on the same GPU. 4-bit wins when
+memory is the constraint: a bigger model on a small GPU, many adapters on one GPU, or larger batches. Recommend based on your
+constraint and cite your numbers.</div>
+
+<h2>9. How to measure speed honestly</h2>
+<ol>
+  <li><b>Warm-up first.</b> The first GPU call compiles kernels and is slow; never time it.</li>
+  <li><b><code>torch.cuda.synchronize()</code></b> before and after: GPU work is asynchronous, so without it you time only the launch.</li>
+  <li><b>Count tokens actually generated</b>, not <code>max_new_tokens</code> (generation can stop early at EOS).</li>
+  <li><b>One model on the GPU at a time</b>; free memory between configurations.</li>
+  <li><b>Same prompts, same seed, same length</b>; change one setting at a time.</li>
+  <li><b>Median of repeats</b> to smooth out noise.</li>
+</ol>
+<p>The notebook does all six. Mention two or three of them in your C3 inference: it shows you know benchmarking.</p>
+
+<div class="page-break"></div>
+<h2>10. Viva / interview questions</h2>
+<dl class="qa">
+<dt>Q1. Greedy vs beam search?</dt><dd>Greedy takes the top token each step (fast, local choice). Beam keeps N candidates and picks the best whole sequence (better global choice, ~N× the work).</dd>
+<dt>Q2. Top-K vs Top-P?</dt><dd>Top-K keeps a fixed number of tokens; Top-P keeps however many cover probability P, so it narrows automatically when the model is confident.</dd>
+<dt>Q3. What does temperature do mathematically?</dt><dd>Divides the logits by T before softmax. T → 0 approaches greedy; T &gt; 1 flattens the distribution.</dd>
+<dt>Q4. Which decoding for a factual assistant?</dt><dd>Greedy or low temperature: consistent and less likely to invent details. Sampling suits creative tasks.</dd>
+<dt>Q5. How does speculative decoding stay exact?</dt><dd>The target verifies every drafted token; with greedy it accepts only tokens it would itself choose, and with sampling a rejection-sampling rule keeps the target's distribution.</dd>
+<dt>Q6. Requirements for a draft model?</dt><dd>Same tokenizer/vocabulary, much cheaper per step, and similar enough behaviour that its guesses are often accepted.</dd>
+<dt>Q7. Why can 4-bit be slower?</dt><dd>At batch 1 the GPU must dequantize weights for each matmul; the saved memory bandwidth may not cover that extra work.</dd>
+<dt>Q8. What is NF4?</dt><dd>4-bit NormalFloat: 16 levels spaced for normally-distributed weights, with per-block scales; double quantization also compresses the scales.</dd>
+<dt>Q9. Throughput vs latency?</dt><dd>Throughput = tokens per second overall (cost); latency = time per request (user experience). Batching raises throughput but can raise latency.</dd>
+<dt>Q10. How would you cut cost further?</dt><dd>Batch requests (vLLM / continuous batching), a serving engine with fused 4-bit kernels (AWQ/GPTQ), merge the LoRA into the weights, a larger target with a draft model, shorter answers.</dd>
+<dt>Q11. Why fine-tune with LoRA instead of full fine-tuning?</dt><dd>Under 1% of parameters train, memory is far lower (4-bit base), adapters are MBs and swappable per task.</dd>
+<dt>Q12. Why use the base model, not the adapter, in Part C?</dt><dd>The assignment fixes it so the inference comparisons are about the settings alone; the optional extension combines adapter + 4-bit + speculative.</dd>
+</dl>
+
+<h2>11. What can go wrong and the fix</h2>
+<table>
+<tr><th>Symptom</th><th>Cause</th><th>Fix</th></tr>
+<tr><td>Speculative output differs from greedy</td><td>bf16 rounding when scoring several tokens at once can flip a near-tie</td><td>Expected occasionally; mention it. fp32 would remove it.</td></tr>
+<tr><td>Speculative is slower</td><td>draft not much cheaper at batch 1 on a fast GPU</td><td>Report it honestly and explain; that is a valid result.</td></tr>
+<tr><td>4-bit is slower than bf16</td><td>dequantization overhead</td><td>Expected; recommend by constraint.</td></tr>
+<tr><td>CUDA out of memory in B2</td><td>batch too large</td><td>batch 4 × accumulation 4</td></tr>
+<tr><td>Eval loss rises in epoch 2</td><td>overfitting</td><td>1 epoch, or more pairs</td></tr>
+<tr><td>Disk full</td><td>1A's CPT model still on the volume</td><td>delete <code>llm_assignment_1a/cpt_model/</code> after 1A is submitted</td></tr>
+<tr><td>Slot ended</td><td>time over</td><td>Run All again; the adapter is reused</td></tr>
+</table>
+
+</body>
+</html>

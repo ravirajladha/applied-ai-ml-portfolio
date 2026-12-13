@@ -1,0 +1,12 @@
+metric,value
+total tokens (train + eval),"1,848,761"
+  of which train / eval,"1,657,916 / 190,845"
+average document length (tokens),"73,838"
+shortest / longest document (tokens),"1,571 / 553,477"
+tokens per word,1.72
+packed train sequences (512 tokens),"3,238"
+packed eval sequences (512 tokens),372
+held-out share of tokens,10.3%
+tokens dropped as leftover,441
+average cleaned page length (tokens),414
+compute wasted if each page were padded instead,31.5%

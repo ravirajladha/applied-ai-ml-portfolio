@@ -1,0 +1,7 @@
+prompt,base_model,cpt_model,base has fact,cpt has fact,verdict
+The capital of France is,"Paris. It was founded in 843 by Charles Martel, a French king who conquered the Roman Empire and made it his own. The","Paris.
+1. Open the terminal in your browser:
+$ open http://localhost:8080
+2. Enter the following command to display",True,True,Retained
+Water boils at,212°F and ice melts at -30°F. What is the minimum temperature in Fahrenheit for which a mixture of 50 pounds,100 degrees Celsius and ice melts at 0 degrees Celsius. If the temperature of a pot of water is increased from 25 degrees,True,True,Retained
+The speed of light is approximately,"300,000 kilometers per second. If the distance between two stars in space is measured to be 150 million kilometers","300,000 kilometers per second. If the speed of light were to increase by a factor of ten, how many times would",True,True,Retained

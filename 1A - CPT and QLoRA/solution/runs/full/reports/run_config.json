@@ -1,0 +1,44 @@
+{
+  "environment": {
+    "run profile": "full",
+    "device": "cuda",
+    "GPU": "NVIDIA A100-SXM4-80GB",
+    "VRAM (GB)": 85.0,
+    "bf16 supported": true,
+    "python": "3.11.11",
+    "torch": "2.6.0+cu124",
+    "transformers": "5.27.0",
+    "peft": "0.22.0",
+    "trl": "1.19.0",
+    "datasets": "5.2.0",
+    "CPU threads": 128,
+    "work dir": "/home/jovyan/llm_assignment_1a"
+  },
+  "profile_settings": {
+    "block_size": 512,
+    "cpt_batch_accum": [
+      8,
+      2
+    ],
+    "cpt_max_steps": -1,
+    "cpt_lr": 2e-05,
+    "cpt_optim": "adamw_torch",
+    "cpt_eval_blocks": 64,
+    "cpt_eval_points": 10,
+    "ppl_max_blocks": null,
+    "ppl_batch": 8,
+    "general_ppl_blocks": 200,
+    "gen_tokens": 150,
+    "max_pairs": 2000,
+    "sft_batch": 8,
+    "sft_accum": 2,
+    "sft_epochs": 2,
+    "sft_max_steps": -1,
+    "sft_lr": 0.0002,
+    "sft_max_len": 512,
+    "sft_eval_limit": null,
+    "sft_logging_steps": 5,
+    "quant_4bit": true,
+    "n_gen_eval": 100
+  }
+}

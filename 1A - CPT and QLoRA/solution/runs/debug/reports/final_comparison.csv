@@ -1,0 +1,14 @@
+prompt,base (raw),CPT (raw),"CPT + chat, no adapter",CPT + adapter B
+How do I permanently open TCP port 8080 in firewalld on RHEL 9?,"I have tried the following commands:
+
+```
+firewall-cmd --permanent --","I have tried the following commands:
+
+```
+firewall-cmd --permanent --",To permanently open TCP port 8080 in firewalld on R,To permanently open TCP port 8080 in firewalld on R
+How do I configure a static IPv4 address on a network interface using nmcli?,To configure a static IPv4 address on a network interface using the `nmcli,To configure a static IPv4 address on a network interface using the `nmcli,What is the purpose of the `nmcli` command `ip link set dev,What is the purpose of the `nmcli` command `ip link set dev
+How can I find out which package provides a specific file using dnf?,"For example, if I want to know the package that provides the `libmysql","For example, if I have the following files:
+
+```
+file1
+file",I have a system that is running RHEL 7.6 with the latest,I have a system that is running RHEL 7.2 with the latest

@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Assignment 1A: team brief</title>
+<style>
+  @page { size: A4; margin: 14mm 14mm 16mm 14mm; }
+  body { font-family: "Segoe UI", Arial, sans-serif; color: #1d2433; font-size: 10.2pt; line-height: 1.5; margin: 0; }
+  h1 { font-size: 19pt; color: #1f5fae; margin: 0 0 2pt; }
+  h2 { font-size: 12.5pt; color: #1f5fae; border-bottom: 2px solid #1f5fae; padding-bottom: 2pt; margin: 14pt 0 6pt; page-break-after: avoid; }
+  .sub { color: #5b6478; margin-bottom: 8pt; }
+  table { border-collapse: collapse; width: 100%; margin: 5pt 0 8pt; font-size: 9.3pt; page-break-inside: avoid; }
+  th, td { border: 1px solid #d8dee9; padding: 3.5pt 5pt; text-align: left; vertical-align: top; }
+  th { background: #eef4fb; }
+  code { font-family: Consolas, monospace; font-size: 8.8pt; background: #f3f5f8; padding: 0 2px; }
+  ol, ul { margin: 3pt 0 5pt 16pt; padding: 0; } li { margin: 1.5pt 0; }
+  .lead { background: #eef4fb; border-left: 4px solid #1f5fae; padding: 6pt 9pt; border-radius: 5px; }
+  .box { width: 11pt; height: 11pt; border: 1.3px solid #5b6478; display: inline-block; border-radius: 2px; vertical-align: -2px; margin-right: 5pt; }
+  .check li { list-style: none; margin-left: -14pt; }
+</style>
+</head>
+<body>
+<h1>LLM Assignment 1A: team brief</h1>
+<div class="sub">CPT + QLoRA on an IT-helpdesk corpus · Enterprise Variant 5 · 15 marks · BITS Prayogshala (A100 / L40S)</div>
+
+<p class="lead">We turn a general open model into an IT helpdesk model in two stages: continual pre-training on Linux admin
+manuals (Part A, 10 marks), then a QLoRA instruction adapter (Part B, 5 marks). The full notebook is written and was
+dry-run end to end on CPU. What is left: one GPU run, then each owner fills in the inferences for their steps.</p>
+
+<h2>Decisions</h2>
+<table>
+<tr><th>Item</th><th>Choice</th><th>Reason</th></tr>
+<tr><td>Domain</td><td>Variant 5, IT Helpdesk &amp; Incident Resolution</td><td>Free, structured sources from the variant's own list</td></tr>
+<tr><td>Corpus</td><td>24 RHEL 9 guides + Ubuntu Server guide + Debian Reference + 5 TLDP admin guides</td><td>~31 PDFs; numbered sections become Q&amp;A pairs</td></tr>
+<tr><td>Model</td><td><code>Qwen/Qwen2.5-1.5B</code> base (0.5B on GPUs under 24 GB)</td><td>Ungated, chat template, full CPT fits 40-48 GB</td></tr>
+<tr><td>CPT</td><td>1 epoch, LR 2e-5, 5% warmup + cosine, 1024-token packed blocks</td><td>Adapt without forgetting</td></tr>
+<tr><td>Adapter</td><td>B: r=16, α=32, q_proj + v_proj; 4-bit NF4 base; answer-only loss</td><td>Balanced quality / cost</td></tr>
+<tr><td>Instruction data</td><td>Heuristic: section title → question, section text → answer, ≤ 3,000 pairs, 80/20</td><td>Free, reproducible, grounded</td></tr>
+</table>
+
+<h2>Who does what</h2>
+<table>
+<tr><th>Area</th><th>Marks</th><th>Owner</th><th>Delivers</th></tr>
+<tr><td>Step 1 data + Step 2 tokens</td><td>4</td><td>Member 1: ________</td><td>cleaning count table, token stats, inferences 1-2, <code>domain_corpus.zip</code></td></tr>
+<tr><td>Step 3 model + Step 4 CPT</td><td>4</td><td>Member 2: ________</td><td>architecture table, baseline outputs, loss curve, inferences 3-4</td></tr>
+<tr><td>Step 5 evaluation</td><td>2</td><td>Member 3: ________</td><td>perplexity table, forgetting verdicts, inference 5</td></tr>
+<tr><td>Part B (B1-B3)</td><td>5</td><td>Member 4: ________</td><td><code>instruction_dataset.jsonl</code>, adapter log, comparison, inferences B1-B3</td></tr>
+<tr><td>Notebook, environment, run, export</td><td>-</td><td>Ravi</td><td>code, SETUP.md, the GPU run, HTML export, submission</td></tr>
+</table>
+
+<h2>How to run (details in SETUP.md)</h2>
+<ol>
+  <li>Download the 24 RHEL 9 PDFs in a browser (links in SETUP.md; Red Hat blocks scripts).</li>
+  <li>Prayogshala: book a slot, notebook server with image <code>bits-sudo-jupyter-pytorch-cuda-full</code>, 15 GB NFS volume named <code>data</code>, A100 or L40S.</li>
+  <li>Upload <code>setup_env.sh</code>, <code>check_env.py</code>, <code>labkit.py</code>, <code>assignment_1a.ipynb</code> to <code>data/</code>; the RHEL PDFs to <code>data/llm_assignment_1a/domain_pdfs/</code>.</li>
+  <li><code>bash ./setup_env.sh</code> → <code>./venv/bin/python ./check_env.py</code> → "All checks passed".</li>
+  <li>Kernel → "Python (LLM venv)" → Run All. If the slot ends, Run All again: finished steps are reused.</li>
+  <li>Download the notebook with outputs, <code>domain_corpus.zip</code>, <code>data/instruction_dataset.jsonl</code>, the CSVs and the loss curve.</li>
+</ol>
+
+<h2>Inferences: what each owner fills in</h2>
+<p>Every step has a drafted inference cell in first person. Replace each ⟨placeholder⟩ with the number or observation from
+the run and check that the reasoning matches what you see. Reference answers for B3:
+<code>firewall-cmd --permanent --add-port=8080/tcp</code> + <code>firewall-cmd --reload</code>;
+<code>nmcli connection modify &lt;con&gt; ipv4.method manual ipv4.addresses …</code>; <code>dnf provides /path/to/file</code>.</p>
+
+<h2>Checklist to submission</h2>
+<ul class="check">
+  <li><span class="box"></span>Notebook dry-run on CPU passes (done)</li>
+  <li><span class="box"></span>24 RHEL PDFs downloaded and uploaded</li>
+  <li><span class="box"></span>Prayogshala venv set up, check_env passes</li>
+  <li><span class="box"></span>Full GPU run complete (starting CPT loss 2-4, PPL drop 10-40%)</li>
+  <li><span class="box"></span>All ⟨placeholders⟩ replaced; inferences reviewed by each owner</li>
+  <li><span class="box"></span>Notebook (.ipynb with outputs) + HTML export</li>
+  <li><span class="box"></span><code>instruction_dataset.jsonl</code> + <code>domain_corpus/*.txt</code> (zip)</li>
+  <li><span class="box"></span>Submitted</li>
+</ul>
+</body>
+</html>

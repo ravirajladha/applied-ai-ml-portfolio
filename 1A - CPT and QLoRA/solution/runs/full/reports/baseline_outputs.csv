@@ -1,0 +1,49 @@
+prompt,base_model_output
+How do I permanently open TCP port 8080 in firewalld on RHEL 9?,"I have tried the following commands:
+
+```
+firewall-cmd --permanent --add-port=8080/tcp
+firewall-cmd --reload
+
+```
+
+But it doesn't seem to work. What am I doing wrong?
+To permanently open a specific TCP port (in this case, port 8080) using `firewalld`, you need to ensure that the firewall rule is correctly applied and then reload the configuration.
+
+Here’s how you can do it step-by-step:
+
+1. **Open the Firewall Configuration File:**
+   Ensure that your `/etc/firewalld/fw.rules` file contains the necessary rules for opening port 8080.
+
+2. **Add the Rule:**
+   Add the following"
+How do I configure a static IPv4 address on a network interface using nmcli?,"To configure a static IPv4 address on a network interface using the `nmcli` command-line tool, you can use the following syntax:
+
+```bash
+nmcli device ipv4 address <interface> <address>
+```
+
+Replace `<interface>` with the name of your network interface (e.g., ""eth0"", ""wlan0"") and `<address>` with the desired IP address in CIDR notation. For example, to set an IPv4 address for the `eth0` interface to 192.168.1.1/24, you would run:
+
+```bash
+nmcli device ipv4 address eth0 192.168.1.1/24
+```
+
+This"
+How can I find out which package provides a specific file using dnf?,"For example, if I want to know the package that provides the `libmysqlclient.so.18` file, how can I do this?
+
+To determine which package provides a particular file like `libmysqlclient.so.18`, you can use the following command:
+
+```bash
+dnf list installed | grep libmysqlclient.so.18
+```
+
+This command will display all packages that contain the specified file. The `-g` option is used to filter the output based on the presence of the file.
+
+If you only need the name of the package, you can use the following command:
+
+```bash
+dnf list installed | grep libmysqlclient.so.18 | awk '{print $2}'
+```
+
+In this case"

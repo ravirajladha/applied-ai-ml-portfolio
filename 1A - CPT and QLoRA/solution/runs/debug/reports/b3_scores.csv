@@ -1,0 +1,3 @@
+model,ROUGE-L F1 (mean),answer length (words),options/commands used,unsupported by corpus (%)
+"CPT + chat, no adapter",0.047,13.0,0,0.0
+CPT + adapter B,0.047,13.0,0,0.0

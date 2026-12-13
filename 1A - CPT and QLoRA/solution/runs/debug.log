@@ -1,0 +1,70 @@
+[17:01:01] profile=debug kernel=llm1a workdir=C:\Users\ravir\llm_assignment_1a
+C:\ProgramData\anaconda3\Lib\site-packages\zmq\_future.py:724: RuntimeWarning: Proactor event loop does not implement add_reader family of methods required for zmq. Registering an additional selector thread for add_reader support via tornado. Use `asyncio.set_event_loop_policy(WindowsSelectorEventLoopPolicy())` to avoid this warning.
+  self._get_loop()
+[17:01:04] cell  2 (1/26) start  · import importlib.util, subprocess, sys
+[17:01:08] cell  2 done in     4.3 s
+[17:01:08] cell  3 (2/26) start  · import os, re, gc, json, math, time, random, hashlib, collections, pla
+[17:01:22] cell  3 done in    13.5 s
+[17:01:22] cell  5 (3/26) start  · import subprocess, urllib.request
+[17:01:24] cell  5 done in     2.1 s
+[17:01:24] cell  7 (4/26) start  · try:
+[17:01:54] cell  7 done in    30.4 s
+[17:01:54] cell  9 (5/26) start  · BOILER_LINE = [re.compile(p) for p in [r'^\d{1,4}$', r'^CHAPTER \d+\. 
+[17:01:57] cell  9 done in     2.7 s
+[17:01:57] cell 10 (6/26) start  · from langdetect import detect, DetectorFactory
+[17:03:32] cell 10 done in    94.8 s
+[17:03:32] cell 11 (7/26) start  · audit = [{'filter': step, 'document': d, 'page': i, 'start of removed 
+[17:03:33] cell 11 done in     0.8 s
+[17:03:33] cell 12 (8/26) start  · corpus = collections.defaultdict(list)
+[17:03:33] cell 12 done in     0.2 s
+[17:03:33] cell 15 (9/26) start  · from transformers import AutoTokenizer, AutoConfig
+[17:03:40] cell 15 done in     7.4 s
+[17:03:40] cell 16 (10/26) start  · def doc_to_ids(text):
+[17:03:59] cell 16 done in    19.1 s
+[17:03:59] cell 19 (11/26) start  · from transformers import AutoModelForCausalLM
+[17:04:03] cell 19 done in     3.6 s
+[17:04:03] cell 20 (12/26) start  · IM_END = tok.convert_tokens_to_ids('<|im_end|>')
+[17:04:19] cell 20 done in    15.8 s
+[17:04:19] cell 23 (13/26) start  · from transformers import Trainer, TrainingArguments, TrainerCallback, 
+[17:04:19] cell 23 done in     0.3 s
+[17:04:19] cell 24 (14/26) start  · BATCH, ACCUM = P['cpt_batch_accum']
+[17:06:48] cell 24 done in   148.5 s
+[17:06:48] cell 25 (15/26) start  · losses = np.array(recorder.losses)
+[17:06:49] cell 25 done in     1.5 s
+[17:06:49] cell 26 (16/26) start  · model.config.use_cache = True
+[17:06:52] cell 26 done in     2.8 s
+[17:06:52] cell 29 (17/26) start  · @torch.no_grad()
+[17:09:16] cell 29 done in   143.7 s
+[17:09:16] cell 30 (18/26) start  · baseline['cpt_model_output'] = evals['cpt']['domain_out']
+[17:09:16] cell 30 done in     0.0 s
+[17:09:16] cell 32 (19/26) start  · EXPECTED = {
+[17:09:16] cell 32 done in     0.0 s
+[17:09:16] cell 35 (20/26) start  · SECTION = re.compile(r'^(\d+(?:\.\d+)+)\.?\s+([A-Z][^\n]{3,100})$')
+[17:09:17] cell 35 done in     0.7 s
+[17:09:17] cell 36 (21/26) start  · MAX_PAIRS = P['max_pairs']        # 2000: about 0.5M tokens, which a T
+[17:09:21] cell 36 done in     4.6 s
+[17:09:21] cell 40 (22/26) start  · from peft import LoraConfig, get_peft_model, prepare_model_for_kbit_tr
+[17:09:40] cell 40 done in    18.7 s
+[17:09:40] cell 41 (23/26) start  · def to_prompt_completion(p):
+[17:11:47] cell 41 done in   127.5 s
+[17:11:47] cell 44 (24/26) start  · t0 = time.time()
+[17:12:13] cell 44 done in    26.0 s
+[17:12:14] cell 45 (25/26) start  · def rouge_l_f1(pred, ref):
+[17:12:24] cell 45 done in    10.5 s
+[17:12:24] cell 48 (26/26) start  · save_json(RESULTS, REPORT_DIR / 'metrics.json')
+[17:12:25] cell 48 done in     0.6 s
+Traceback (most recent call last):
+  File "C:\dev\ai-ml\llm-engineering\assignments\1A - CPT and QLoRA\solution\run.py", line 120, in <module>
+    main()
+    ~~~~^^
+  File "C:\dev\ai-ml\llm-engineering\assignments\1A - CPT and QLoRA\solution\run.py", line 115, in main
+    log(f'{status} in {info["minutes"]} min \u2192 {out_nb.name} + HTML in {out_dir}')
+    ~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\dev\ai-ml\llm-engineering\assignments\1A - CPT and QLoRA\solution\run.py", line 66, in log
+    print(f'[{datetime.now():%H:%M:%S}] {msg}', flush=True)
+    ~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\ProgramData\anaconda3\Lib\encodings\cp1252.py", line 19, in encode
+    return codecs.charmap_encode(input,self.errors,encoding_table)[0]
+           ~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+UnicodeEncodeError: 'charmap' codec can't encode character '\u2192' in position 26: character maps to <undefined>
+EXIT 1

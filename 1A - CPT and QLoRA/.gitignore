@@ -1,0 +1,3 @@
+# Work directory: PDFs, corpus, data, checkpoints, reports, scratch (Red Hat/Ubuntu content, ~2 GB). Never committed.
+workdir/
+**/__pycache__/
