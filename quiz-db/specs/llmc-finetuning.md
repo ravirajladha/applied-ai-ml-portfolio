@@ -18,6 +18,8 @@
 | 9 | `qlora` | Quantization and QLoRA | 4-bit base + 16-bit LoRA | bytes per param, 7B at 4-bit = 3.5 GB, dequantise on the fly | NF4 quantiles, paged optimizers, fp16 on a T4 | double quantization 0.5 -> 0.127 bits/param, ~3 GB saved on 65B |
 | 10 | `merging` | Model merging | one model from many | merging vs ensembling inference cost | Model Soups, same-base requirement | SLERP vs linear averaging (norm shrinkage) |
 | 11 | `cpt-practice` | Assignment 1A: the CPT pipeline in practice | cleaning filters, reuse the tokenizer, packing, lm_head = vocab, PPL = e^loss | BOS/EOS + packing counts, starting loss 2-4 vs ln V, held-out PPL % drop, forgetting check on general prompts | which cleaning step cuts most, overfitting on a tiny corpus, effective batch/steps, T4 has no bf16, Qwen has no BOS | cross-document attention in packed blocks, reading a 2% PPL drop, adaptation vs forgetting trade-off |
+| 12 | `run-readout` | Assignment 1A graded run: reading the numbers | PPL = e^loss on the real losses (10.57 -> 6.96), held-out blocks, 1.08M LoRA vs 494M CPT params | % PPL drop, block/step counts, cleaning funnel, starting loss 2.35 vs ln V, α/r = 2, lower loss ≠ correct | NF4 footprint 0.72 GB (16-bit vocab table), LoRA count with GQA v_proj, CIs + share of blocks improved, +10.8% WikiText forgetting, 'Retained' that hides drift, invented --add-rule | ROUGE up but unsupported options up, replay vs LR for forgetting, justifying 0.5B / 512 on an A100 |
+| 13 | `data-quality` | Assignment 1A: instruction-data quality, honest evaluation and fixes | how the 2,000 pairs were built, grounded, replay, symptom-style tickets | 4 template openers (36% 'What'), substring grounding check, intro-not-procedure answers, quality > quantity, rubric + command check | per-guide cap, option-extraction hallucination proxy, LLM-generated pairs need a filter and disclosure, replay token maths, grounded data ≠ grounded output | fix order B1 -> B3 -> A5, ROUGE not comparable across reference sets, 512-token truncation of procedures |
 
 ## Must-know facts
 - CPT = further training on new unlabelled text with the same LM objective (self-supervised, all weights), e.g. BioBERT. Full FT = all weights. PEFT = a small part. SFT = labelled input-output pairs. IFT is a type of SFT on instruction-response pairs ("nowadays SFT is IFT").
@@ -58,6 +60,13 @@
 - "Report the loss drop as the PPL drop" -> PPL is e^loss; a 15% loss drop is a ~26% PPL drop.
 - "Check forgetting on domain prompts / one model" -> general prompts, base vs CPT side by side.
 - "Adapter C is just a bigger Adapter B" -> its α/r is 1, not 2, so each update is scaled by half.
+- "Lower eval loss = more correct answers" -> loss rewards style; the adapter's unsupported options rose 21.5% -> 26.3%.
+- "4-bit makes a 494M model 0.25 GB" -> the 136M-param vocab table stays 16-bit; the run measured 0.72 GB.
+- "v_proj is 896 x 896 like q_proj" -> GQA makes it 896 -> 128, so 16,384 LoRA params per layer, not 28,672.
+- "Forgetting check says Retained, so no forgetting" -> the answer drifted into manual steps and WikiText PPL rose 10.8%.
+- "100% grounded data means no hallucinations" -> grounding constrains targets, not generation (--add-rule).
+- "15% replay = 0.15 x domain tokens" -> that gives ~13% of the mix; use d x 0.15 / 0.85.
+- "ROUGE fell after changing the references, so the fix failed" -> scores against different references aren't comparable.
 
 ## Interview angle
 1. **"A SaaS company serves 30 enterprise clients from one LLM but cannot store 30 full copies. What do you do?"** PEFT, specifically LoRA: one frozen base in GPU memory plus 30 small adapters swapped per request (multi-tenant serving). Storage drops from 30 full models to one model plus a few MB per client.
@@ -81,3 +90,6 @@ Slips in the brief that the explanations state:
 - "Wrap each document with BOS": Qwen2.5's tokenizer has no BOS token; use <|endoftext|> as the separator.
 - Adapter C (r 32, α 32) has α/r = 1 while A and B have 2, so "high capacity" also halves the update scale.
 - Part B's {instruction, response} rows differ from the lecture's {instruction, input, output, ...} schema; both are schema-layer records rendered by the chat template.
+
+### Assignment 1A graded-run top-up (14-Dec-2026)
+39 questions added (166 total), new topics `run-readout` and `data-quality`. Source: the learner's graded full run on an A100-80GB (09-Dec-2026, `solution/runs/full/reports/`): 25 PDFs, 4,864 -> 4,457 pages (length filter -223), 1,848,761 tokens (1.72/word), 3,238 / 372 blocks of 512 (441 tokens dropped), CPT 203 steps (batch 8 x accum 2, lr 2e-5, 1.4 min), loss 2.353 -> 1.842, domain PPL 10.57 -> 6.96 (-34.2%, CIs 10.10-11.06 / 6.62-7.30, 99.5% of blocks better), WikiText-2 16.86 -> 18.67 (+10.8%), 3 forgetting prompts 'Retained' (France answer drifts to localhost:8080). Part B: 2,000 pairs (1,600 / 400, 100% grounded, avg 203 tokens; openers What 731 / How 498 / Walk 487 / Explain 284), Adapter B r16 α32 q,v = 1,081,344 params (0.218%), 2.2 MB, NF4 footprint 0.724 GB vs 1.98 GB fp32, eval loss 2.159 -> 1.88; B3 on 100 pairs: ROUGE-L 0.114 -> 0.175, options used 205 -> 255, unsupported 21.5% -> 26.3%; adapter invented `firewall-cmd --add-rule=...`. Also the gap review (A5 forgetting, B1 dataset weak, B3 measures overlap not correctness) and the agreed fixes: procedure-block answers, symptom-style questions, per-guide cap, rubric + command check, 10-20% replay.
