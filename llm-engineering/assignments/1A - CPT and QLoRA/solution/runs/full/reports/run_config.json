@@ -29,16 +29,22 @@
     "ppl_batch": 8,
     "general_ppl_blocks": 200,
     "gen_tokens": 150,
-    "max_pairs": 2000,
+    "max_pairs": 600,
     "sft_batch": 8,
     "sft_accum": 2,
-    "sft_epochs": 2,
+    "sft_epochs": 3,
     "sft_max_steps": -1,
     "sft_lr": 0.0002,
     "sft_max_len": 512,
     "sft_eval_limit": null,
     "sft_logging_steps": 5,
     "quant_4bit": true,
-    "n_gen_eval": 100
+    "n_gen_eval": 100,
+    "gen_model": "Qwen/Qwen2.5-7B-Instruct",
+    "gen_passages_rhel": 14,
+    "gen_passages_ubuntu": 30,
+    "gen_max_jobs": null,
+    "gen_batch": 24,
+    "gen_max_new": 700
   }
 }

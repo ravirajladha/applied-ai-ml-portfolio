@@ -8,6 +8,48 @@ Resume with the skill **`/llm-assignment-1a`** (it reads this file first).
 written from it and merged (`tools/finalize.py`); group names in the title cell; `ACCEPTANCE.md` all ✅.
 Submission bundle: `Downloads\LLM_Assignment_1A_submission(.zip)`. Left: team review, commit + push (ask Ravi), submit by 19-Dec.
 
+## 15-Dec 00:30: FINAL = A100 run (submit this)
+- Prayogshala A100, one clean run, 17.8 min, cells 1–29 in order, no errors. Part A identical to 09-Dec v2 (same PDFs):
+  PPL 10.57 → 6.96 (−34.2%), WikiText +10.8%. B1: 7B generator, 355 passages, 925 → 195 pairs (78 fact / 66 proc /
+  51 comp), 24 of 25 docs, 2 pairs with glued JSON (noted honestly). B2: 2.367 → 1.979 (30 steps). B3: ROUGE-L 0.092 → 0.160.
+- All 8 inferences + report rewritten from this run. Submission: `../submission/LLM_Assignment_1A/` and
+  `Downloads\LLM_Assignment_1A.zip`. Colab version kept as `Downloads\LLM_Assignment_1A_colab_backup.zip`.
+- Raw results: `../workdir/runs/a100_final/`. Left: team spot-check read, submit on Taxila by 19-Dec, commit (ask before push).
+
+## 15-Dec ~00:00: optional Prayogshala (A100, 7B generator) rerun (done, see above)
+- Lab GPU free late 14-Dec. Bundle uploaded and set up; home disk is only 20 GB, so models live in `/tmp/hf_hub`
+  (`export HF_HUB_CACHE=/tmp/hf_hub`; /tmp is wiped on restart). Debug profile passed on the server (all 29 cells,
+  after relaxing the 80/20 assert for <20 pairs: done on the server with sed and in the builder).
+- Next session: setup_kubeflow.sh → tmux → export HF_HUB_CACHE/CC/USE_HUB_KERNELS → download 7B + 0.5B → full run →
+  tar final_run.tar.gz → Ravi downloads → rewrite Part A + B inferences, report, submission zip from that run.
+- If it does not happen before 19-Dec: submit the Colab version below (`Downloads\LLM_Assignment_1A.zip`).
+
+## 14-Dec 23:05: FINAL RUN DONE, submission folder built
+- Final run: Google Colab free T4 (lab GPU queue blocked), notebook in Ravi's Drive. Part A: PPL 10.67 → 6.93 (−35.1%),
+  WikiText +9.9%. B1 v2: Qwen2.5-3B-Instruct (auto on 16 GB GPU), tolerant JSON parser, joint 40% type / 20% opening caps
+  → 120 pairs (48 comp / 41 fact / 31 proc), all 25 docs. B2: loss 2.594 → 2.259 (18 steps). B3: ROUGE-L 0.080 → 0.155.
+  B1 filter + later cells were re-run in the same session after the parser fix (execution counts jump; noted in report).
+- All inferences rewritten from this run (plain wording). Merged notebook = Colab outputs + builder markdown (code identical).
+- **Submission:** `../submission/LLM_Assignment_1A/` (ipynb, html, report docx, instruction_dataset.jsonl, domain_corpus.zip)
+  and `Downloads\LLM_Assignment_1A.zip`. Report source: `tools/content.py` + `tools/make_report.js` (scratch/docxgen has node_modules).
+- Raw results: `../workdir/runs/colab_final/`.
+- Left: team reads the 15 spot-check pairs, Ravi submits on Taxila by 19-Dec, commit (ask before push).
+
+## 14-Dec update (B1 redo, run pending)
+- Instructor note: pairs must be concise, own words, ≥30 words, no template >20%, factual/procedural/comparative, spot-check
+  10–15. Old B1 failed (verbatim section text, 3 templates at ~25%, no comparative). **B1 rewritten** in
+  `tools/build_notebook.py`: Qwen2.5-7B-Instruct generates 3 typed pairs per passage (prompt includes the required line),
+  filters in code (≥30 words, ≤3 sentences, no 10-word copied run, paths/options must be in the passage, dedup, 20%
+  opening cap), 15-pair spot-check table. Full profile: 600 pairs max, SFT 3 epochs. Emojis removed. B1/B2/B3 inferences
+  reset to `_pending run_` (old text in `workdir/scratch/build_notebook.before_b1v2.py`).
+- Not run anywhere yet (Ravi: runs only on the GPU server). Static checks pass (cells parse, filter unit test).
+- Upload bundle: `Downloads\llm1a_server_bundle.zip`; steps in `RUN-ON-PRAYOGSHALA.md` (debug first, then full).
+- Kubeflow: GPU busy ("Insufficient nvidia.com/gpu"); quota 8 CPU / 16 Gi total, so one server at a time; L40S needs a
+  GPU-type toleration we have not found in the form. Retry `llm1a` at 22:00 on 14-Dec. Extra server `llm1a-l40s` to delete.
+- Pankaj's 32K run reviewed: not used (50 blocks, notebook only displays CSVs). Comparison: `../team/comparison-512-vs-32k.png`.
+- Next: run on GPU → download `final_run.tar.gz` → write B1–B3 inferences from real outputs (+ a short "Challenges and
+  experiments" note crediting the 32K trial) → team spot-check → clean submission folder.
+
 ## Done
 - [x] `solution/` folder, kept separate from the template: `solution.ipynb` (all 17 TODOs + extras), `run.py`,
       `PROCEDURE.md`, `README.md`, `requirements.txt`, `tools/build_notebook.py` (the notebook's source)

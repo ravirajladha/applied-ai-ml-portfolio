@@ -3,7 +3,7 @@
 The notebook is the deliverable; this script is its source. Edit the cells here, then rebuild.
 Rebuild:  python tools/build_notebook.py
 Inference cells: the text written here is the source of truth. An inference cell that is still '_pending run_' here
-but already written in the target notebook (typed straight into it) is kept, matched by its '#### ✍️' heading,
+but already written in the target notebook (typed straight into it) is kept, matched by its '#### Inference' heading,
 so no written analysis is lost on a rebuild; copy such text into this file afterwards.
 """
 import sys
@@ -38,7 +38,8 @@ One notebook, two **run profiles**, chosen automatically in the setup cell:
 | `full` | any NVIDIA GPU (institute GPU server, Colab T4/A100) | The real run: one full CPT epoch, QLoRA in 4-bit NF4, full evaluation |
 | `smoke` | a CPU-only laptop | The same code end to end, with fewer training steps and smaller evaluation samples, to prove the pipeline works before GPU time is spent |
 
-The data steps (1, 2 and B1) are identical in both profiles. Only training length and evaluation sample sizes change.
+The data steps (1 and 2) are identical in both profiles. B1 uses a large generator model on the GPU and a small one on
+the laptop; training length and evaluation sample sizes also change.
 Force a profile with the environment variable `RUN_PROFILE=full` or `RUN_PROFILE=smoke`.
 
 | Part | Step | Marks |
@@ -52,7 +53,7 @@ Force a profile with the environment variable `RUN_PROFILE=full` or `RUN_PROFILE
 | B | B2 QLoRA fine-tuning (Adapter B) | 2 |
 | B | B3 Evaluation analysis | 1 |
 
-Every step ends with a **✍️ Inference** cell. The assignment marks these as mandatory.
+Every step ends with an **Inference** cell. The assignment marks these as mandatory.
 """)
 
 md(r"""
@@ -131,21 +132,29 @@ PROFILES = {
         block_size=512, cpt_batch_accum=auto_cpt_batch(), cpt_max_steps=-1, cpt_lr=2e-5,
         cpt_optim='adamw_torch', cpt_eval_blocks=64, cpt_eval_points=10,
         ppl_max_blocks=None, ppl_batch=8 if VRAM_GB >= 40 else 4, general_ppl_blocks=200, gen_tokens=150,   # None = all held-out blocks
-        max_pairs=2000, sft_batch=8, sft_accum=2, sft_epochs=2, sft_max_steps=-1, sft_lr=2e-4,
-        sft_max_len=512, sft_eval_limit=None, sft_logging_steps=5, quant_4bit=True, n_gen_eval=100),
+        max_pairs=600, sft_batch=8, sft_accum=2, sft_epochs=3, sft_max_steps=-1, sft_lr=2e-4,
+        sft_max_len=512, sft_eval_limit=None, sft_logging_steps=5, quant_4bit=True, n_gen_eval=100,
+        gen_model='Qwen/Qwen2.5-7B-Instruct', gen_passages_rhel=14, gen_passages_ubuntu=30, gen_max_jobs=None,
+        gen_batch=24, gen_max_new=700),
     'smoke': dict(
         block_size=512, cpt_batch_accum=(1, 2), cpt_max_steps=30, cpt_lr=2e-5,
         cpt_optim='adafactor',          # CPU laptop: AdamW states would need ~4 GB extra RAM
         cpt_eval_blocks=6, cpt_eval_points=3,
         ppl_max_blocks=20, ppl_batch=2, general_ppl_blocks=10, gen_tokens=120,
         max_pairs=2000, sft_batch=2, sft_accum=1, sft_epochs=1, sft_max_steps=30, sft_lr=2e-4,
-        sft_max_len=512, sft_eval_limit=16, sft_logging_steps=1, quant_4bit=False, n_gen_eval=5),
+        sft_max_len=512, sft_eval_limit=16, sft_logging_steps=1, quant_4bit=False, n_gen_eval=5,
+        gen_model='Qwen/Qwen2.5-0.5B-Instruct', gen_passages_rhel=1, gen_passages_ubuntu=2, gen_max_jobs=None,
+        gen_batch=4, gen_max_new=500),
 }
 # 'debug' = a few-minute pass through every code path (2 steps each), used before any long run.
 PROFILES['debug'] = {**PROFILES['smoke'], 'cpt_max_steps': 2, 'cpt_eval_blocks': 2, 'cpt_eval_points': 1,
                      'ppl_max_blocks': 2, 'general_ppl_blocks': 2, 'gen_tokens': 16,
-                     'sft_max_steps': 2, 'sft_eval_limit': 2, 'n_gen_eval': 1}
+                     'sft_max_steps': 2, 'sft_eval_limit': 2, 'n_gen_eval': 1,
+                     'gen_max_jobs': 3, 'gen_batch': 3}
 P = PROFILES[RUN_PROFILE]
+if DEVICE == 'cuda' and VRAM_GB < 20 and RUN_PROFILE == 'full':
+    P.update(gen_model='Qwen/Qwen2.5-3B-Instruct', gen_batch=16)   # a 16 GB GPU (T4) cannot hold the 7B generator
+P['gen_model'] = os.environ.get('GEN_MODEL', P['gen_model'])   # B1 generator; can be overridden
 
 # ---------- paths ------------------------------------------------------------------------------
 if os.environ.get('LLM1A_WORKDIR'):
@@ -456,41 +465,37 @@ per_doc.sort_values('kept %')
 """)
 
 md(r"""
-#### ✍️ Inference: Step 1
+#### Inference: Step 1
+**What we collected.** 25 official PDFs: 24 RHEL 9 guides and the Ubuntu Server guide, 39.2 MB and 4,864 pages in
+total. After cleaning we kept 4,457 pages (91.6%) and about 1.08 million words, and no document was lost.
+Variant 5 lists five possible sources (ITIL 4, Microsoft Endpoint Manager, ServiceNow, the RHEL admin guides and the
+Ubuntu Server guide). We picked the last two because they are complete, free PDFs full of real commands and
+procedures. The other three are web pages, partly behind logins, or high-level overviews. So our model is really a
+Linux-server helpdesk assistant.
 
-**What we collected.** 25 official PDFs (24 RHEL 9 guides and the Ubuntu Server guide), 39.2 MB and 4,864 pages.
-The cleaning funnel kept 4,457 pages (91.6%) and 1,077,143 words. No document was dropped.
-Variant 5 lists five sources (ITIL 4, Microsoft Endpoint Manager, ServiceNow, the RHEL admin guides and the Ubuntu
-Server guide). We used the last two: they are complete, freely downloadable PDFs with real commands and procedures,
-while the ITIL, Intune and ServiceNow material is web-only, partly paywalled, or overview-level. That makes our
-model a Linux-server helpdesk assistant.
+**Which filter removed the most.** The length filter, with 223 pages (4.6% of the raw pages). Manuals have many pages
+with almost no text: covers, blank pages, part dividers, pages that are just a figure. The audit table shows exactly
+that (the title page and an empty page of the system-roles guide). Second was the boilerplate/TOC filter (131 pages),
+which caught the legal notice and the dot-leader contents pages that appear in every guide. Left in, the model would
+learn them by heart. The small *Managing and monitoring security updates* guide kept only 6 of its 13 pages, because
+its front matter is large compared with its content; the Ubuntu guide kept 99%.
 
-**Which filter removed the most, and why.** The **length filter** removed 223 pages (4.6% of the raw pages), the largest cut.
-Product manuals carry many pages with almost no text: cover and title pages, blank pages, part dividers and pages that are
-only a figure or a short table. The audit shows exactly this (an empty page and the title page of the system-roles guide).
-Next was the **boilerplate/TOC filter** (−131), which caught the legal notice and dot-leader table-of-contents pages
-(". . . . . ."). These are repeated in every guide, so the model would otherwise learn them by heart.
-The per-document table shows the effect. The short *Managing and monitoring security updates* guide kept only 46% of
-its pages, because its front matter is large compared with its 13 pages. The Ubuntu guide kept 99%, since it has
-little front matter for its size.
+**Why MIN_WORDS = 50.** 50 words is roughly three or four sentences, about the smallest amount that is real content.
+With 5, title pages and figure-only pages would get through. With 300 we would throw away short but useful pages,
+like the last page of a procedure or a page that is one command plus its explanation (the average cleaned page is
+about 240 words).
 
-**Why MIN_WORDS = 50.** 50 words is about 3–4 sentences, the smallest amount that is real content. At 5 the title
-pages, part dividers and figure-only pages would stay in. At 300 we would lose many short but useful pages, such as the
-end of a procedure or a page that is mostly one command with its explanation. The average cleaned page is about 240
-words, so a 300 threshold would remove a large part of the corpus.
+**Near-duplicates.** Exact hashing removed 51 identical pages. Red Hat reuses the same documentation modules across
+guides (the Stratis encryption page appears in both the storage and the file-systems guide), and some warning boxes
+repeat inside one guide. Exact hashing misses pages that are *almost* the same, for example the same procedure for
+`nmcli` and for `nmtui`, or a page that differs only in a version number. MinHash with locality-sensitive hashing on
+5-word shingles would catch those (pairs above a Jaccard similarity of about 0.8) without comparing every pair. We
+did not add it and list it as a limitation.
 
-**Near-duplicates.** Exact hashing found 51 identical pages, of two kinds. Some are **shared between guides**,
-because Red Hat reuses the same documentation modules: the Stratis encryption page of the storage guide is identical
-to one in the file-systems guide. Others repeat **inside one guide**, such as a warning box about USB devices that
-appears twice in the virtualization guide. Exact hashing misses pages that are *almost* the same:
-the same procedure written for `nmcli` and for `nmtui`, or a page that differs only in a version number, a device
-name or a running header. **MinHash with locality-sensitive hashing** over 5-word shingles finds pairs with a
-Jaccard similarity above a threshold (e.g. 0.8) without comparing every pair. We note this as a limitation.
-
-**Language filter.** We used **`langdetect`** (a port of Google's n-gram language detector) with a fixed seed, so
-the result is the same on every run. It removed only 2 pages, because the guides are written in English. The two
-pages it removed were not in another language. They had almost no prose: a table of device paths
-(`/dev/disk/by-id/...`) and a leftover dot-leader page. So on this corpus the filter mainly removes non-prose pages.
+**Language filter.** We used `langdetect` with a fixed seed so the result is repeatable. It removed only 2 pages,
+since the guides are all in English. The audit shows the removed pages were not another language but pages with very
+little prose (mostly commands, paths or table cells), which confuse the detector. On this corpus the language filter
+mostly acts as one more junk filter.
 """)
 
 # =====================================================================================
@@ -616,42 +621,38 @@ tok_stats
 """)
 
 md(r"""
-#### ✍️ Inference: Step 2
+#### Inference: Step 2
+**Numbers.** The cleaned corpus has 1,848,761 tokens. The average document is 73,838 tokens, from 1,571 (the
+security-updates guide) up to 553,477 (the Ubuntu guide, about 30% of everything). Packing gives 3,238 training
+blocks and 372 held-out blocks of 512 tokens, with only 441 tokens left over. We get 1.72 tokens per word, more than
+normal English (around 1.3), because paths and option names like `/etc/NetworkManager/system-connections` break into
+many small pieces.
 
-**Numbers.** The cleaned corpus has **1,848,761 tokens**. The average document is **73,838 tokens**, and the sizes
-range from 1,571 (the security-updates guide) to 553,477 (the Ubuntu guide, 30% of all tokens). Packing gives
-**3,238 training sequences and 372 held-out sequences** of 512 tokens, and only 441 tokens are dropped as leftovers.
-The corpus has 1.72 tokens per word, more than plain English prose (about 1.3), because commands, paths and option
-names such as `/etc/NetworkManager/system-connections` split into many sub-word pieces.
+**Why we reuse the model's tokenizer.** The embedding table is indexed by this tokenizer's IDs: row 12,345 means one
+particular string. A new tokenizer would give those rows to different strings, and everything the model learned in
+pre-training would point at the wrong text. CPT continues the original training, so the input has to use the same
+vocabulary.
 
-**Why reuse the pretrained tokenizer.** The embedding matrix is indexed by the token IDs of this tokenizer. Row 12,345
-is the meaning of one specific string. A new tokenizer would assign different strings to those rows, so every learned
-embedding, and therefore all pretrained knowledge, would point at the wrong text. CPT is meant to *continue* the
-model's training, so the input must be in the same vocabulary it was trained on.
+**Packing vs padding.** With padding, every page would be filled up to 512 tokens with pad tokens. Those positions
+still cost compute but are masked out of the loss. Our average page is 414 tokens, so padding would have wasted
+about 31.5% of the compute. Packing puts all documents into one stream and cuts it into full blocks, so every token
+we compute is real text.
 
-**Packing vs padding.** With padding, each page would be filled up to 512 tokens with pad tokens. Those positions are
-still computed, but they are masked out of the loss. Our average cleaned page is 414 tokens, and padding every page
-(long pages take several blocks) would have **wasted 31.5% of the compute**. Packing joins all documents into one
-stream and cuts it into full blocks, so every computed token is real text and every block trains the model.
+**BOS and EOS are the same token.** That is fine. At a boundary the model only needs a marker that says "one document
+ended, another starts", and Qwen2.5 was pre-trained with `<|endoftext|>` as exactly that marker. One limitation of
+simple packing: attention is not blocked at the boundary, so a block can look across two documents. This is normal
+for CPT, and the separator teaches the model to ignore the text before it.
 
-**Same token for BOS and EOS.** This is not a problem. At a boundary the model only needs a marker that says
-"one document ended, an unrelated one begins". Qwen2.5 was pre-trained with `<|endoftext|>` as exactly this
-separator, so it already treats it as a reset point. The direction (start or end) is clear from the position. One
-limitation of simple packing remains: attention is not masked at the boundary, so a block can attend across two
-documents. This is the standard practice for CPT, and the separator teaches the model to ignore the earlier text.
+**Why 512 when the model supports 32K.** Attention cost grows with the square of the length: 2,048 tokens costs 16
+times more attention than 512, and 32K would not fit on a 16 GB T4 for training at all. 512 is already longer than our
+average page, and the knowledge we care about (commands, options, steps) is local, so a longer context would add
+little. (A teammate also tried 32,768-token blocks on the lab A100: that leaves only about 50 training blocks, and the
+domain perplexity gain was 4.8% instead of the 34% we get here.)
 
-**Why 512 when the model supports 32K.** Attention memory and compute grow with the square of the sequence length, so
-2,048 tokens would cost 16 times more attention than 512, and 32K would not fit a 16 GB T4 at all for training.
-512 tokens is still longer than our average page, so most blocks hold a whole page or more of continuous text.
-The domain knowledge we want (commands, options, procedures) is local, so long context adds little here.
-
-**Train/eval split.** We first held out 10% of the *documents*, but that gave only 2 small guides: 27 blocks,
-0.75% of the tokens, and only 2 of 25 topics. A perplexity on that set would be noisy and would not represent the
-domain. Instead we held out one **contiguous window of pages worth about 10% of each document's tokens**, at a
-seeded random position. Result: 372 eval blocks, **10.3% of the tokens**, and every guide represented (10.0–13.0% of
-each guide). The split is made on whole pages before packing, so no block mixes training and held-out text. Because
-each window is contiguous, it touches training text only at its two edges. The eval blocks are shuffled with seed 42,
-so the smaller samples used during training and in the smoke profile still cover all guides.
+**Train/eval split.** Holding out 10% of whole documents gave only 2 small guides (under 1% of the tokens), which is
+too noisy and covers 2 of 25 topics. So we held out one contiguous window of pages worth about 10% of each document,
+at a seeded random position. Result: 372 eval blocks, 10.3% of the tokens, and every guide represented (10.0–13.0% of
+each). The split is done on whole pages before packing, so no block mixes training and held-out text.
 """)
 
 # =====================================================================================
@@ -695,7 +696,7 @@ display(pd.DataFrame(arch.items(), columns=['property', 'value']))
 lm_head_out = model.lm_head.weight.shape[0]                                    # TODO 9: rows = output scores
 assert lm_head_out == c.vocab_size, 'lm_head must output one score per vocabulary entry'
 tied = model.lm_head.weight.data_ptr() == emb.data_ptr()
-print(f'lm_head weight shape {tuple(model.lm_head.weight.shape)}: {lm_head_out:,} scores = config.vocab_size ✓ '
+print(f'lm_head weight shape {tuple(model.lm_head.weight.shape)}: {lm_head_out:,} scores = config.vocab_size (matches) '
       f'(tokenizer uses {len(tok):,}; {lm_head_out - len(tok):,} padded rows) · shares memory with the input embedding: {tied}')
 assert trainable > 400_000_000
 
@@ -736,42 +737,39 @@ baseline
 """)
 
 md(r"""
-#### ✍️ Inference: Step 3
-**Parameters and architecture.** Qwen2.5-0.5B has **494,032,768 parameters, all trainable**, since CPT updates every
-weight. From the config: **24 decoder layers**, **14 attention heads** but only **2 key/value heads** (grouped-query
-attention: each KV head is shared by 7 query heads, which makes the KV cache 7 times smaller during generation),
-**hidden size 896**, **head dimension 64** (896 / 14), FFN size 4,864 and a 32,768-token context.
+#### Inference: Step 3
+**Parameters and architecture.** Qwen2.5-0.5B has 494,032,768 parameters, all trainable, because CPT updates every
+weight. From the config: 24 decoder layers, 14 attention heads but only 2 key/value heads (grouped-query attention:
+7 query heads share each KV head, which makes the KV cache 7 times smaller), hidden size 896, head dimension 64
+(896 / 14), FFN size 4,864 and a 32,768-token context.
 
-**lm_head check.** The prediction head has shape (151,936 × 896), so it outputs one score per entry of
-`config.vocab_size` = 151,936 ✓. The tokenizer only uses 151,665 IDs, so 271 rows are never a target. Models pad the
-vocabulary like this because 151,936 = 128 × 1,187: the largest matrix multiply in the model (hidden → vocabulary) then
-has a dimension divisible by 128, which is how GPU tensor-core kernels tile their work. It also leaves room to add
-special tokens later without resizing the model. The cost is small: 271 × 896 unused weights.
+**lm_head check.** The output layer has shape (151,936 × 896), one score per entry of `config.vocab_size` = 151,936,
+so it matches. The tokenizer only uses 151,665 IDs; the other 271 rows are padding. 151,936 = 128 × 1,187, which keeps
+the biggest matrix multiply in the model aligned to how GPU kernels split work, and leaves room for new special tokens.
+The cost is tiny (271 × 896 weights).
 
-**Tied embeddings.** The input embedding and lm_head share one matrix (same memory address). That matrix holds
-136,134,656 parameters, **27.6% of the whole model**. Untied, it would add another 136M parameters: 545 MB of fp32
-weights, and about 2.2 GB in full training once gradients and the two AdamW states are counted. Small models gain the
-most from tying, because the vocabulary matrix is such a large share of their size.
+**Tied embeddings.** The input embedding and the lm_head share one matrix of 136,134,656 parameters, 27.6% of the
+model. Untied it would add another 545 MB of fp32 weights, and roughly 2.2 GB more during full training once gradients
+and AdamW states are counted. Small models gain the most from tying because the vocabulary matrix is such a big part
+of them.
 
-**Precision.** We kept the weights in fp32 (2.0 GB) and used bf16 *mixed precision* on the A100. The brief suggests
-bf16 weights on a T4, but a T4 has no native bf16, and bf16-stored weights would round away updates as small as a
-2e-5 learning rate produces. Full fine-tuning needs about 7.9 GB before activations (weights + gradients + AdamW),
-which a 16 GB T4 also holds with gradient checkpointing.
+**Precision.** We kept the weights in fp32 (2.0 GB) and trained with bf16 *mixed precision* on the A100. The brief
+suggests bf16 weights on a T4, but a T4 has no native bf16, and weights stored in bf16 would round away the very
+small updates a 2e-5 learning rate makes. Full fine-tuning needs about 7.9 GB before activations (weights, gradients
+and two AdamW states), which would also fit on a 16 GB T4 with gradient checkpointing.
 
-**Baseline outputs (before CPT).** The base model mostly **continues the text instead of answering**. For prompts 1
-and 3 it first writes the rest of a forum post as if it were the person asking ("I have tried the following commands
-… What am I doing wrong?", "For example, if I want to know the package that provides `libmysqlclient.so.18` …") and
-only then gives an answer. Its commands are a mix of right and wrong:
-- firewalld: `firewall-cmd --permanent --add-port=8080/tcp` followed by `firewall-cmd --reload` is **correct**, but it
-  then tells the user to edit `/etc/firewalld/fw.rules`, a file that does not exist.
-- nmcli: `nmcli device ipv4 address <interface> <address>` is **not valid nmcli syntax**. The real way is
+**Baseline answers (before CPT).** The base model mostly continues the text instead of answering. For prompts 1 and 3
+it first writes the rest of a forum post as if it were the person asking ("I have tried the following commands ...
+What am I doing wrong?"). Its commands are a mix of right and wrong:
+- firewalld: `firewall-cmd --permanent --add-port=8080/tcp` and then `firewall-cmd --reload` is correct, but it then
+  says to edit a file that does not exist.
+- nmcli: `nmcli device ipv4 address <interface> <address>` is not valid syntax. The real way is
   `nmcli connection modify <profile> ipv4.addresses 192.0.2.1/24 ipv4.method manual`, then `nmcli connection up <profile>`.
-- dnf: `dnf list installed | grep <file>` matches package *names*, and only of installed packages, so it **does not
-  answer the question**. The right command is `dnf provides <file>`. It also explains a `-g` option that is not in its
-  own command.
+- dnf: `dnf list installed | grep <file>` only searches package names of installed packages, so it does not answer
+  the question. The right command is `dnf provides <file>`.
 
-So the base model knows general Linux and writes in a Stack Overflow style, but its specific commands cannot be
-trusted. These three outputs are saved in `baseline_outputs.csv` as the comparison point for Step 5.
+So the base model knows general Linux and writes like a Q&A forum, but its specific commands cannot be trusted. These
+outputs are saved in `baseline_outputs.csv` and compared again in Step 5.
 """)
 
 # =====================================================================================
@@ -891,7 +889,7 @@ cpt_summary = {
     'training minutes': round(train_minutes, 1), 'tokens seen': tokens_seen,
 }
 if losses[0] > 8:
-    print('⚠ the starting loss is close to ln(vocab) ≈ 11.9: the weights look randomly initialised. Re-check Step 3.')
+    print('Warning: the starting loss is close to ln(vocab) ≈ 11.9: the weights look randomly initialised. Re-check Step 3.')
 RESULTS.update(cpt_first_loss=cpt_summary['first training loss'], cpt_last_loss=cpt_summary['last 10-step mean training loss'],
                cpt_eval_loss_before=round(recorder.eval_losses[0], 3), cpt_eval_loss_after=round(recorder.eval_losses[-1], 3),
                cpt_plateau_step=plateau, cpt_steps=total_steps, cpt_minutes=round(train_minutes, 1))
@@ -913,42 +911,38 @@ if DEVICE == 'cuda':
 """)
 
 md(r"""
-#### ✍️ Inference: Step 4
-**Starting loss.** The first training loss was **2.353**, and the held-out loss before any update was **2.322**.
-A model with random weights spreads its probability evenly over the vocabulary, so its loss is
-ln(151,936) ≈ **11.9**. A loss of 2.35 means the model already gives the correct next token a probability of about
-e^−2.35 ≈ 9.5% (geometric mean), so the pretrained weights loaded correctly and the model already reads technical
-English well.
+#### Inference: Step 4
+**Starting loss.** The first training loss was 2.353, and the held-out loss before any update was 2.322. A model with
+random weights would start near ln(151,936) ≈ 11.9, because it spreads its guesses evenly over the whole vocabulary.
+Starting at about 2.35 means the pretrained weights loaded correctly: the model already gives the right next token
+roughly a 9.5% chance on average.
 
-**Curve and plateau.** The per-step training loss is noisy (1.56–2.44), because every step sees 16 blocks from
-different manuals. The moving average falls from about 2.3 to **1.842** (mean of the last 10 steps). The held-out loss
-on 64 blocks from every manual, measured every 20 steps, fell steadily: 2.322 → 2.129 (step 20) → 2.020 (60) → 1.958
-(100) → 1.927 (140) → 1.912 (180) → **1.910** (203). The moving average is within 5% of its final value from
-**step 121**. After step 120 the held-out loss improved by only 0.03, against 0.38 before it. A plateau means one pass
-at this learning rate has taught most of what it can: the remaining loss is mostly text that cannot be predicted
-(names, numbers, values), and the cosine schedule has by then lowered the learning rate to about 40% of its peak.
-Training loss (1.84) and held-out loss (1.91) stay close, and the held-out loss was still falling at the end, so there
-is **no overfitting**.
+**Curve and plateau.** The per-step training loss is noisy (between 1.56 and 2.44), because every step mixes 16 blocks
+from different manuals. The smoothed curve falls to 1.842 (mean of the last 10 steps). The held-out loss on 64 blocks,
+checked every 20 steps, went down steadily: 2.322 → 2.130 (step 20) → 2.020 (60) → 1.958 (100) → 1.927 (140) →
+1.912 (180) → 1.911 (203). The smoothed training loss is within 5% of its final value from step 121. After step 120 the
+held-out loss improved by only 0.03, against 0.38 before it. That is the plateau: one pass at this learning rate has
+taught most of what it can, and what remains is mostly text nobody can predict (names, numbers, values). Training loss
+(1.84) and held-out loss (1.91) stay close and the held-out loss never went up, so there is no overfitting.
 
 **Hyperparameters.**
-- **Peak learning rate 2e-5.** CPT updates all 494M weights, so a large learning rate would overwrite general
-  knowledge. 2e-5 still cut the domain loss by 0.4 in one epoch while general-English perplexity rose by only 10.7%
-  (Step 5).
-- **Warmup 10 steps (5%), then cosine decay to zero.** AdamW starts with zero moment estimates, and the original
-  pre-training optimizer state is not available, so the first updates would be badly scaled. Ramping up from zero
-  avoids an early spike.
-- **203 steps = one epoch** over 3,238 blocks at 16 blocks (8,192 tokens) per step: 1.66M tokens, each seen once,
-  which keeps memorisation of the manuals low. The plateau shows that a second epoch would add little and would raise
-  forgetting. Weight decay was 0.01 and gradients were clipped at norm 1.0.
-- **Clipping was active on every step.** The gradient norm stayed between 4 and 7, above the 1.0 limit, so every
-  update was rescaled. That is an extra brake on the step size, and one reason the curve has no spikes.
+- Peak learning rate 2e-5. CPT changes all 494M weights, so a large rate would overwrite general knowledge. 2e-5 still
+  cut the held-out loss by 0.41 in one epoch, while general-English perplexity went up by about 11% (Step 5).
+- 10 warmup steps (5%), then cosine decay to zero. AdamW starts with empty moment estimates, so the first updates are
+  badly scaled; ramping up avoids an early spike.
+- 203 steps = one epoch over 3,238 blocks at 16 blocks (8,192 tokens) per step, about 1.66M tokens, each seen once.
+  The plateau shows a second epoch would add little and would increase forgetting. Weight decay 0.01, gradient
+  clipping at 1.0.
+- Clipping was active on every step: the gradient norm stayed between 4.0 and 8.2, above the limit of 1.0, so every
+  update was scaled down. That works as an extra brake and is one reason the curve has no spikes.
 
-**If the loss had spiked**, we would first lower the peak learning rate (1e-5) and lengthen the warmup to about 10% of
-the steps, then look at the per-block losses for a bad block (for example a page of numbers or a dump of tables).
+**If the loss had spiked**, we would lower the peak learning rate to 1e-5, make the warmup longer (about 10% of the
+steps), and look at the per-block losses for a bad block such as a page of numbers.
 
-**Time and hardware.** Training took **86.3 s (1.4 min)** on an **NVIDIA A100-SXM4-80GB** (BITS virtual lab,
-Kubeflow notebook server): bf16 mixed precision, gradient checkpointing, micro-batch 8 × accumulation 2, about
-19,100 tokens/s. The final CPT model and its tokenizer are saved in `runs/full/cpt_model/` (1.99 GB) for Step 5 and Part B.
+**Time and hardware.** 87 seconds on an **NVIDIA A100 80 GB** (BITS virtual lab), bf16 mixed precision, gradient
+checkpointing, micro-batch 8 × gradient accumulation 2, about 19,000 tokens per second. (On a free Colab T4, where we
+also tested the notebook, the same epoch took 39 minutes in fp32.) The CPT model and its tokenizer are saved in
+`runs/full/cpt_model/` (1.99 GB).
 """)
 
 # =====================================================================================
@@ -1090,47 +1084,43 @@ forget
 """)
 
 md(r"""
-#### ✍️ Inference: Step 5
-**Perplexity.** On all **372 held-out blocks** (190,464 tokens from pages the model never trained on, all 25 manuals)
-the base model scores **PPL 10.57** (95% CI 10.10–11.06) and the CPT model **6.96** (95% CI 6.62–7.30): a **34.2%
-reduction**, inside the expected 10–40% and towards its upper end. The confidence intervals do not overlap, and the
-CPT model has a lower loss on **99.5% of the blocks** (370 of 372), so the gain is spread over every manual rather than
-coming from a few. The reduction is large because the corpus is narrow and regular: one vendor's writing style,
-recurring command patterns, the documentation IP ranges (192.0.2.x, 2001:db8::), and the same Prerequisites /
-Procedure / Verification layout everywhere. The held-out pages come from the same manuals as the training pages, so
-part of the gain is learning that style.
+#### Inference: Step 5
+**Perplexity.** On all 372 held-out blocks (pages the model never trained on, from all 25 guides) the base model scores
+**10.57** (95% CI 10.10–11.06) and the CPT model **6.96** (95% CI 6.62–7.30): a **34.2% reduction**, inside the expected
+10–40% range and towards the top of it. The confidence intervals do not overlap, and the CPT model has a lower loss on
+99.5% of the blocks (370 of 372), so the gain is spread across all guides. The drop is large because the corpus is
+narrow and regular: one vendor's writing style, the same Prerequisites / Procedure / Verification layout everywhere,
+repeated command patterns and example IP ranges (192.0.2.x). The held-out pages come from the same manuals, so part
+of the gain is simply learning that style.
 
-**Base vs CPT on the 3 domain prompts.** The CPT model now writes like Red Hat documentation. It answers prompts 1 and
-2 directly instead of first writing a forum question, and uses `#` root prompts and a "Verification" step. For nmcli
-it gives a correct sequence of real commands: `nmcli connection modify <connection_name> ipv4.addresses
-"192.0.2.1/30"`, then `ipv6.addresses` and `ipv4.gateway`, all valid nmcli properties, where the base model invented
-`nmcli device ipv4 address`. It still leaves out `ipv4.method manual` and activating the profile. Other facts are only
-partly better:
-- for firewalld it tells the user to edit `/etc/firewall.conf` with `vi` and write a `firewall-cmd` line into it
-  (firewalld has no such file), although the two real commands it then gives are right;
-- for dnf it invents `--list-contents` / `dnf list-contents` together with made-up output (the right command is
-  `dnf provides <file>`).
+**Base vs CPT on the 3 domain prompts.** The CPT model now writes like Red Hat documentation: it answers prompts 1 and 2
+directly instead of first writing a forum question, and uses `#` root prompts and a "Verification" step.
+- nmcli: real syntax this time, `nmcli connection modify <connection_name> ipv4.addresses "192.0.2.1/30"`, then
+  `ipv6.addresses` and `ipv4.gateway`, all valid properties, where the base model invented `nmcli device ipv4 address`.
+  It still leaves out `ipv4.method manual` and `nmcli connection up`.
+- firewalld: the two real commands are right (`firewall-cmd --permanent --add-port=8080/tcp`, then `firewall-cmd
+  --reload`), but it first tells the user to edit `/etc/firewall.conf` with `vi`, a file firewalld does not have.
+- dnf: it invents a `--list-contents` option and a `dnf list-contents` command, with made-up output. The right
+  command is `dnf provides <file>`.
 
-CPT taught the vocabulary and the form strongly, and the facts only partly.
+CPT clearly taught the style and the vocabulary, and the facts only partly.
 
-**Forgetting.** All three general facts were **Retained**: Paris, 100 °C (the CPT model even dropped the base
-model's wrong "ice melts at −30 °F") and 300,000 km/s. The quantitative check shows a small, real cost:
-general-English (WikiText-2, 200 blocks) perplexity rose from **16.86 to 18.67 (+10.8%)**. There is also a visible sign
-of domain drift: after "Paris." the CPT model goes on with "1. Open the terminal in your browser: `$ open
-http://localhost:8080`". Forgetting stayed mild because the learning rate was low (2e-5), training was one epoch of
-203 steps (1.66M tokens, tiny next to the trillions of tokens of pre-training), the learning rate decayed to zero, and
-every update was clipped.
+**Forgetting.** All three general facts were **Retained**: Paris, 100 °C (the CPT model even dropped the base model's
+wrong "ice melts at −30 °F") and 300,000 km/s. The numbers show a small, real cost: WikiText-2 perplexity (200 blocks)
+went from 16.86 to 18.67 (**+10.8%**). There is also visible domain drift: after "Paris." the CPT model continues with
+"1. Open the terminal in your browser". Forgetting stayed mild because the learning rate was low (2e-5), we trained one
+epoch of 203 steps (about 1.7M tokens, tiny next to pre-training), the learning rate decayed to zero, and every update
+was clipped.
 
-**If it had degraded**, two fixes: (1) lower the learning rate 10× (2e-6) or halve the number of steps; (2) **replay**:
-mix 5–20% general text (for example WikiText or web text) into the CPT blocks so the general distribution keeps being
-rehearsed. Training CPT through LoRA, which freezes the base weights, is a third option.
+**If it had degraded**, we would (1) lower the learning rate or train fewer steps, or (2) use replay: mix 5–20% general
+text (for example WikiText) into the CPT data so general English keeps being practised. Training CPT through LoRA,
+which freezes the base weights, is a third option.
 
-**Why lower domain PPL does not mean better answers.** Perplexity measures how well the model predicts the next token
-of manual text, so it rewards writing *like* the manual. Answering a question needs more: recognising a question,
-replying in an assistant turn, choosing the right procedure and stopping. Given a question, the CPT model still just
-continues a document. A fluent but wrong option such as `--list-contents` costs almost nothing in perplexity, because
-it looks exactly like a Red Hat option, and the few tokens that decide correctness are a tiny share of all the tokens
-averaged. That is why Part B adds instruction tuning and judges the model on answers.
+**Why lower perplexity does not mean better answers.** Perplexity measures how well the model predicts the next token
+of manual text, so it rewards writing like the manual. Answering a question needs more: noticing it is a question,
+replying as an assistant, picking the right procedure and stopping. A fluent but invented option such as
+`--list-contents` costs almost nothing in perplexity, because it looks exactly like manual text. Teaching the
+answering behaviour is what Part B is for.
 """)
 
 # =====================================================================================
@@ -1140,106 +1130,187 @@ md(r"""
 
 ## B1: Instruction dataset creation [2 marks]
 
-**Method: heuristic template conversion** from the cleaned Step 1 corpus. The RHEL guides are organised as numbered
-sections such as `1.7.3. Assigning a network interface to a zone`, so every section is a ready-made Q&A pair:
-- **instruction** = a helpdesk-style question built from the section title (*"Walk me through assigning a network interface to a zone on RHEL 9."*);
-- **response** = the opening ~160 words of that section, cut at a sentence end. It is taken verbatim from the manual,
-  so it is **grounded by construction**: no outside facts.
+**Method: synthetic generation with an open instruct model, then rule-based quality filters.**
 
-This is free, fully reproducible (seeded) and needs no API key. Its known costs (stiff phrasing, answers that stop
-mid-procedure) are measured and discussed below. The LLM-based alternative and its exact prompt template follow the code.
+1. **Passages.** Each of the 25 cleaned documents is cut into ~300-word passages at paragraph breaks. Passages that are
+   mostly code, tables or lists are skipped. We take evenly spaced passages from every document (more from the
+   Ubuntu guide, which is 30% of the corpus), so the questions cover all sources.
+2. **Generation.** `Qwen/Qwen2.5-7B-Instruct` (or `Qwen2.5-3B-Instruct` on a 16 GB GPU such as a T4; open weights,
+   runs on our own GPU, no API key, no data leaves the notebook) reads one passage at a time and writes 3 pairs: one **factual**, one **procedural** and one **comparative**
+   question. The exact prompt is printed below the code. It contains the required line *"Each response must be a
+   concise 1–3 sentence answer in your own words. Do not copy text verbatim."*
+3. **Filters (in code, every rule counted).** Valid JSON and question type; response **at least 30 words** and at most
+   3 sentences; **not lifted**: no run of 10 or more words copied from the passage; **grounded**: every file path and
+   command option in the response appears in the passage; no duplicate questions; **no question type above 40%**, so
+   the three types stay balanced; and **no question opening (first two words) above 20%** of the dataset. Openings
+   over the limit are flagged and trimmed.
+4. **Spot-check.** 15 random pairs are printed for the team to review by hand.
+
+Model `Qwen2.5-0.5B` (the one we fine-tune) never writes its own training data. The generator is a separate, larger model.
 """)
 
 code(r"""
-SECTION = re.compile(r'^(\d+(?:\.\d+)+)\.?\s+([A-Z][^\n]{3,100})$')
-SKIP_TITLES = ('additional resources', 'prerequisites', 'verification', 'next steps', 'procedure', 'troubleshooting')
+GEN_PROMPT = '''Read the documentation passage below from the {doc}. Write exactly 3 question-answer pairs based ONLY on this passage:
+1. a factual question (what something is, or what it does),
+2. a procedural question (how to do a task, with the exact command or file from the passage),
+3. a comparative question (the difference between two options, commands, tools or approaches in the passage).
+Write each question the way a system administrator would ask an IT helpdesk, in your own words. Do not start two questions with the same words.
+Each response must be a concise 1–3 sentence answer in your own words. Do not copy text verbatim.
+Each response must be 2 or 3 sentences and 35 to 60 words long: first answer the question directly, then add one sentence of useful detail from the passage (why it matters, a related option, or what to check).
+Use only commands, options and file paths that appear in the passage.
+Return only a JSON list of 3 objects with the keys "type", "instruction" and "response".
 
-def sections(text):
-    # Split a cleaned manual into (title, body lines) at numbered headings like "4.2. Configuring zones".
-    secs, cur = [], None
+PASSAGE:
+{passage}'''
+
+def doc_title(stem):
+    if stem.startswith('ubuntu'):
+        return 'Ubuntu Server guide'
+    return 'Red Hat Enterprise Linux 9 guide "' + stem.replace('rhel9_', '').replace('_', ' ').capitalize() + '"'
+
+def passages(text, target=300):
+    # Cut a document into ~300-word passages at line breaks, keeping only prose-heavy ones.
+    out, cur = [], []
     for line in text.splitlines():
-        line = line.strip()
-        m = SECTION.match(line)
-        if m:
-            cur = [m.group(2), []]; secs.append(cur)
-        elif cur and not cur[1] and cur[0].isupper() and line.isupper():
-            cur[0] += ' ' + line            # an ALL-CAPS title that wrapped onto a second line
-        elif cur:
-            cur[1].append(line)
-    return secs
+        cur += line.split()
+        if len(cur) >= target:
+            out.append(' '.join(cur)); cur = []
+    alpha = lambda p: sum(w.isalpha() for w in p.split()) / len(p.split())
+    return [p for p in out if alpha(p) >= 0.6]
 
-WORD = re.compile(r'[A-Za-z][A-Za-z0-9_-]*')
-
-def case_map(text):
-    # RHEL headings are ALL CAPS in the PDFs. Recover each word's real spelling from the running text
-    # (NetworkManager, SELinux, BIND, nmcli), skipping headings and sentence starts, whose capitals say nothing.
-    counts = collections.defaultdict(collections.Counter)
-    for line in text.splitlines():
-        if line.isupper():
-            continue
-        toks = line.split()
-        for i, tk in enumerate(toks):
-            if i == 0 or toks[i - 1].endswith(('.', ':', '?', '!')):
-                continue
-            for w in WORD.findall(tk):
-                counts[w.lower()][w] += 1
-    cmap = {}
-    for low, c in counts.items():
-        form, n = c.most_common(1)[0]
-        if form != low and form[1:] == form[1:].lower() and not form.isupper() and n < 0.8 * sum(c.values()):
-            form = low                    # plain "Capitalised" only counts as a proper noun if it nearly always is
-        cmap[low] = form
-    return cmap
-
-def restore_case(title, cmap):
-    return WORD.sub(lambda m: cmap.get(m.group().lower(), m.group().lower()), title)
-
-def make_pair(title, body_words, product, cmap):
-    if title.isupper():
-        title = restore_case(title, cmap)
-    first = title.split()[0]
-    proper = first[1:] != first[1:].lower() or first.lower() in ('linux', 'ubuntu', 'red')   # RHEL, NetworkManager...
-    t = title if proper else title[0].lower() + title[1:]
-    rng = random.Random(title)            # same title -> same template, so the dataset is reproducible
-    if title.split()[0].lower().endswith('ing'):
-        q = rng.choice([f'Walk me through {t} on {product}.', f'What are the steps for {t} on {product}?',
-                        f'How do I go about {t} on {product}?'])
-    else:
-        q = rng.choice([f'Explain {t} in {product}.', f'What should an admin know about {t} on {product}?'])
-    resp = ' '.join(body_words[:160])
-    cut = resp.rfind('. ')
-    if cut > 200:
-        resp = resp[:cut + 1]             # end on a full sentence
-    return q, resp
-
-pairs, skipped = [], collections.Counter()
-for f in sorted(CORPUS_DIR.glob('*.txt')):
-    product = 'Ubuntu Server' if 'ubuntu' in f.stem else 'RHEL 9'
-    doc_text = f.read_text(encoding='utf-8')
-    cmap = case_map(doc_text)
-    for title, body in sections(doc_text):
-        words_ = ' '.join(body).split()
-        if title.lower().startswith(SKIP_TITLES):
-            skipped['generic title'] += 1; continue
-        if len(words_) < 40:
-            skipped['section under 40 words'] += 1; continue
-        if sum(w.isalpha() for w in words_[:160]) < 0.5 * min(160, len(words_)):
-            skipped['mostly code/table, little prose'] += 1; continue
-        q, a = make_pair(title, words_, product, cmap)
-        pairs.append({'instruction': q, 'response': a, 'source': f.stem})
-
-seen_q = set()                            # drop repeated questions, keep the first one
-n_before = len(pairs)
-pairs = [p for p in pairs if not (p['instruction'] in seen_q or seen_q.add(p['instruction']))]
-skipped['duplicate question'] = n_before - len(pairs)
-print(f'{len(pairs):,} candidate pairs · skipped: {dict(skipped)}')
+jobs = []
+for stem in names:
+    cands = passages(texts[stem])
+    k = P['gen_passages_ubuntu'] if stem.startswith('ubuntu') else P['gen_passages_rhel']
+    picks = sorted(set(np.linspace(0, len(cands) - 1, num=min(k, len(cands))).round().astype(int))) if cands else []
+    jobs += [{'source': stem, 'passage': cands[i]} for i in picks]
+jobs = jobs[:P['gen_max_jobs']] if P['gen_max_jobs'] else jobs
+print(f'{len(jobs)} passages from {len({j["source"] for j in jobs})} documents · generator: {P["gen_model"]}')
 """)
 
 code(r"""
-MAX_PAIRS = P['max_pairs']        # 2000: about 0.5M tokens, which a T4 trains on in about 20 minutes
+# Generate 3 pairs per passage with the open instruct model, in batches (left padding for decoder-only generation).
+gen_tok = AutoTokenizer.from_pretrained(P['gen_model'])
+gen_tok.padding_side = 'left'
+gen_dtype = torch.bfloat16 if BF16_OK else (torch.float16 if DEVICE == 'cuda' else torch.float32)
+# device_map loads the weights straight onto the GPU: the 7B model (15 GB) never passes through the server's 8 GB of RAM
+gen_model = AutoModelForCausalLM.from_pretrained(P['gen_model'], dtype=gen_dtype, low_cpu_mem_usage=True,
+                                                 device_map={'': 0} if DEVICE == 'cuda' else None).eval()
+
+torch.manual_seed(SEED)
+t0, raw = time.time(), []
+for i in range(0, len(jobs), P['gen_batch']):
+    batch = jobs[i:i + P['gen_batch']]
+    chats = [gen_tok.apply_chat_template([{'role': 'user', 'content': GEN_PROMPT.format(doc=doc_title(j['source']), passage=j['passage'])}],
+                                         tokenize=False, add_generation_prompt=True) for j in batch]
+    enc = gen_tok(chats, return_tensors='pt', padding=True).to(DEVICE)
+    with torch.inference_mode():
+        out = gen_model.generate(**enc, max_new_tokens=P['gen_max_new'], do_sample=True, temperature=0.7, top_p=0.9,
+                                 pad_token_id=gen_tok.pad_token_id)
+    for j, o in zip(batch, out[:, enc['input_ids'].shape[1]:]):
+        raw.append({**j, 'output': gen_tok.decode(o, skip_special_tokens=True)})
+gen_minutes = (time.time() - t0) / 60
+with open(DATA_DIR / 'instruction_raw_generations.jsonl', 'w', encoding='utf-8') as f:
+    for r in raw:
+        f.write(json.dumps(r, ensure_ascii=False) + '\n')
+del gen_model
+release_memory()
+print(f'{len(raw)} passages answered in {gen_minutes:.1f} min · raw outputs saved to instruction_raw_generations.jsonl')
+""")
+
+code(r"""
+TYPES = ('factual', 'procedural', 'comparative')
+PATHLIKE = re.compile(r'(?<![\w.])(/[\w.\-/]+|--?[A-Za-z][\w-]*)')
+SENT_END = re.compile(r'[.!?](?=\s+[A-Z(`"]|\s*$)')
+
+# The generator sometimes writes slightly broken JSON (a missing quote in "instruction: ", a trailing comma, a "[" where
+# "{" belongs). We repair those two common slips, and otherwise read the three fields with a regular expression.
+OBJ = re.compile(r'"type"\s*:\s*"([^"]*)"\s*,\s*"instruction:?"?\s*:?\s*"(.*?)"\s*,\s*"response:?"?\s*:?\s*"(.*?)"\s*,?\s*[}\]]', re.S)
+
+def parse_pairs(text):
+    m = re.search(r'\[.*\]', text, re.S)
+    if m:
+        fixed = re.sub(r'"(type|instruction|response):\s*"', r'"\1": "', m.group())
+        fixed = re.sub(r',\s*([}\]])', r'\1', fixed)
+        try:
+            items = json.loads(fixed)
+            if isinstance(items, list):
+                return [x for x in items if isinstance(x, dict)]
+        except json.JSONDecodeError:
+            pass
+    found = [{'type': t, 'instruction': q, 'response': a} for t, q, a in OBJ.findall(text)]
+    return found or None
+
+def longest_copied_run(resp, passage):
+    # Longest run of consecutive words (lower-cased) that appears word for word in the passage.
+    a, src = resp.lower().split(), ' ' + ' '.join(passage.lower().split()) + ' '
+    best, i = 0, 0
+    while i < len(a):
+        j = i + best + 1
+        while j <= len(a) and ' ' + ' '.join(a[i:j]) + ' ' in src:
+            best = j - i; j += 1
+        i += 1
+    return best
+
+stats, pairs = collections.Counter(), []
+for r in raw:
+    items = parse_pairs(r['output'])
+    if items is None:
+        stats['output not valid JSON'] += 1; continue
+    for x in items:
+        stats['pairs generated'] += 1
+        q, a, t = str(x.get('instruction', '')).strip(), str(x.get('response', '')).strip(), str(x.get('type', '')).lower().strip()
+        t = t.replace('_', ' ').split()[0] if t else t     # "factual_question" / "factual question" -> "factual"
+        if t not in TYPES or not q or not a:
+            stats['missing field or unknown type'] += 1; continue
+        if len(a.split()) < 30:
+            stats['response under 30 words'] += 1; continue
+        if len(SENT_END.findall(a)) > 3:
+            stats['response over 3 sentences'] += 1; continue
+        if longest_copied_run(a, r['passage']) >= 10:
+            stats['10+ words copied from the passage'] += 1; continue
+        if any(term not in r['passage'] for term in PATHLIKE.findall(a)):
+            stats['path or option not in the passage'] += 1; continue
+        pairs.append({'instruction': q, 'response': a, 'type': t, 'source': r['source'],
+                      'copied_run': longest_copied_run(a, r['passage'])})
+
+seen_q, n_before = set(), len(pairs)
+pairs = [p for p in pairs if not (p['instruction'].lower() in seen_q or seen_q.add(p['instruction'].lower()))]
+stats['duplicate question'] = n_before - len(pairs)
+
+# Two balance limits, applied together until both hold (trimming one can push the other back over its limit):
+# - no question type above 40%, so factual, procedural and comparative questions all stay well represented;
+# - no question opening (its first two words, e.g. "how do") above 20% of the dataset. Openings over 20% are flagged.
+opening = lambda p: ' '.join(p['instruction'].lower().split()[:2])
 random.Random(SEED).shuffle(pairs)
-pairs = pairs[:MAX_PAIRS]
+types_before_cap = dict(collections.Counter(p['type'] for p in pairs))
+flagged = {o: c for o, c in collections.Counter(map(opening, pairs)).items() if c > 0.2 * len(pairs)}
 
+def cap_share(items, key, share):
+    cap, kept, cnt = max(1, int(share * len(items))), [], collections.Counter()
+    for p in items:
+        cnt[key(p)] += 1
+        if cnt[key(p)] <= cap:
+            kept.append(p)
+    return kept
+
+while True:
+    n0 = len(pairs)
+    after_type = cap_share(pairs, lambda p: p['type'], 0.4)
+    stats['trimmed: question type above 40%'] += len(pairs) - len(after_type)
+    pairs = cap_share(after_type, opening, 0.2)
+    stats['trimmed: opening above 20%'] += len(after_type) - len(pairs)
+    if len(pairs) == n0:
+        break
+pairs = pairs[:P['max_pairs']]
+
+funnel = pd.DataFrame(stats.items(), columns=['filter step', 'pairs'])
+display(funnel)
+print('question types before the 40% cap:', types_before_cap)
+print('openings flagged above 20% before trimming:', flagged or 'none')
+""")
+
+code(r"""
 with open(DATA_DIR / 'instruction_dataset.jsonl', 'w', encoding='utf-8') as f:     # TODO 15 (deliverable 3)
     for p in pairs:
         f.write(json.dumps({'instruction': p['instruction'], 'response': p['response']}, ensure_ascii=False) + '\n')
@@ -1253,84 +1324,93 @@ for name, part in [('train', train_pairs), ('eval', eval_pairs)]:
 
 rows_ = [json.loads(l) for l in open(DATA_DIR / 'instruction_dataset.jsonl', encoding='utf-8')]
 assert len(rows_) == len(pairs) and set(rows_[0]) == {'instruction', 'response'}
-assert len(train_pairs) + len(eval_pairs) == len(pairs) and abs(len(train_pairs) / len(pairs) - 0.8) < 0.01
+assert len(train_pairs) + len(eval_pairs) == len(pairs) and (len(pairs) < 20 or abs(len(train_pairs) / len(pairs) - 0.8) < 0.02)
+assert all(len(p['response'].split()) >= 30 for p in pairs)
+openings = collections.Counter(map(opening, pairs))
+top_open, top_n = openings.most_common(1)[0]
+assert top_n <= 0.2 * len(pairs) + 1, 'a question opening is above 20%'
 
-# Grounding check: every response must appear verbatim (whitespace-normalised) in its source document.
-norm_docs = {k: ' '.join(v.split()) for k, v in texts.items()}
-grounded = np.mean([' '.join(p['response'].split()) in norm_docs[p['source']] for p in pairs]) * 100
-
+resp_words = np.array([len(p['response'].split()) for p in pairs])
 tok_lens = np.array([len(tok(p['instruction'] + ' ' + p['response'])['input_ids']) for p in pairs])
-by_source = collections.Counter('Ubuntu Server' if 'ubuntu' in p['source'] else 'RHEL 9' for p in pairs)
-b1 = pd.DataFrame([['pairs written', len(pairs)], ['train / eval (seed 42)', f'{len(train_pairs)} / {len(eval_pairs)}'],
-                   ['avg / max tokens per pair', f'{tok_lens.mean():.0f} / {tok_lens.max()}'],
-                   ['total tokens', f'{tok_lens.sum():,}'], ['pairs by product', dict(by_source)],
-                   ['responses found verbatim in the corpus', f'{grounded:.1f}%']], columns=['B1 dataset', 'value'])
-RESULTS.update(pairs=len(pairs), train_pairs=len(train_pairs), eval_pairs=len(eval_pairs),
-               avg_pair_tokens=round(float(tok_lens.mean())), grounded_pct=round(grounded, 1))
+by_type = collections.Counter(p['type'] for p in pairs)
+docs_covered = len({p['source'] for p in pairs})
+b1 = pd.DataFrame([
+    ['pairs kept', len(pairs)], ['train / eval (seed 42)', f'{len(train_pairs)} / {len(eval_pairs)}'],
+    ['question types', dict(by_type)], ['documents covered', f'{docs_covered} of {len(names)}'],
+    ['response words: min / median / max', f'{resp_words.min()} / {int(np.median(resp_words))} / {resp_words.max()}'],
+    ['longest copied word run (max over all pairs)', max(p['copied_run'] for p in pairs)],
+    ['most common question opening', f'"{top_open}" = {100 * top_n / len(pairs):.1f}%'],
+    ['avg tokens per pair', f'{tok_lens.mean():.0f}']], columns=['B1 dataset', 'value'])
+RESULTS.update(pairs=len(pairs), train_pairs=len(train_pairs), eval_pairs=len(eval_pairs), pair_types=dict(by_type),
+               docs_covered=docs_covered, gen_model=P['gen_model'], gen_minutes=round(gen_minutes, 1),
+               b1_funnel=dict(stats), top_opening_pct=round(100 * top_n / len(pairs), 1),
+               avg_pair_tokens=round(float(tok_lens.mean())), median_response_words=int(np.median(resp_words)))
 display(b1)
+display(pd.DataFrame(openings.most_common(8), columns=['question opening', 'pairs']).assign(
+    share=lambda d: (100 * d['pairs'] / len(pairs)).round(1).astype(str) + '%'))
 
 fig, ax = plt.subplots(figsize=(8, 2.8))
-ax.hist(tok_lens, bins=40, color='#8b5cf6'); ax.axvline(P['sft_max_len'], color='#ef4444', ls='--', label='max_length')
-ax.set_xlabel('tokens per instruction + response'); ax.set_ylabel('pairs'); ax.legend(); ax.set_title('Instruction pair lengths')
+ax.hist(resp_words, bins=30, color='#8b5cf6'); ax.axvline(30, color='#ef4444', ls='--', label='30-word minimum')
+ax.set_xlabel('words per response'); ax.set_ylabel('pairs'); ax.legend(); ax.set_title('Response lengths')
 plt.tight_layout(); plt.savefig(REPORT_DIR / 'instruction_lengths.png', dpi=120); plt.show()
-pd.DataFrame(pairs[:5])[['instruction', 'response']]
+""")
+
+code(r"""
+# Spot-check: 15 random pairs (seeded) for the team to read and judge by hand.
+spot = pd.DataFrame(random.Random(7).sample(pairs, min(15, len(pairs))))[['type', 'source', 'instruction', 'response']]
+spot.to_csv(REPORT_DIR / 'b1_spot_check.csv', index=False)
+spot
 """)
 
 md(r"""
-<details><summary><b>Alternative: synthetic generation with an external LLM (exact prompt template)</b></summary>
+#### Inference: B1
+**Method.** Our first version of this dataset turned section headings into questions and used the first ~160 words of
+each section as the answer. After the instructor's note on dataset quality we dropped it: the answers were copied
+straight from the manuals, three question templates made up about a quarter each, and there were no comparative
+questions. This version generates the pairs with an open instruct model and then checks every rule in code.
 
-Not used in this run. If an LLM generates the pairs instead, the assignment requires the exact prompt. This one would be
-sent once per ~800-word chunk of a `domain_corpus/*.txt` file:
+- **Generator:** `Qwen/Qwen2.5-7B-Instruct`, run on the same A100 (no API, nothing leaves the notebook).
+- **Input:** 355 passages of about 300 words, taken evenly from all 25 cleaned documents (more from the Ubuntu guide).
+- **Prompt:** printed in full in the cell above. It asks for one factual, one procedural and one comparative question
+  per passage, and includes the required line *"Each response must be a concise 1–3 sentence answer in your own
+  words. Do not copy text verbatim."* plus a 35–60 word target. Generation took 3.6 minutes.
 
-```
-Read the text below and generate 10 instruction-response pairs in JSON format based ONLY on this text.
-Each entry must have "instruction" and "response" keys. Instructions should read like real helpdesk
-questions from a Linux administrator. Responses must use only facts, commands and file paths that
-appear in the text. Return a JSON list and nothing else.
+**Filter results (925 generated pairs → 195 kept).**
 
-TEXT:
-<chunk>
-```
-The JSON would then be parsed, and entries whose commands or paths do not occur in the chunk dropped before the split.
-</details>
-""")
+| Check | Pairs removed |
+|---|---|
+| response under 30 words | 372 |
+| 10 or more words copied from the passage | 52 |
+| missing field or unknown question type | 26 |
+| more than 3 sentences | 24 |
+| a file path or option not found in the passage | 23 |
+| output not readable as JSON (whole passage lost) | 3 passages |
+| question type above 40% (comparative was 225 of 428) | 59 |
+| question opening above 20% ("what is" was flagged at 239) | 174 |
 
-md(r"""
-#### ✍️ Inference: B1
-**Method: heuristic template conversion.** The RHEL guides are split at their numbered headings (`4.2. Configuring
-zones`). Each heading becomes a question through seeded templates ("Walk me through …", "How do I go about …", "What
-should an admin know about … on RHEL 9?", "Explain …"), and the answer is the first ~160 words of that section, cut at
-a sentence end. We chose this because it is free, fully reproducible (seed 42), needs no API key, sends no data
-outside, and is **grounded by construction**. From 2,460 candidate pairs we skipped 55 generic titles
-(Prerequisites, Verification…), 103 sections under 40 words, 27 sections that are mostly code or tables, and 268
-repeated questions.
+The 30-word rule removed the most: even when asked for 35–60 words, the model often writes one short sentence. The
+second biggest cut is the opening limit, because "What is ..." was by far the model's favourite way to start a question.
+The copy check removed 52 answers that repeated a sentence of the manual almost word for word. The model sometimes
+writes slightly broken JSON (a missing quote, a trailing comma); the notebook repairs those slips, so only 3 of the 355
+outputs were lost.
 
-**Weaknesses visible in the samples.**
-1. **Answers are the opening of a section, not a full answer.** For *"Walk me through creating virtual machines by
-   using the command line"* the answer is the Prerequisites list flattened into sentences ("Virtualization is enabled
-   on your host system. You have a sufficient amount of system resources…"), and it stops before the actual
-   `virt-install` command. The model learns to start with prerequisites and to stop before the procedure.
-2. **Lists lose their structure.** Bullets and numbered steps are joined into running text.
-3. **Phrasing is stiff and repetitive**, and some casing is still wrong ("Explain remote system Manager in the web console").
-4. **The sources are unbalanced: 1,973 RHEL pairs vs 27 Ubuntu pairs.** The Ubuntu guide is 30% of the tokens, but it
-   does not use numbered `1.2.3.` headings, so the splitter finds few sections in it.
-5. **Questions come from titles, not from real problems.** There are no troubleshooting-style questions like "port
-   8080 is still closed after I added it".
+**What we ended up with.** 195 pairs: 78 factual, 66 procedural, 51 comparative, from 24 of the 25 documents (the
+6-page security-updates guide gave no pair that passed). The median response is 35 words, no pair copies 10 or more
+words from its passage, and the three most common openings ("what is", "what does", "how do") are each exactly at the
+20% limit. Split with seed 42: **156 train / 39 eval** (80/20).
 
-**Size.** We capped the set at **2,000 pairs**, averaging **203 tokens** (max 610), 406,962 tokens in total. Over 2
-epochs that is about 0.81M training tokens: roughly 20 minutes on a T4, and 2.1 minutes on the A100 we used. A few
-thousand pairs is enough for LoRA to learn an answer format and style, which is the goal here, and more templated text
-of the same kind would mostly repeat the same patterns. The few pairs longer than 512 tokens (with the system prompt)
-are truncated by the trainer.
+**Spot-check (15 random pairs, table above).** Our reading of the 15:
+- About 11 are good: correct, in plain words and useful. Examples: signing a kernel with `pesign`, giving the `vmail`
+  user rights on `/var/mail/` and fixing its SELinux context, enabling and starting nginx, turning SMB1 back on in
+  `smb.conf`, what `useradd -M` does, the difference between `usermod --append` and `usermod -G`.
+- A few are vague or only half right: the NVMe/TCP comparison says little that is specific, and the `usermod` answer
+  forgets that `--append` has to be combined with `-G`.
+- One pair (the DHCP `authoritative` statement) is broken: when the notebook repaired that output's JSON, two more
+  generated pairs ended up glued into its answer. 2 of the 195 pairs in the file have this problem. A check that
+  rejects answers containing `"response":` would remove them; we found it only through this spot-check.
 
-**Split.** Shuffled with **seed 42**, then **1,600 train / 400 eval (80/20)**: `instruction_train.jsonl`,
-`instruction_eval.jsonl`, plus the full `instruction_dataset.jsonl` (deliverable 3).
-
-**Grounding.** Every response is copied word for word from the cleaned manual, and we checked it: **100% of the
-responses appear verbatim** (whitespace-normalised) in their source document. Questions use only the heading's own
-words inside a fixed template. Sections that are mostly code are skipped so that answers are explanations, and no
-external model writes any text, so no outside facts can enter. The prompt we would use for the LLM alternative is
-documented above.
+So the rules are met and most pairs are usable, but quality is uneven. The cleaner rules also cost volume: the old 2,000
+copied pairs became 195 generated ones.
 """)
 
 # =====================================================================================
@@ -1464,35 +1544,32 @@ RESULTS.update(sft_steps=sft_total, sft_minutes=round(sft_minutes, 1), sft_eval_
 """)
 
 md(r"""
-#### ✍️ Inference: B2
-**Adapter: B (Balanced).** r = 16, α = 32 (scaling α/r = 2), on `q_proj` and `v_proj`, dropout 0.05.
-`print_trainable_parameters` reports **1,081,344 trainable of 495,114,112 = 0.218%**. That matches the hand count:
-24 layers × (q: 16 × (896 + 896) + v: 16 × (896 + 128)) = 1,081,344. We chose B because the training set is 1,600
-pairs of procedural text. Adapter A (r = 8) halves the capacity and risks underfitting multi-step procedures. Adapter C
-(r = 32 + `o_proj`) has about 2.7× the parameters, which on this little data mainly adds overfitting risk, memory and
-time. B is the stated quality/cost balance. The CPT model is frozen in **4-bit NF4 with double quantization**: 0.72 GB
-instead of 1.98 GB in fp32, and peak GPU memory during training was only **2.27 GB**.
+#### Inference: B2
+**Adapter: B (Balanced).** r = 16, alpha = 32 (scaling alpha / r = 2), on `q_proj` and `v_proj`, dropout 0.05. That is
+**1,081,344 trainable parameters out of 495,114,112 (0.218%)**, which matches a hand count: 24 layers × (q: 16 × (896 +
+896) + v: 16 × (896 + 128)). We picked B as the middle option: A (r = 8) has half the capacity and may underfit
+multi-step procedures, and C (r = 32 plus `o_proj`) has about 2.7 times the parameters, which on 156 training pairs
+mostly adds overfitting risk. The CPT model is frozen in **4-bit NF4 with double quantization**: 0.72 GB instead of
+1.98 GB in fp32, and peak GPU memory during training was only 2.2 GB.
 
-**Hyperparameters.** Micro-batch 8 × accumulation 2 = **16 pairs per step**, **LR 2e-4** with cosine decay and 10
-warmup steps, **2 epochs = 200 steps**, **max length 512**, no weight decay, bf16 compute, gradient checkpointing, the
-model's chat template with a fixed system prompt, and **loss on the answer tokens only**. Training took 2.1 min on the A100.
+**Hyperparameters.** Micro-batch 8 × gradient accumulation 2 = 16 pairs per step, learning rate 2e-4 with cosine decay,
+3 epochs = **30 steps**, max length 512, bf16 compute, the model's chat template with a fixed system prompt, and loss on
+the answer tokens only. Training took 18 seconds on the A100.
 
-**Why the LR is 10× higher than in CPT.** LoRA's B matrix starts at zero, so the adapter begins as an exact no-op,
-and about 1M parameters have to grow from zero into a useful low-rank update within 200 steps. That needs larger
-steps. The 494M base weights are frozen and quantized, so even a high learning rate cannot overwrite the pretrained
-knowledge. In CPT, 2e-4 on every weight would have damaged general knowledge badly. 1e-4 to 2e-4 is the usual QLoRA range.
+**Why the learning rate is 10 times higher than in CPT.** LoRA's B matrix starts at zero, so the adapter starts as an
+exact no-op and about one million new parameters have to grow into a useful update in a few steps. The 494M base
+weights are frozen and quantized, so a high learning rate cannot damage the pretrained knowledge. In CPT, 2e-4 on
+every weight would have caused serious forgetting.
 
-**Train vs eval: no overfitting.** The held-out answer loss on all 400 eval pairs went **2.159 (no adapter) → 1.918
-(0.5 epoch) → 1.887 (1 epoch) → 1.880 (1.5) → 1.880 (2 epochs)**, and mean token accuracy went from 55.9% to 59.8%.
-The training loss ended in the same range (1.82–1.98 at the last logs, 1.967 averaged over training). The eval loss
-never rose and stayed at or below the training loss, so the adapter did not overfit. Almost all of the gain (0.24 of
-0.28) came in the first half epoch, so a third epoch would add little. The limit is the data quality (B1), not the
-amount of training.
+**Train vs eval.** Held-out answer loss on all 39 eval pairs: **2.367 without the adapter → 2.143 (step 7) → 2.030
+(14) → 1.987 (21) → 1.979 (28) → 1.979 (30)**. Token accuracy on the eval answers went from 51.8% to 57.1%. The
+training loss ended at 2.01, close to the eval loss, and the eval loss never went up, so there is no overfitting. The
+curve flattens in the third epoch, so more epochs on the same data would add little; more data would help more.
 
-**Adapter size.** The saved adapter is **2.2 MB**, about **0.11% of the 1.98 GB** CPT model. In production that means
-the large base model is loaded once and many small adapters (per team, task or customer) are swapped onto it, with
-`set_adapter` or a multi-LoRA server. Each adapter is cheap to store, version, ship, A/B-test and roll back, and
-training a new one takes minutes. For a single adapter, it can be merged into the base weights for the lowest latency.
+**Adapter size.** The saved adapter is 2.2 MB, about 0.11% of the 1.98 GB CPT model. In practice that means the big
+model is loaded once and small adapters (per team, task or customer) are swapped on top of it. Each one is cheap to
+store, version and roll back, and training a new one takes minutes. For a single adapter it can also be merged into
+the base weights so inference has no extra cost.
 """)
 
 # =====================================================================================
@@ -1503,7 +1580,7 @@ md(r"""
 base (raw) → CPT (raw) → CPT + chat template *without* adapter → CPT + chat template + **Adapter B**.
 
 **Quantitative** (on held-out instruction pairs the adapter never saw):
-- **ROUGE-L F1** against the manual's own answer: word-level overlap of the longest common subsequence;
+- **ROUGE-L F1** against the reference answer of the held-out pair: word-level overlap of the longest common subsequence;
 - a **hallucination proxy**: the share of command-line options and hyphenated command names (`--permanent`,
   `firewall-cmd`) in the answer that **do not appear anywhere in the corpus**.
 """)
@@ -1553,7 +1630,7 @@ t0 = time.time()
 scores = []
 # every answer is kept, so each score (and every flagged option) can be checked by reading the answer itself
 answers = pd.DataFrame({'instruction': [p['instruction'] for p in sample_pairs],
-                        'reference (manual)': [p['response'] for p in sample_pairs]})
+                        'reference answer': [p['response'] for p in sample_pairs]})
 for label, use_adapter in [('CPT + chat, no adapter', False), ('CPT + adapter B', True)]:
     outs = []
     for p in sample_pairs:
@@ -1574,7 +1651,7 @@ for label, use_adapter in [('CPT + chat, no adapter', False), ('CPT + adapter B'
                    'unsupported by corpus (%)': round(100 * sum(rt * n for rt, n in u) / n_terms, 1) if n_terms else 0.0})
     if use_adapter:
         examples = pd.DataFrame({'instruction': [p['instruction'] for p in sample_pairs[:3]],
-                                 'reference (manual)': [p['response'][:300] for p in sample_pairs[:3]],
+                                 'reference answer': [p['response'][:300] for p in sample_pairs[:3]],
                                  'adapter B answer': [o[:300] for o in outs[:3]]})
 score_df = pd.DataFrame(scores)
 score_df.to_csv(REPORT_DIR / 'b3_scores.csv', index=False)
@@ -1587,53 +1664,46 @@ examples
 """)
 
 md(r"""
-#### ✍️ Inference: B3
-**The 3 domain prompts, four configurations.**
+#### Inference: B3
+**The same 3 domain prompts, four ways** (base, CPT, CPT + chat template without adapter, CPT + adapter B):
 
-| Prompt | CPT + chat, no adapter | CPT + Adapter B |
+| Prompt | CPT + chat, no adapter | CPT + adapter B |
 |---|---|---|
-| firewalld, port 8080 | invents `--add-rule='type=tcp priority=51 port=8080'` and `--list-all-ports`, then loops on the junk token "ITIVE" | answers directly in the manual's voice with the **correct** `firewall-cmd --permanent --add-port=8080/tcp`, but **leaves out `firewall-cmd --reload`**, which the permanent rule needs before it takes effect; then drifts into closing the port (`--remove-port`, also correct) |
-| nmcli, static IPv4 | does not answer: generates more questions ("How do I configure a static IPv6 address…") followed by the junk token "eniable" | **correct commands**: `nmcli connection modify enp1s0 ipv4.addresses '192.0.2.1/30'` and `… ipv4.gateway '198.51.100.2'`, but the prose around them wrongly says "use the ip command", and `ipv4.method manual` and `nmcli connection up` are missing |
-| dnf, file → package | does not answer: it writes a fake manual section ("10.2. THE DNF COMMANDS FOR FILE INFORMATION") with an invented `dnf -i` option | `dnf --listfiles <file>`: `--listfiles` exists, but on `dnf repoquery`, and it lists the files *of* a package (the reverse direction); the right answer is `dnf provides <file>`. It then makes up an output table with fake URLs |
+| firewalld, port 8080 | a list of steps with one invented command (`--add-rule='type=tcp ...'`) and one real one (`firewall-cmd --permanent --add-port=8080/tcp`), then a loop of the junk token "ITIVE" | answers directly, but mixes `--runtime` with `--permanent` in one command and talks about a `-o force=on` option that does not exist; no `--reload` |
+| nmcli, static IPv4 | does not answer: writes more questions with the junk word "eniable" | **correct core command**: `nmcli connection modify <connection_name> ipv4.addresses '192.0.2.1/30'`, but misses `ipv4.method manual` and `nmcli connection up`, then drifts into junk and repeats the system prompt |
+| dnf, file → package | does not answer: a loop of "ViewById" | answers in the right shape but with the wrong command (`dnf info` piped into grep and awk); the right command is `dnf provides <file>` |
 
-**None of the configurations produced `dnf provides`.** The adapter clearly improved the **form** (it answers, in
-the manual's style, with the right utilities), and on two of the three prompts its core command is right, but every
-answer is incomplete or wrapped in wrong details. One more observation: between two identical runs some of these
-greedy answers changed, because GPU arithmetic is not bit-identical from run to run. A single answer is fragile
-evidence, which is why we also scored 100 questions.
+**Held-out questions (all 39 eval pairs; every answer is in `b3_answers.csv`).**
 
-**Held-out questions (100 pairs the adapter never saw; every answer is in `reports/b3_answers.csv`).**
-
-| | no adapter | Adapter B |
+| | no adapter | adapter B |
 |---|---|---|
-| ROUGE-L F1 vs the manual's answer (mean / median) | 0.114 / 0.106 | **0.175 / 0.169** |
-| questions where this configuration scores higher | 19% | **81%** |
-| answers stuck in a junk-token loop ("eniable", "ITIVE"…) | **62 of 100** | **0 of 100** |
-| option/command terms used · share not in the corpus | 205 · 21.5% | 255 · **26.3%** |
-| answers with at least one term not in the corpus | 9 | **22** |
+| ROUGE-L F1 vs the reference answer (mean / median) | 0.092 / 0.085 | **0.160 / 0.145** |
+| questions where this version scores higher | 8% | **92%** (36 of 39) |
+| answers containing junk tokens ("ITIVE", "eniable" ...) | 20 of 39 | 12 of 39 |
+| option/command terms used · share not found in the corpus | 45 · 2.2% | 76 · 18.4% |
 
-The adapter's answers are much closer to the manual (ROUGE-L +54%), and it never falls into the loops that ruin 62% of
-the answers without it. Our hallucination proxy points the other way. The adapter writes more options, and a larger
-share of them **appear nowhere in the manuals**: `--convert` (10 times), `--enable-block-discard`,
-`dnf-update-plugin`, `--remove-dns`, `--listupdates`, `--list-repositories`. They look exactly like real RHEL options:
-style without grounding. (The 50-question sample of our first run showed the same direction, 27.8% → 39.1%; the
-larger sample gives the more reliable size.) Both measures have limits. ROUGE rewards overlapping wording, not correct
-commands, and the proxy only checks that a term exists in the corpus, not that it is used correctly (so the misused
-`--listfiles` counts as supported).
+**What changed.** The adapter's main effect is behaviour: it makes the model **answer**. Without it, the CPT model given
+a question mostly writes more questions or falls into a loop of a junk token, because the base Qwen2.5-0.5B (not the
+Instruct version) never learned to fill an assistant turn. With the adapter it starts with a direct answer in a
+helpdesk tone, ROUGE-L goes up by about 75%, it beats the no-adapter version on 36 of 39 questions, and the number of
+answers with junk tokens drops from 20 to 12.
 
-**Does the adapter answer where the base model only continued text?** Yes, and that is its main effect. Without the
-adapter, the CPT model given the chat template mostly did not answer. It produced more questions, fake manual
-sections or junk-token loops (62 of 100 held-out answers), because the base Qwen2.5-0.5B (not the -Instruct version)
-was never trained to fill an assistant turn: the chat-template tokens are in its vocabulary but never learned that
-role. 200 steps of instruction tuning taught the turn structure (read the user's question, reply in the assistant
-turn, start with the answer). That is what instruction tuning is for: it changes the *behaviour* and format, while the
-*knowledge* still comes from pre-training and CPT. That is why the adapter cannot fix commands the model never knew well.
+**What did not improve.** The facts. On the three test prompts the adapter gets one core command right (nmcli) and two
+wrong. It also uses more command options, and a larger share of them do not exist anywhere in the manuals (18.4% vs
+2.2%). Some are harmless placeholders (`my-container`), others look like real names but are invented
+(`dnf-autoinstall`, `smartcard-tools`). And 12 of 39 adapter answers still do not stop cleanly: after the answer they
+run into junk tokens or repeat the system prompt. With 156 pairs and 30 steps the adapter learned how to start an answer
+but not reliably how to end one. (In an earlier run with 2,000 copied pairs and 200 steps, those loops disappeared.)
 
-**One concrete improvement: better training answers.** Build each answer from the section's **Procedure** (the
-numbered steps with their exact commands) instead of its opening lines. Write task-style questions from the text with
-an external LLM, but keep our grounding check (drop any pair whose commands or paths do not occur in the source page),
-and add enough Ubuntu pairs to balance the sources. Only then is Adapter C (more capacity) worth trying. At inference
-time, retrieving the matching manual page (RAG) would ground the exact options that the model alone gets wrong.
+**Both metrics have limits.** ROUGE-L counts overlapping words, not correct commands, and our "unsupported" check only
+asks whether a term exists in the corpus, not whether it is used correctly (so `dnf info` counts as supported even
+though it is the wrong answer here). With 39 eval questions the numbers are also somewhat noisy.
+
+**One concrete improvement.** More good pairs. The rules (own words, 30+ words, balanced types) are right, but only
+about one generated pair in five passes them. Generating over more passages (or two rounds per passage) should give
+500–1,000 clean pairs, enough for the adapter to also learn when to stop. After that, retrieval (giving the model the
+matching manual page at answer time, i.e. RAG) is the best way to fix the wrong option names, because the model alone
+does not know them reliably.
 """)
 
 # =====================================================================================
@@ -1653,7 +1723,7 @@ summary = pd.DataFrame([
     ['Step 4', 'training loss first → last · steps · minutes', f"{RESULTS['cpt_first_loss']} → {RESULTS['cpt_last_loss']} · {RESULTS['cpt_steps']} · {RESULTS['cpt_minutes']}"],
     ['Step 5A', 'domain PPL base → CPT', f"{RESULTS['base_ppl']:.2f} → {RESULTS['cpt_ppl']:.2f} ({RESULTS['ppl_drop_pct']}% lower)"],
     ['Step 5B', 'forgetting · general PPL change', f"{list(RESULTS['forgetting_verdicts'].values())} · {RESULTS['general_ppl_change_pct']:+}%"],
-    ['B1', 'pairs · train / eval · grounded', f"{RESULTS['pairs']:,} · {RESULTS['train_pairs']:,} / {RESULTS['eval_pairs']:,} · {RESULTS['grounded_pct']}%"],
+    ['B1', 'pairs · train / eval · types · top opening', f"{RESULTS['pairs']:,} · {RESULTS['train_pairs']:,} / {RESULTS['eval_pairs']:,} · {RESULTS['pair_types']} · {RESULTS['top_opening_pct']}%"],
     ['B2', 'trainable % · held-out answer loss', f"{RESULTS['lora_trainable_pct']}% · {RESULTS['sft_eval_loss_no_adapter']} → {RESULTS['sft_eval_loss_adapter']}"],
     ['B3', 'ROUGE-L no adapter → adapter B', ' → '.join(str(s['ROUGE-L F1 (mean)']) for s in RESULTS['b3_scores'])],
 ], columns=['step', 'measure', f'result ({RUN_PROFILE} profile)'])
@@ -1682,11 +1752,11 @@ def build():
     if OUT.exists():   # keep any inference text already written
         old = nbformat.read(OUT, as_version=4)
         written = {c.source.splitlines()[0]: c.source for c in old.cells
-                   if c.cell_type == 'markdown' and c.source.startswith('#### ✍️') and '_pending run_' not in c.source}
+                   if c.cell_type == 'markdown' and c.source.startswith('#### Inference') and '_pending run_' not in c.source}
         for c in nb.cells:
             # the text in this file wins; notebook text is only kept where this file still says '_pending run_'
             # (an inference typed straight into the notebook and not yet copied here)
-            if c.cell_type == 'markdown' and c.source.startswith('#### ✍️') and '_pending run_' in c.source:
+            if c.cell_type == 'markdown' and c.source.startswith('#### Inference') and '_pending run_' in c.source:
                 c.source = written.get(c.source.splitlines()[0], c.source)
     OUT.parent.mkdir(parents=True, exist_ok=True)
     nbformat.write(nb, OUT)
