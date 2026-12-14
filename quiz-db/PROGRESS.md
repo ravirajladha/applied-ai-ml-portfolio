@@ -89,7 +89,7 @@ Topics the slides barely cover use standard practice, flagged in each spec: diff
 
 **Round-2 deepening, 14-Dec-2026, pushed `48a407f`.** No new material had arrived, so llmc-alignment, llmc-eval and llmc-safety were taken above the 120 floor from the old-batch slides and the 8 past papers (brief: `C:/dev/quizdb-tools/llm-deepen-brief.md`). +106, mostly L3/L4: Bradley-Terry/DPO/GRPO/KL by hand and RLVR verifier flaws; BLEU/ROUGE-L/pass@k/kappa/A-B sizing by hand and judge-prompt flaws; attack classification, guardrail and agent-permission flaws, ASR and bias by hand. Each spec has a "Round-2 deepening (14-Dec-2026)" section. Slide slips found: "Direct Policy Optimization" (it is Preference), BT "score difference closer to 1" (sigma of it), PPO-KL anchor called the old policy, Big-Bench Hard listed as a live benchmark (it is static). Second pass, pushed `0413367` (brief: `C:/dev/quizdb-tools/llm-deepen-brief-2.md`): llmc-prompting 132 (+32: technique choice, self-consistency votes and cost, ICL leakage/order, retry loops), llmc-rag 134 (+34, 13 L4: weighted RRF, chunk/overlap and index-memory maths, recall@k/MRR with a reranker, stage diagnosis, Self-RAG/CRAG/CoVe), llmc-agents 135 (+30, new topic `agent-eval`: ReAct trace, quadratic loop cost, tool-schema flaws, retries/idempotency, memory types, pass^k, approval gates). No new slide errors. **All 11 llmc banks are now 116-188.**
 
-**Next (course banks):** top up course banks as new material arrives. LLM sessions 4-8 and Assignments 1A/1B are done. **next:** cloud-native Lecture 7+ decks (S7-15 subjects; not yet in `materials/` as of 08-Dec). After that, the edge Lab 1 Task 2 numbers once the learner fills them in (questions test concepts only), then LLM sessions 9+ (llmc-alignment onward are still old-batch only, but every llmc bank is now above 115; with no new material, the type-mix follow-up was done 14-Dec; dl-neuron and plotting type mix done too. **Next fallback:** the NLP course banks still below the 120 round-2 floor, from their old sources: nlpa-overview 87, nlpa-efficient 88, nlpa-ethics 93, nlpa-ie / nlpa-mt / nlpa-sentiment 100). Assignment 1A run outputs are done (14-Dec); 1B run outputs could add the same kind of questions once its graded run exists. Edge M1-M8 slides are done (08-Dec). Plus the Known follow-ups below.
+**Next (course banks):** top up course banks as new material arrives. LLM sessions 4-8 and Assignments 1A/1B are done. **next:** cloud-native Lecture 7+ decks (S7-15 subjects; not yet in `materials/` as of 08-Dec). After that, the edge Lab 1 Task 2 numbers once the learner fills them in (questions test concepts only), then LLM sessions 9+ (llmc-alignment onward are still old-batch only, but every llmc bank is now above 115; with no new material, the type-mix follow-up was done 14-Dec; dl-neuron and plotting type mix done too. **Next fallback:** NLP banks done 14-Dec (`c8f92e2`); every course bank is now ≥ 116. Next fallback is round 3 type mix for the ~45-47% out banks: np-arrays, np-operations, dl-training, then py-conditions, py-dicts, pd-cleaning). Assignment 1A run outputs are done (14-Dec); 1B run outputs could add the same kind of questions once its graded run exists. Edge M1-M8 slides are done (08-Dec). Plus the Known follow-ups below.
 
 ## Course banks: NLP Applications (AIMLCZG519), started 16-Nov-2026
 
@@ -97,15 +97,17 @@ Section `nlpapps` under `courses`, with 9 subjects in structure.py, all marked `
 
 | Sessions | Subject | Count | Status |
 |----------|---------|-------|--------|
-| S1 | nlpa-overview | 87 | done, pushed |
+| S1 | nlpa-overview | 87 → 121 | done, pushed (deepened 14-Dec) |
 | S2 | nlpa-spellgrammar | 100 → 128 | done, pushed |
 | S3-4 | nlpa-rag | 90 → 125 | done, pushed |
 | S5-6 | nlpa-qa-conv | 90 → 122 | done, pushed |
-| S7 | nlpa-sentiment | 100 | done, pushed |
-| S8 | nlpa-ethics | 93 | done, pushed |
-| S10-12 | nlpa-mt | 100 | done, pushed |
-| S13-14 | nlpa-ie | 100 | done, pushed |
-| S15 | nlpa-efficient | 88 | done, pushed |
+| S7 | nlpa-sentiment | 100 → 128 | done, pushed (deepened 14-Dec) |
+| S8 | nlpa-ethics | 93 → 125 | done, pushed (deepened 14-Dec) |
+| S10-12 | nlpa-mt | 100 → 127 | done, pushed (deepened 14-Dec) |
+| S13-14 | nlpa-ie | 100 → 128 | done, pushed (deepened 14-Dec) |
+| S15 | nlpa-efficient | 88 → 122 | done, pushed (deepened 14-Dec) |
+
+**Round-2 deepening, 14-Dec-2026, pushed `c8f92e2`** (brief: `C:/dev/quizdb-tools/nlp-deepen-brief.md`). +183 from the old slides and past papers, mostly L3/L4: weighted per-language accuracy, bot-type choice, Hinglish token LID, `\w+` splitting Devanagari vowel signs (overview); speculative-decoding GPU count, Little's law, Q4 GGUF size, 2:4 sparsity, dedup/Jaccard (efficient); prompt-injection substring detector and its evasions, fairness-metric conflicts, DP composition, DPDP-aware LLM calls (ethics); NB with NOT_ and priors, AUC by pairs, VADER 'but', Twitter case-study throughput (sentiment); NER span P/R/F1 with planted traps, Snowball confidence, fiscal-quarter time normalisation (ie); BLEU brevity penalty, TER, log-linear weights, tokeniser-dependent BLEU, register loss via pivot (mt). New source slips: RWKV called a 'linear-time approximation' of attention (it is recurrent); the RE-evaluation slide says precision both can't and can be approximated; Mar 2026 Q4 gives P(service|class) but not P(NOT_service|class).
 
 All 9 were pushed together in `64243d4` (848 questions). The writers found these course-material errors; each explanation states the correct fact:
 - **Spellcheck:** d(speling, spring) is 2, not 3. d(pulp, hello) is 4. d(bok, cake) is 3. The F-score formula is missing its factor of 2. "fone/phone" is not a Soundex match. The Dec 2025 paper's "recieved" case is really a transposition plus a deletion.
@@ -253,3 +255,4 @@ Image-only slides (technologies pyramid, DevOps dimensions, DataOps architecture
 | 14-Dec-2026 | LLM M7-M9 round-2 deepening: llmc-prompting 132 (+32), llmc-rag 134 (+34), llmc-agents 135 (+30, new topic `agent-eval`). 11,259 total. Pushed `0413367`, DB reloaded (student row kept). |
 | 14-Dec-2026 | Round 3 pass 6 (type mix): py-functions 231 (+41, 38% out), dl-loss-gd 154 (+26, 37% out). 11,326 total. Pushed `c043d5c`, DB reloaded (student row kept). |
 | 14-Dec-2026 | Round 3 pass 7 (type mix): plotting 233 (+41, 38% out), dl-neuron 148 (+16, 37% out). 11,383 total. Pushed `f622fe5`, DB reloaded (student row kept). |
+| 14-Dec-2026 | NLP course round-2 deepening: nlpa-overview 121 (+34), nlpa-efficient 122 (+34), nlpa-ethics 125 (+32), nlpa-sentiment 128 (+28), nlpa-ie 128 (+28), nlpa-mt 127 (+27). 11,566 total. Pushed `c8f92e2`, DB reloaded (student row kept). |
