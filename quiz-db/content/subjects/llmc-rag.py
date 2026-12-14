@@ -888,5 +888,316 @@ answer uses both hops
         "Which chunks, and where.",
         "A good relevance order lets you send fewer chunks and put the strongest at the start or end of the context, away from the weak middle.",
         topic="index-rerank", level=3),
+    # ------------------------------------------------- round 2 (14-Dec-2026)
+    tf("In RAGAS, context precision and context recall grade the retriever, while faithfulness grades the generator.", True,
+       "Which metrics look only at what was retrieved?",
+       "Context precision (how much of what came back is relevant) and context recall (did the needed facts arrive) are about retrieval. Faithfulness (are the answer's claims supported by the context) is about generation. That split is what lets you fix the right stage.",
+       topic="rag-metrics", level=1),
+    mcq("In the course's RAG prompt each chunk carries a label like [chunk 12 | Leave Policy > Carry-forward | 2025]. What is the chunk id mainly for?",
+        ["It lets the model cite which chunk supports each claim, so you can audit the answer",
+         "It tells the tokenizer where the chunk ends",
+         "It is the vector's position in the HNSW graph, needed for search",
+         "It makes the prompt shorter"], 0,
+        "Think citations.",
+        "The grounding rules say 'cite the chunk id for every claim'. With ids (and the heading trail and version), a reviewer or an automated check can trace each sentence back to its source and spot a stale or wrong chunk.",
+        analogy="Like a foreign key in a log line: it points you to the exact record that produced the value.",
+        topic="context", level=1),
+    fill("CoVe, the handout's verification method (draft, plan checks, answer them, revise), stands for Chain-of-____.", "Verification",
+         "Its job is to check the draft.",
+         "Chain-of-Verification: draft an answer, plan verification questions, answer them independently, then write the final answer. It is a post-generation fact check.",
+         topic="self-correcting", level=1),
+    mcq("Chat: 'How many leave days carry forward?' The bot answers. Next message: 'And for contractors?' Retrieving with the raw text 'And for contractors?' returns random contractor documents. Which advanced-RAG pattern fixes this?",
+        ["Query rewriting: use the chat history to turn the follow-up into a standalone query ('How many leave days can contractors carry forward?') before retrieval",
+         "A bigger top_k",
+         "A cross-encoder reranker",
+         "Sliding-window chunking"], 0,
+        "The retriever never sees the chat history.",
+        "The course calls query rewriting 'input normalisation'. The retriever embeds only the text it is given, so a follow-up with pronouns or ellipsis must be made self-contained first. A reranker can't fix it: the right chunks never came back.",
+        diagram="""
+history: "How many leave days carry forward?"
+user:    "And for contractors?"
+rewrite: "How many leave days can contractors
+          carry forward?"  -> embed -> search
+""",
+        topic="self-correcting", level=2),
+    mcq("The bot replies exactly 'Not in the provided policy.' to 'Can I encash unused leave?', yet the policy has an Encashment section. Which stage do you check first?",
+        ["Retrieval: the encashment chunk did not reach the prompt (look at top-k, the query wording 'encash' vs the doc's wording, and chunk boundaries); the grounding rule then refused correctly",
+         "The grounding rules, which should be removed so the model can answer",
+         "The generator's temperature",
+         "The length of the refusal string"], 0,
+        "Given the context it saw, was refusing correct?",
+        "A correct refusal on an answerable question means the evidence was missing from the context, so it's a recall problem. Removing the grounding rule would swap a safe refusal for a guess. Read the retrieved chunks first, as the course says.",
+        topic="diagnosis", level=2),
+    out('window, fixed, headroom, chunk = 8000, 600, 1000, 700\n'
+        'per_turn = 450                    # tokens of history added per turn\n'
+        'for turns in (0, 4, 8):\n'
+        '    room = window - fixed - headroom - turns * per_turn\n'
+        '    print(turns, room // chunk)',
+        ["0 9\n4 6\n8 4", "0 9\n4 9\n8 9", "0 7\n4 5\n8 3", "0 9\n4 7\n8 4"], 0,
+        "History is subtracted before chunks get any room.",
+        "6,400 tokens for chunks at turn 0 (9 chunks), 4,600 after 4 turns (6), 2,800 after 8 turns (4). The course's budget formula has a history term that grows every turn, so long chats squeeze out evidence unless you truncate or summarise history.",
+        topic="context", level=2),
+    fill("With sliding windows, an overlap of 20% of the chunk size makes the stride 80% of it, so the corpus produces about ____% more chunks than with no overlap.", "25",
+         "Chunk count is proportional to 1 / stride.",
+         "N grows by 1 / 0.8 = 1.25, i.e. 25% more chunks to store, embed and index. That is where the course's '~20-25% more chunks' comes from. Overlap of 50% would double the chunks.",
+         topic="chunking", level=2),
+    tf("When 3 policy documents change, the offline pipeline only has to delete their old chunks and re-chunk and re-embed those 3 documents, as long as the embedding model stays the same.", True,
+       "Do the other documents' vectors change?",
+       "Incremental indexing: unchanged documents keep valid vectors in the same space. Only a change of embedding model (or chunking rules) forces re-embedding the whole corpus, because old and new vectors would not be comparable.",
+       analogy="Like an incremental build: recompile the changed files, not the whole project, unless you changed the compiler.",
+       topic="pipeline", level=2),
+    mcq("A team uses FAISS and now needs per-department metadata filters, live inserts and deletes, and persistence across restarts. Following the course's vector-store categories, what should they do?",
+        ["Move to a vector database (e.g. Milvus, Qdrant, Weaviate, or pgvector in Postgres), which wraps an ANN index with data management, filters and persistence",
+         "Raise FAISS's search parameters",
+         "Switch from ANN to brute-force search",
+         "Fine-tune the embedding model"], 0,
+        "Library vs database.",
+        "FAISS is an index library: fast similarity search, but you build filtering, updates and storage yourself. Vector databases add those around the index. The choice is about operations, not recall.",
+        analogy="Like an in-memory hash map vs a database: both look things up fast, only one gives you queries, durability and updates.",
+        topic="index-rerank", level=2),
+    mcq("A retrieved passage is about the right policy, but the generated sentence adds a deadline the passage never mentions. Which Self-RAG reflection tokens fit?",
+        ["ISREL = relevant, ISSUP = partially (or not) supported",
+         "ISREL = irrelevant, ISSUP = fully supported",
+         "Retrieve = no, ISUSE = 5",
+         "ISREL = irrelevant, ISSUP = not supported"], 0,
+        "Judge the passage and the sentence separately.",
+        "ISREL judges the passage against the query (it is on topic). ISSUP judges the generated segment against the passage (the deadline is unsupported). Keeping the two apart is what lets Self-RAG rank a fluent but unsupported candidate lower.",
+        topic="self-rag", level=2),
+    mcq("An HR bot's index is rebuilt every Sunday. A policy changed on Tuesday; on Thursday the bot quotes the old text with a correct citation. Which of the course's four design questions failed, and what is the fix?",
+        ["What to index (freshness and updates): re-index incrementally when a document changes, and keep version/date metadata so superseded chunks are removed or filtered out",
+         "How to rank: add a cross-encoder reranker",
+         "How to chunk: switch to sliding windows",
+         "How to retrieve: switch from BM25 to dense"], 0,
+        "Did the new text exist in the index on Thursday?",
+        "The course puts freshness under 'what to index'. A grounded, cited, wrong answer is a retrieval/index bug. A reranker or better retriever can't surface a chunk that hasn't been indexed yet.",
+        diagram="""
+Sun        Tue            Thu
+index  --> policy v2 -->  query -> index still has v1
+built      published      answer: v1 text [chunk 7]
+""",
+        topic="pipeline", level=3),
+    mcq("A grade table is chunked every 300 tokens. One chunk holds only rows like '| G3 | 24 | 12 |' with no header. 'How many carry-forward days does grade G3 get?' matches it weakly and the answer mixes up columns. Fix?",
+        ["Structure-aware chunking: row-level chunks with the header row and caption repeated in each",
+         "A larger top_k",
+         "A lower temperature",
+         "Remove tables from the index"], 0,
+        "What do 24 and 12 mean without the header?",
+        "Without 'grade | annual | carry_fwd', the chunk has no words matching 'carry-forward', and the model can't tell which number is which. The course: repeat headers and the caption in every row chunk.",
+        diagram="""
+bad:   | G3 | 24 | 12 |            (what is 12?)
+good:  Leave entitlements (2025)
+       | grade | annual | carry_fwd |
+       | G3    | 24     | 12        |
+""",
+        topic="chunking", level=3),
+    out('import numpy as np\n'
+        's = np.array([[1, 0], [0.9, 0.1], [0.8, 0.3], [0.1, 1], [0, 1], [0.95, 0.05]], float)\n'
+        's = s / np.linalg.norm(s, axis=1, keepdims=True)    # toy sentence embeddings\n'
+        'sims = (s[:-1] * s[1:]).sum(axis=1)                   # cosine of neighbours\n'
+        'cuts = [i + 1 for i, v in enumerate(sims) if v < 0.7]\n'
+        'print(np.round(sims, 2).tolist(), cuts)',
+        ["[0.99, 0.97, 0.44, 1.0, 0.05] [3, 5]",
+         "[0.99, 0.97, 0.44, 1.0, 0.05] [2, 4]",
+         "[0.99, 0.97, 0.44, 1.0, 0.05] [3]",
+         "[0.99, 0.97, 0.56, 1.0, 0.95] [3, 5]"], 0,
+        "A cut goes before the sentence where similarity drops.",
+        "Semantic chunking in miniature: compare each sentence with the next and start a new chunk when the cosine falls below a threshold. Drops at pairs 2-3 (0.44) and 4-5 (0.05) give chunks [s0 s1 s2], [s3 s4], [s5]: boundaries follow topic shifts, not token counts.",
+        topic="chunking", level=3),
+    mcq("A trading assistant must (a) surface past market incidents similar to today's conditions and (b) check the firm's fixed maximum leverage ratio, one invariant value, before every trade. Where should (b) come from?",
+        ["An exact key lookup (key-value store, config file or SQL row): one deterministic answer, no similarity ranking",
+         "The same vector store as the incidents, with top_k = 1",
+         "A BM25 index over the risk-policy PDF",
+         "The model's parametric memory"], 0,
+        "Is 'similar' good enough for a hard limit?",
+        "Past papers ask exactly this: incidents are fuzzy matches, so a vector store with similarity search fits; an invariant fact has one correct answer, so exact lookup gives deterministic precision. Similarity search adds latency and can rank a near-miss (an old or different ratio) first.",
+        analogy="Like reading a constant from config instead of searching the codebase for a line that looks like it.",
+        topic="retrievers", level=3),
+    fill("Your TTFT budget is 1,000 ms. Retrieval takes 60 ms and prefill 500 ms. A cross-encoder scores one (query, chunk) pair in 4 ms, unbatched. At most ____ candidates can be reranked.", "110",
+         "Time left over, divided by time per pair.",
+         "1,000 - 60 - 500 = 440 ms; 440 / 4 = 110 pairs. The reranker's cost is linear in the candidate count, which is why stage 1 must hand it a short list (top-50 to top-100), never the corpus.",
+         topic="index-rerank", level=3),
+    mcq("One HR assistant serves 40 client companies from a shared index. To stop company A seeing company B's policies, a developer adds to the prompt: 'Only use chunks from the user's company.' What is the flaw?",
+        ["B's chunks still reach the model; isolation must be a metadata filter on tenant_id, taken from the authenticated session and applied inside the retrieval query, so foreign chunks are never retrieved",
+         "The instruction should be written in capital letters",
+         "The check should run after generation with a regex",
+         "There is no flaw; grounding rules are enough"], 0,
+        "Where should data be cut off: in the query or in the model's goodwill?",
+        "The course stores metadata for filtering alongside similarity. A prompt instruction is a request, not an access check, and the model can still quote a leaked chunk. Filter at retrieval with a value the user can't change.",
+        diagram="""
+query + tenant_id (from login)
+   -> vector DB: WHERE tenant_id = 'A'  ORDER BY sim
+   -> only A's chunks -> prompt -> LLM
+""",
+        analogy="Like row-level security in SQL instead of asking the frontend to hide other customers' rows.",
+        topic="index-rerank", level=3),
+    out('doc = "Leave policy 2025. Carry forward up to 10 days. Office closes at 6 pm. Unused days lapse on 31 March."\n'
+        'strips = [s.strip() for s in doc.split(".") if s.strip()]\n'
+        'score = {"Leave policy 2025": 0.4, "Carry forward up to 10 days": 0.9,\n'
+        '         "Office closes at 6 pm": 0.1, "Unused days lapse on 31 March": 0.7}\n'
+        'kept = [s for s in strips if score[s] >= 0.5]\n'
+        'print(len(strips), ". ".join(kept) + ".")',
+        ["4 Carry forward up to 10 days. Unused days lapse on 31 March.",
+         "4 Carry forward up to 10 days.",
+         "5 Carry forward up to 10 days. Unused days lapse on 31 March.",
+         "4 Leave policy 2025. Carry forward up to 10 days. Unused days lapse on 31 March."], 0,
+        "Keep strips scoring at least 0.5.",
+        "CRAG's 'Correct' action refines a document by decompose-then-recompose: split into knowledge strips, score each for relevance, keep the good ones, join them. The office-hours strip is dropped as noise; the heading scores 0.4 and goes too.",
+        topic="self-correcting", level=3),
+    fill("A CoVe pipeline makes 1 call to draft, 1 to plan verification questions, 1 per verification question (each answered independently) and 1 for the final answer. With 4 verification questions, each query costs ____ LLM calls.", "7",
+         "1 + 1 + n + 1.",
+         "1 + 1 + 4 + 1 = 7 calls, versus 1 for a plain answer. Verification multiplies cost and latency, so production systems often run CoVe only on high-risk answers or cap the number of checks.",
+         topic="self-correcting", level=3),
+    out('queries_per_day = 2000\n'
+        'long_ctx = 120_000 + 200          # whole manual + question\n'
+        'rag = 300 + 200 + 5 * 600         # system + question + top-5 chunks\n'
+        'print(long_ctx * queries_per_day, rag * queries_per_day, round(long_ctx / rag, 1))',
+        ["240400000 7000000 34.3", "240400000 7000000 24.0", "240000000 6000000 40.0", "120200 3500 34.3"], 0,
+        "Multiply each per-query prompt by 2,000.",
+        "Pasting the manual costs 240.4M input tokens a day versus 7M with RAG, about 34x more, and every one of those tokens is prefilled on every query (slower TTFT). That is the course's 'paid for again and again' argument in numbers.",
+        topic="why-rag", level=3),
+    tf("At inference time, Self-RAG runs a separate critic model on every generated segment, which roughly doubles its cost.", False,
+       "When is the critic used?",
+       "The critic labels training data offline. The trained generator then emits reflection tokens itself, so no critic runs at inference. Extra cost comes from on-demand retrieval and from scoring several candidate segments in parallel, not from a second model.",
+       topic="self-rag", level=3),
+    tf("Lowering top_k from 10 to 3 tends to raise context precision but can lower context recall.", True,
+       "Fewer chunks: less noise, but are all needed facts still there?",
+       "Fewer chunks usually means a higher share of relevant ones (precision up), but a needed fact ranked 4th now drops out (recall down). Tune top_k on a labelled set, ideally with a reranker so the facts you keep are the right ones.",
+       topic="rag-metrics", level=3),
+    mcq("40M chunks with 1024-dim float32 embeddings. The search server has 128 GB of RAM. Which index plan fits the course's HNSW vs IVF guidance?",
+        ["IVF with compressed (e.g. product-quantised) vectors: the raw vectors alone are ~164 GB, so an in-RAM HNSW graph over them does not fit",
+         "HNSW: 40M vectors are only about 16 GB",
+         "Brute-force exact search, since it needs no index",
+         "A cross-encoder over all chunks"], 0,
+        "N x d x 4 bytes.",
+        "40,000,000 x 1,024 x 4 B = 163.84 GB before any graph links. The course: HNSW is fast with high recall if the graph fits in RAM; IVF clusters suit very large corpora, and compression shrinks each vector to tens of bytes. The 16 GB answer drops a factor of 10.",
+        diagram="""
+40,000,000 x 1,024 dims x 4 B = 163.84 GB  (vectors)
+                      + HNSW neighbour links
+RAM = 128 GB  -> does not fit
+IVF + PQ: ~64 B per vector -> ~2.6 GB
+""",
+        topic="index-rerank", level=4),
+    out('gold = {"q1": "a", "q2": "b", "q3": "c"}\n'
+        'stage1 = {"q1": ["x", "a", "y"], "q2": ["y", "z", "b"], "q3": ["x", "y", "z"]}\n'
+        'rerank = {"q1": ["a", "x", "y"], "q2": ["b", "y", "z"], "q3": ["z", "x", "y"]}\n'
+        'def recall(r): return sum(gold[q] in r[q] for q in r) / len(r)\n'
+        'def mrr(r): return sum(1 / (r[q].index(gold[q]) + 1) if gold[q] in r[q] else 0 for q in r) / len(r)\n'
+        'for name, r in (("stage1", stage1), ("rerank", rerank)):\n'
+        '    print(name, round(recall(r), 2), round(mrr(r), 2))',
+        ["stage1 0.67 0.28\nrerank 0.67 0.67",
+         "stage1 0.67 0.28\nrerank 1.0 1.0",
+         "stage1 0.67 0.42\nrerank 0.67 0.67",
+         "stage1 0.67 0.28\nrerank 0.67 1.0"], 0,
+        "Reranking only reorders each list.",
+        "Recall@3 is 2/3 both times: the reranker can't add 'c' for q3. MRR rises from (1/2 + 1/3 + 0)/3 = 0.28 to (1 + 1 + 0)/3 = 0.67. The course's split in numbers: stage 1 owns recall, stage 2 owns precision at rank 1. q3 needs a stage-1 fix (hybrid, rewriting, chunking).",
+        topic="index-rerank", level=4),
+    out('bm25 = ["memo", "manual", "faq"]\n'
+        'dense = ["manual", "faq", "memo"]\n'
+        'def rrf(w_bm25, k=60):\n'
+        '    s = {}\n'
+        '    for w, ranking in ((w_bm25, bm25), (1.0, dense)):\n'
+        '        for r, d in enumerate(ranking, 1):\n'
+        '            s[d] = s.get(d, 0) + w / (k + r)\n'
+        '    return max(s, key=s.get)\n'
+        'print(rrf(1.0), rrf(2.0))',
+        ["manual memo", "memo memo", "manual manual", "memo manual"], 0,
+        "Equal weights: manual is rank 2 and rank 1; memo is rank 1 and rank 3.",
+        "Plain RRF: manual 1/62 + 1/61 beats memo 1/61 + 1/63. Doubling the BM25 weight makes memo win (2/61 + 1/63 > 2/62 + 1/61). This is the past paper's 'BM25-leaning hybrid' for a short memo with an exact institutional phrase: you tilt the fusion toward the lexical list.",
+        topic="retrievers", level=4),
+    out('def stage(t):\n'
+        '    if not t["fact_in_prompt"]: return "retrieval miss"\n'
+        '    if t["version"] < t["latest"]: return "stale index"\n'
+        '    if not t["cited"]: return "context ignored (prompt)"\n'
+        '    return "ok"\n'
+        'traces = [{"fact_in_prompt": True, "version": 2025, "latest": 2025, "cited": False},\n'
+        '          {"fact_in_prompt": False, "version": 2025, "latest": 2025, "cited": False},\n'
+        '          {"fact_in_prompt": True, "version": 2022, "latest": 2025, "cited": True}]\n'
+        'print([stage(t) for t in traces])',
+        ["['context ignored (prompt)', 'retrieval miss', 'stale index']",
+         "['retrieval miss', 'retrieval miss', 'stale index']",
+         "['context ignored (prompt)', 'retrieval miss', 'ok']",
+         "['ok', 'retrieval miss', 'stale index']"], 0,
+        "Checks run in order: in prompt? current? used?",
+        "A triage script over logged traces, in the course's 'debug from the output backward' order. Trace 1: right chunk present but not used, a prompt fault. Trace 2: needed fact never retrieved. Trace 3: grounded and cited but from the 2022 version, a stale-index bug. Each points to a different fix.",
+        topic="diagnosis", level=4),
+    out('hits = [("d1", "B", 0.91), ("d2", "B", 0.88), ("d3", "A", 0.85), ("d4", "B", 0.83),\n'
+        '        ("d5", "B", 0.80), ("d6", "A", 0.78), ("d7", "A", 0.74), ("d8", "A", 0.70)]\n'
+        'k, tenant = 5, "A"\n'
+        'post = [d for d, t, s in hits[:k] if t == tenant]\n'
+        'pre = [d for d, t, s in hits if t == tenant][:k]\n'
+        'print(post, pre)',
+        ["['d3'] ['d3', 'd6', 'd7', 'd8']",
+         "['d3', 'd6', 'd7', 'd8'] ['d3']",
+         "['d3'] ['d3']",
+         "['d3', 'd6'] ['d3', 'd6', 'd7', 'd8']"], 0,
+        "post filters the top 5; pre filters first, then takes 5.",
+        "Post-filtering (search, then drop other tenants) leaves tenant A with one chunk, because B's documents took the top slots: recall collapses for small tenants. Pre-filtering (filter inside the search) returns A's four best. Vector DBs support filtered search for this reason; it is both safer and better for recall.",
+        topic="index-rerank", level=4),
+    mcq("For each query, a lawyer uploads one 25-page contract (~18K tokens, fits the window) and asks questions about it. Answers must follow the firm's memo style. What does the course's 'when not to use RAG' table point to?",
+        ["Long-context prompting with the one contract, plus prompting (or light fine-tuning) for the memo style; chunking and retrieval add failure modes with no benefit here",
+         "RAG over the contract with 512-token chunks and top_k = 5",
+         "Fine-tune the model on each contract",
+         "Agentic RAG with web search"], 0,
+        "One document that fits, plus a style need.",
+        "The table: long context for one document that fits; fine-tuning or prompting for style and format; RAG for large, changing collections needing citations. Chunking a single 18K-token contract risks cutting clauses (P1/P3 patterns) for nothing. Across thousands of contracts, RAG would return.",
+        topic="why-rag", level=4),
+    mcq("A model vendor reports 100% needle-in-a-haystack recall at 1M tokens. Your CTO says: 'So we can drop retrieval and paste our 600K-token wiki into every query.' Best rebuttal?",
+        ["NIAH checks finding one literal sentence; real questions need several facts and reasoning over them, and every query would still pay for and prefill 600K tokens, with no freshness, citation or access control",
+         "NIAH scores are always made up",
+         "1M-token models cannot read wiki pages",
+         "The CTO is right: long context is always more accurate"], 0,
+        "What does the test actually measure, and what does each query cost?",
+        "A single-needle test is the easiest long-context case; multi-fact questions degrade further. Even with perfect recall, cost and TTFT scale with 600K tokens per query, and a pasted wiki can't filter by user or by version. Retrieval decides what deserves the window.",
+        topic="why-rag", level=4),
+    out('def ranked(rel):                    # mean of precision@i at each relevant rank\n'
+        '    hits, ps = 0, []\n'
+        '    for i, r in enumerate(rel, 1):\n'
+        '        if r:\n'
+        '            hits += 1\n'
+        '            ps.append(hits / i)\n'
+        '    return sum(ps) / len(ps) if ps else 0.0\n'
+        'for rel in ([1, 1, 0, 0, 0], [0, 0, 1, 0, 1]):\n'
+        '    print(sum(rel) / len(rel), round(ranked(rel), 2))',
+        ["0.4 1.0\n0.4 0.37", "0.4 0.4\n0.4 0.4", "0.4 1.0\n0.4 0.4", "0.4 0.5\n0.4 0.2"], 0,
+        "First run: relevant at ranks 1 and 2. Second: ranks 3 and 5.",
+        "The course's context precision (relevant / retrieved) gives 0.4 for both lists. The rank-aware version used by RAGAS-style tools averages precision@i at each relevant rank: (1 + 1) / 2 = 1.0 versus (1/3 + 2/5) / 2 = 0.37. It rewards putting relevant chunks first, which matters because of lost in the middle. Say which form you use in an exam answer.",
+        topic="rag-metrics", level=4),
+    mcq("To fix 'list all claims over ₹5 lakh filed in March that are still open, with the assessor', a teammate turns every table row into a sentence ('Claim 8812, ₹6.2 lakh, March, open, assessor R. Rao') and embeds each one. Why does the answer key still want a tabular / SQL retriever?",
+        ["Similarity search returns the top-k rows that look alike; it can't enforce amount > 500000 exactly, can't guarantee all qualifying rows (say 3,400) come back, and can't aggregate or join",
+         "Sentences built from rows can't be embedded",
+         "Dense retrieval is too slow for short sentences",
+         "BM25 over the sentences would solve it"], 0,
+        "Is top-k similarity a WHERE clause?",
+        "Row-to-text helps 'find a claim like this one', but a filter question needs every matching row and none of the others. ₹4.9 lakh and ₹5.1 lakh embed almost identically. A text-to-SQL or tabular retriever runs the predicate and the join exactly. This is the common wrong answer in another costume.",
+        topic="retrievers", level=4),
+    mcq("Semantic chunking (split where neighbouring-sentence similarity drops) is run on a 9,000-token chapter that stays on one topic. It produces a single 9,000-token chunk. What went wrong, and what is the fix?",
+        ["No similarity drop means no split. Semantic chunkers need a maximum size, falling back to sentence or token splits inside long segments; otherwise the chunk blows the budget and its one embedding blurs many facts",
+         "Semantic chunking always makes equal-sized chunks, so the vector database is at fault",
+         "Raise top_k",
+         "Switch the retriever to BM25"], 0,
+        "What makes the splitter cut?",
+        "Choosing chunking from failure patterns: semantic chunking fixes mixed-topic chunks (P1) but has no size limit of its own. A 9,000-token chunk can't fit a 4K generator, costs a lot of prefill and gives one averaged vector for dozens of facts. Production splitters combine semantic boundaries with min and max sizes.",
+        topic="chunking", level=4),
+    mcq("An internal compliance assistant may not send any query outside the company (no web search). You adopt CRAG. What should its 'Incorrect' action become?",
+        ["Rewrite the query and search other internal sources or a broader internal index; if that still fails, return the refusal string or escalate to a person",
+         "Keep the web search; retrieval is not covered by compliance rules",
+         "Let the generator answer from its own memory",
+         "Skip the evaluator for Incorrect cases"], 0,
+        "Keep CRAG's idea, swap the external source.",
+        "CRAG's point is 'don't generate from bad evidence; fetch better evidence'. The paper's fallback is web search, but in the application layer you pick the fallback that your data rules allow. Answering from memory is exactly what the evaluator was added to prevent.",
+        topic="self-correcting", level=4),
+    tf("Raising Self-RAG's retrieval threshold (retrieve only when p(Retrieve = yes) is very high) always improves factual accuracy, because fewer passages means less noise.", False,
+       "What happens to fact-heavy segments that now skip retrieval?",
+       "A higher threshold retrieves less: cheaper and less distraction, but segments that needed evidence fall back on parametric memory and hallucinate. The threshold is a trade-off to tune per use case (low for citation-heavy answers, high for creative text).",
+       topic="self-rag", level=4),
+    mcq("A token-pruning compressor turns 'Employees may not carry forward more than 10 days' into 'Employees may carry forward more than 10 days'. The answer follows the compressed text, and RAGAS faithfulness, computed against the compressed context, is 1.0. What is the lesson?",
+        ["Compression can flip meaning; measure faithfulness against the original retrieved chunks and protect negations and numbers from pruning, since the score only checks agreement with whatever context it is given",
+         "Faithfulness 1.0 proves the compression was safe",
+         "Token pruning never removes short words like 'not'",
+         "Switch to abstractive compression, which cannot change meaning"], 0,
+        "Faithful to which context?",
+        "The course warns that compression can drop the fact you needed; here it dropped a negation. An eval that scores against the compressed text will never see the error. Abstractive summaries can distort meaning too, so the fix is in evaluation and in what the compressor may delete.",
+        analogy="Like testing a minifier's output against itself instead of against the original source.",
+        topic="context", level=4),
     # -- end --
 ]

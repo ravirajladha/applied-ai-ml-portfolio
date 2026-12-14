@@ -14,6 +14,7 @@ TOPICS = [
     ("text-to-sql", "Agentic text-to-SQL"),
     ("failures-guardrails", "Failure modes and guardrails"),
     ("context-wall", "The context wall and context management"),
+    ("agent-eval", "Evaluating agents and human-in-the-loop"),
 ]
 
 QUESTIONS = [
@@ -1030,4 +1031,305 @@ print(upfront, lazy)""",
         "Isolation + offloading.",
         "Subagents give context isolation: each report is read in a throwaway context and only the distilled result returns. Offloading summaries to files keeps them re-readable. A bigger window postpones the wall but pays in cost and lost-in-the-middle accuracy.",
         topic="context-wall", level=4),
+
+    # ============================================================ round 2 (14-Dec-2026): loop, tools, retries
+    out("""TOOLS = {"weather": lambda city: {"Pune": 31, "Ooty": 14}.get(city, None),
+         "convert": lambda c: round(c * 9 / 5 + 32)}
+script = [("weather", "Ooty"), ("convert", None), ("finish", None)]
+obs, trace = None, []
+for step, (tool, arg) in enumerate(script, 1):
+    if tool == "finish":
+        break
+    obs = TOOLS[tool](arg if arg is not None else obs)
+    trace.append(obs)
+print(step, trace, obs)""",
+        ["3 [14, 57] 57", "2 [14, 57] 57", "3 [31, 88] 88", "3 [14, 57] None"], 0,
+        "The second action uses the previous observation as its argument; the loop breaks on the third step.",
+        "This is a ReAct loop with the model's choices scripted: Action weather(Ooty) -> Observation 14; Action convert(14) -> Observation 57; then 'finish' breaks on step 3. The second call only works because the harness fed observation 1 back in, which is the whole point of Observe = Memory(write).",
+        topic="react-fc", level=3,
+        question="A ReAct loop runs over a fake tool dict with the model's actions scripted. What does it print?"),
+    out("""system, per_step = 800, 300           # tokens
+total = 0
+for k in range(1, 11):                # 10 loop steps
+    prompt = system + per_step * (k - 1)
+    total += prompt
+print(total, round(total / (10 * system), 1))""",
+        ["21500 2.7", "11000 1.4", "8000 1.0", "21500 2.2"], 0,
+        "Each step re-sends everything so far: 800, 1100, 1400, ...",
+        "Every loop step re-sends the whole growing transcript, so input tokens grow like an arithmetic series: 10 x 800 + 300 x (0+1+...+9) = 8000 + 13500 = 21,500, 2.7x the naive 'steps x system prompt' estimate. Loop cost grows roughly quadratically with step count, which is why the course pairs a step cap with a token budget and why compaction matters.",
+        topic="anatomy-loop", level=4,
+        question="An agent loop re-sends its full transcript on every step. What does this cost estimate print?",
+        analogy="Like an N+1 query that also grows its payload each time: the per-call cost is not constant."),
+    mcq("A team's tool list contains: name `do_action`, description 'Performs the action', one parameter `data` (free-text string). The agent calls it at the wrong times with malformed input. What is the main flaw, and the fix?",
+        ["The schema gives the model nothing to decide with: use a specific verb-noun name, a description saying what it does and when to use it, and typed, required parameters (enums where values are fixed)",
+         "The model is too small; switch to a larger model and keep the schema",
+         "Add more examples of `do_action` to the system prompt and leave the schema as it is",
+         "Raise the temperature so the model explores other ways of calling it"], 0,
+        "The model only sees the name, the description and the parameter schema.",
+        "With function calling, the tool name, description and JSON schema ARE the prompt for tool choice. A vague name plus a free-text blob forces the model to guess. Specific names, 'use this when...' descriptions and typed parameters let the harness also validate calls before running them. A bigger model still cannot read intent that is not written down.",
+        topic="react-fc", level=3,
+        analogy="Like a REST endpoint POST /doStuff taking one string body: no client can call it correctly without reading the source."),
+    mcq("An agent has two tools: `search_orders(customer_id)` described as 'Find orders' and `find_orders(email)` described as 'Look up orders'. Traces show it picks the wrong one about a third of the time. Which fix best addresses the cause?",
+        ["Merge them into one tool with clearly typed alternative keys, or rewrite both descriptions so each says exactly when to use it and how it differs",
+         "Add a third tool `get_orders` so the model has more options",
+         "Increase the step cap so a wrong pick can be corrected later",
+         "Move both tools into a separate subagent without changing them"], 0,
+        "The course lists 'tool confusion' among single-agent limits. What is confusing here?",
+        "Overlapping names and near-identical descriptions are a schema design flaw, not a model flaw. Fewer, clearly separated tools reduce confusion (the course's single-agent limit). More tools or more steps make it worse or only hide it; moving the same confusing pair into a subagent keeps the confusion.",
+        topic="react-fc", level=3),
+    out("""schema = {"order_id": str, "qty": int}
+call = {"order_id": 4471, "note": "rush"}
+errors = []
+for name, typ in schema.items():
+    if name not in call:
+        errors.append(f"missing {name}")
+    elif not isinstance(call[name], typ):
+        errors.append(f"{name} must be {typ.__name__}")
+errors += [f"unknown {k}" for k in call if k not in schema]
+print(errors)""",
+        ["['order_id must be str', 'missing qty', 'unknown note']",
+         "['missing qty', 'unknown note']",
+         "['order_id must be str', 'missing qty']",
+         "['missing order_id', 'missing qty', 'unknown note']"], 0,
+        "Check each schema field in order, then look for extra keys.",
+        "order_id is present but an int (wrong type), qty is missing, and note is not in the schema. A harness validates the model's arguments BEFORE executing, then returns this error list to the model as the observation so it can fix the call, instead of letting a bad call reach the real system.",
+        topic="react-fc", level=2,
+        question="A harness validates a model's tool-call arguments against a simple schema. What does it print?"),
+    mcq("A payment tool call times out after 30 s. The agent's harness retries it, and the customer is charged twice. What is the standard fix?",
+        ["Make the write idempotent: send an idempotency key (e.g. order ID + attempt purpose) so the payment service ignores a repeat of a request it already processed",
+         "Never retry any tool call",
+         "Ask the model to remember whether it already paid",
+         "Lower the timeout so the first call fails faster"], 0,
+        "A timeout does not tell you whether the server did the work.",
+        "A timeout is ambiguous: the charge may have succeeded. Retrying a non-idempotent write duplicates it. An idempotency key lets the server deduplicate, so retries become safe. Asking the model to remember is unreliable, and 'never retry' throws away recovery from genuine transient errors.",
+        topic="failures-guardrails", level=3,
+        analogy="The same idempotency key you send to a payment gateway from a checkout page when the user double-clicks Pay.",
+        diagram="""
+ harness --charge(key=K1)--> payment svc   (charged!)
+         <---- timeout ----                 reply lost
+ harness --charge(key=K1)--> payment svc
+         <---- 'already done, K1' --        no 2nd charge
+"""),
+    out("""charges = {}
+def charge(order, amount, key=None):
+    k = key or f"auto{len(charges)}"
+    if k not in charges:
+        charges[k] = (order, amount)
+    return "ok"
+for attempt in range(3):              # 2 timeouts, then success
+    charge("O9", 500, key="O9-pay-1")
+for attempt in range(3):
+    charge("O7", 200)
+print(len(charges), sum(a for _, a in charges.values()))""",
+        ["4 1100", "2 700", "6 2100", "4 700"], 0,
+        "O9 always sends the same key; O7 gets a fresh key every time.",
+        "With a fixed idempotency key, three attempts for O9 create one charge (500). Without one, each retry for O7 looks new: three charges of 200 = 600. Total 4 charges, 1100. This is why retries on writes need idempotency keys.",
+        topic="failures-guardrails", level=3,
+        question="An agent harness retries two payment calls three times each. What does it print?"),
+    mcq("Which tool errors should the harness retry automatically, and which should it return to the model as an observation?",
+        ["Retry transient errors (timeout, rate limit 429, 503) with backoff; return permanent errors (400 validation, 403 forbidden, not found) to the model so it can change its call or plan",
+         "Retry every error until it succeeds",
+         "Return every error to the user and stop the agent",
+         "Retry permanent errors and return transient ones to the model"], 0,
+        "Will the identical call ever succeed?",
+        "A transient error may pass if you simply wait and resend. A permanent error will fail the same way forever, so blind retries only burn the budget; the model needs the error text to fix its arguments (the course's 'errors fed back as observations'). Stopping on every error throws away the agent's main advantage, which is recovery.",
+        topic="failures-guardrails", level=4),
+    out("""delays = [min(2 ** i, 10) for i in range(6)]
+print(delays, sum(delays))""",
+        ["[1, 2, 4, 8, 10, 10] 35", "[1, 2, 4, 8, 16, 32] 63", "[2, 4, 8, 10, 10, 10] 44", "[0, 1, 2, 4, 8, 10] 25"], 0,
+        "2**0 is 1; the cap kicks in once 2**i passes 10.",
+        "Exponential backoff with a cap: 1, 2, 4, 8, then 16 and 32 are capped at 10. Six retries wait 35 s in total. Backoff gives a rate-limited service time to recover; the cap and a retry limit stop one flaky tool from stalling the whole loop.",
+        topic="failures-guardrails", level=2,
+        question="A harness computes retry delays (seconds) for a rate-limited tool. What does it print?"),
+    tf("Retrying a read-only tool (e.g. get_order_status) after a timeout is safe, but retrying a write tool without an idempotency key can repeat its side effect.",
+       True,
+       "What changes in the world when you call each one twice?",
+       "Reads have no side effects, so a repeat just returns the same data. A write may already have happened before the timeout, so repeating it can double-book, double-charge or double-send. Classify every tool as read or write when you design the harness's retry policy.",
+       topic="failures-guardrails", level=2),
+
+    # ============================================================ round 2: memory, planning, agent vs workflow
+    mcq("A travel agent's design doc lists four memories: (1) 'user's passport number and expiry' -> semantic, file/KV; (2) 'last March the user's Bali trip was cancelled over a visa issue' -> episodic, vector DB; (3) 'how to book a multi-city fare with stopover rules' -> semantic, vector DB; (4) 'the itinerary being drafted in this chat' -> working memory. Which entry is misclassified?",
+        ["(3): a reusable multi-step routine is procedural memory, kept in the system prompt / skills registry, not semantic knowledge in a vector DB",
+         "(1): passport details are past events, so they are episodic",
+         "(2): a past trip is a stable fact, so it is semantic",
+         "(4): the draft itinerary must go to long-term memory at once"], 0,
+        "Apply the course's quick test: fact, past event, or skill?",
+        "Fact with one right answer -> semantic (1, correct). Past event recognised by resemblance -> episodic (2, correct). A skill you reuse -> procedural (3 is wrong). The in-progress draft is working memory (4, correct). Storing a procedure as similarity-searched chunks risks retrieving half a workflow.",
+        topic="memory-types", level=3),
+    mcq("A team writes every chat turn of every user verbatim into the agent's long-term vector memory, forever. After six months answers get worse and slower. What is the most likely cause and the standard fix?",
+        ["Retrieval now returns stale and trivial turns that crowd out useful ones; write selectively (extract the facts, events or lessons worth keeping), add timestamps and expiry, and consolidate duplicates",
+         "The vector DB ran out of dimensions; switch to a larger embedding size",
+         "Long-term memory should never be written during a session at all",
+         "The model forgot its training; fine-tune it on the chat logs"], 0,
+        "Memory is a write problem as much as a read problem.",
+        "A long-term store that keeps everything becomes noisy: similarity search surfaces 'thanks!' turns and outdated facts, and contradictory old entries cause context clash. Standard practice is selective writes (extract, summarise), timestamps so recent beats stale, TTL/expiry and deduplication. The course's 'four layers' table names irrelevant retrieval and stale memory as memory-engineering failures. Keeping raw chats also raises privacy risk.",
+        topic="memory-types", level=4,
+        analogy="Like logging every DEBUG line to the production database and then wondering why queries slow down."),
+    fill("In the course's 'reflection & self-critique' upgrade, after a failed action the agent writes the lesson learned to its ____ memory and retries.",
+         "procedural",
+         "The lesson is 'how to do it better next time': a skill, not a fact or an event.",
+         "The slide says: critic pass after each action; on failure, write the lesson to procedural memory and retry. A lesson like 'run the migration before the tests' is a reusable routine, which is what procedural memory stores.",
+         topic="memory-types", level=2),
+    mcq("A planner-executor (plan-and-execute) design uses a large model once to write a step list and a small, cheap model to carry out each step. Which statement about it is correct?",
+        ["It cuts calls to the expensive model and localises failures to one step, but the harness must re-plan when an observation shows the plan is wrong",
+         "It is always more accurate than a single agent because two models are better than one",
+         "The executor must never see the plan, to keep its context isolated",
+         "Once the plan is written it must be followed to the end, otherwise the design is not plan-and-execute"], 0,
+        "Think of the course's 'explicit planning' upgrade plus a cost split.",
+        "The planner thinks once; the executor follows cheaply, and a failing step points at itself (the course: 'If step 1 is wrong, only step 1 fails'). The risk is a stale plan: following it blindly after a surprising observation turns into cascading errors, so a re-plan trigger is part of the design. More models do not automatically mean more accuracy.",
+        topic="ma-why", level=3,
+        diagram="""
+ goal -> [Planner: big model] -> plan.md
+                                  |
+         step 1 -> [Executor] -> obs --+
+         step 2 -> [Executor] -> obs   |
+          ...                           |
+   obs contradicts plan? --> re-plan <--+
+"""),
+    out("""big, small, steps = 10, 1, 12          # cost units per call
+single = big * steps
+plan_exec = big * 1 + small * steps
+print(single, plan_exec, round(plan_exec / single, 2))""",
+        ["120 22 0.18", "120 12 0.1", "120 130 1.08", "22 120 5.45"], 0,
+        "Single agent: every step on the big model. Plan-and-execute: one big call, then small calls.",
+        "A single agent pays 12 x 10 = 120. Plan-and-execute pays 10 for the plan plus 12 x 1 = 22, about 18% of the cost. Re-plans add more big calls, so the saving shrinks when plans often break, which is the trade-off to state in an exam.",
+        topic="ma-why", level=3,
+        question="Compare the cost of a single big-model agent with planner-executor over 12 steps. What does it print?"),
+    tf("If a task always runs the same steps in the same order (e.g. extract invoice fields -> validate totals -> post to the ERP), a fixed workflow such as prompt chaining with code gates is usually a better design than an autonomous agent.",
+       True,
+       "Is there any decision about WHAT to do next that the model must make?",
+       "An agent earns its cost when the next step depends on what it observes. For a fixed sequence, hard-coding the steps is cheaper, faster, testable and auditable; the LLM only does the parts that need language (extraction, formatting). Code gates between steps catch bad intermediate output.",
+       topic="ma-why", level=2,
+       analogy="Like choosing a cron job plus a script over a human operator when the runbook never changes.",
+       diagram="""
+ Workflow: code owns the arrows
+   extract -> [gate] -> validate -> [gate] -> post
+ Agent: the model picks the next arrow each step
+   think -> act -> observe -> think -> ...
+"""),
+    fill("A design where the steps are fixed in code and the LLM only fills in each step, instead of choosing its own next step at runtime, is called a ____ (not an agent).",
+         "workflow",
+         "Prompt chaining is one kind of it.",
+         "Workflow: the code decides the control flow. Agent: the model decides the next action in a loop. Start with a workflow and move to an agent only when the path really depends on what the system observes.",
+         topic="ma-why", level=1),
+    mcq("Spot the common wrong answer. A bank's loan-document check must follow a regulator-approved checklist in a fixed order, and every run must be auditable. A student writes: 'Use an autonomous ReAct agent, because agents are more flexible.' Why is this wrong?",
+        ["The process has no runtime choice to make; flexibility only adds non-determinism, extra cost and harder audits. A fixed workflow (prompt chaining with code gates and logs) fits",
+         "ReAct agents cannot read documents",
+         "Agents are illegal in banking",
+         "It is not wrong; flexibility is always the priority"], 0,
+        "What does flexibility buy when the order is fixed by a regulator?",
+        "Flexibility is a cost when the path is fixed: the agent may skip or reorder steps, every run can take a different trajectory, and auditors cannot replay a predictable flow. Pick the agent only when the path depends on observations. Exams reward naming the fixed-order property and the audit requirement.",
+        topic="ma-why", level=4),
+    mcq("In the course's smart-building example, an Energy agent asks a separate Thermostat agent (built by another vendor) to lower the temperature on floor 3. Which standard does the course name for this, and what does MCP cover instead?",
+        ["A2A (Agent2Agent) for agent-to-agent task communication; MCP standardises how an agent uses tools",
+         "MCP for agent-to-agent messages; A2A for tool calls",
+         "Both are names for the same protocol",
+         "Neither: agents can only talk through a shared vector DB"], 0,
+        "One protocol is agent -> tool, the other agent -> agent.",
+        "The slide lists open agent standards: MCP for tool use and A2A for task communication between agents (its example: Energy, Occupancy and Thermostat agents exchanging tasks). Swapping the two is the usual mistake.",
+        topic="ma-why", level=1,
+        diagram="""
+ [Energy agent] --A2A--> [Thermostat agent]
+       |                        |
+      MCP                      MCP
+       v                        v
+  [meter API]             [HVAC controller]
+"""),
+    tf("A single agent with 60 tools is always cheaper than splitting the work across specialist agents, because every extra agent adds model calls.",
+       False,
+       "What does each model call carry when the agent has 60 tool descriptions?",
+       "Extra agents do add calls, but a 60-tool agent re-sends all 60 descriptions on every step and suffers tool confusion (the course's single-agent limit). Specialists with small tool subsets can cost less per call and choose better. Which wins depends on the task, so 'always' is the trap.",
+       topic="ma-why", level=3),
+
+    # ============================================================ round 2: evaluating agents, human-in-the-loop
+    tf("Human-in-the-loop means the agent pauses and waits for a person to approve (or edit) certain actions before the harness executes them.",
+       True,
+       "Who presses the final button?",
+       "The harness stops before a chosen action, shows it to a person, and only continues on approval. It is used for actions that are irreversible or costly, such as sending money or deleting data.",
+       topic="agent-eval", level=1),
+    mcq("Which of these agent actions most clearly needs human approval before it runs?",
+        ["Wiring Rs 4 lakh to a new supplier account",
+         "Reading last month's invoices",
+         "Drafting a reply email and saving it as a draft",
+         "Searching the internal wiki"], 0,
+        "Can it be undone?",
+        "Approval is for irreversible or high-cost actions. Reads, searches and drafts can be redone or discarded at no cost, so gating them only slows the agent. A wire transfer to a new account cannot be called back.",
+        topic="agent-eval", level=2),
+    out("""actions = [("read_ledger", True, 0), ("refund", False, 1200),
+           ("refund", False, 90), ("delete_account", False, 0)]
+for name, reversible, amt in actions:
+    auto = reversible or (name == "refund" and amt <= 500)
+    print(name, "auto" if auto else "human")""",
+        ["read_ledger auto\nrefund human\nrefund auto\ndelete_account human",
+         "read_ledger auto\nrefund auto\nrefund auto\ndelete_account human",
+         "read_ledger auto\nrefund human\nrefund human\ndelete_account human",
+         "read_ledger human\nrefund human\nrefund auto\ndelete_account auto"], 0,
+        "Reversible runs; small refunds run; everything else waits.",
+        "A risk-tiered approval gate: reversible reads run automatically, refunds up to 500 run automatically, the 1200 refund and the account deletion wait for a human. Tiering keeps people focused on the few actions that matter.",
+        topic="agent-eval", level=3,
+        question="A harness decides which planned actions need a human. What does it print?"),
+    mcq("An operations agent asks a manager to approve about 200 actions a day. After two weeks the manager approves everything within seconds, and a wrong bulk deletion gets approved. What is the design flaw and the fix?",
+        ["Approval fatigue: gate only irreversible or high-impact actions by risk tier, and show each request with a clear summary, a diff or dry-run result, and the agent's reason",
+         "The manager needs training; keep all 200 approvals",
+         "Remove human approval entirely, since it does not work",
+         "Ask the agent to approve its own actions first"], 0,
+        "A gate that is always opened stops being a gate.",
+        "When nearly everything needs approval, people rubber-stamp, and the one dangerous request is lost in the noise. Fewer, better-presented approvals (risk tiers, dry runs, diffs, batching low-risk items) keep the human check meaningful. Self-approval is the 'poor self-evaluation' failure mode the course lists.",
+        topic="agent-eval", level=4,
+        analogy="Like code review on 200 auto-generated PRs a day: reviewers start clicking Approve without reading."),
+    mcq("The course lists AgentBench, WebArena and AgentDojo. What are they?",
+        ["Proposed evaluations (benchmarks) for LLM agents",
+         "Multi-agent patterns from the LangChain framework",
+         "Vector databases for episodic memory",
+         "Open standards for agent-to-agent messages"], 0,
+        "They appear on the slide 'LLM agents are evolving fast', next to MCP and A2A.",
+        "The slide notes that many evaluations have been proposed for agents: AgentBench, WebArena, AgentDojo and others. They measure whether agents complete multi-step tasks in environments, not just whether one answer is right.",
+        topic="agent-eval", level=2),
+    out("""runs = [(True, 6), (True, 9), (False, 25), (True, 4), (False, 25)]
+ok = [s for done, s in runs if done]
+print(f"{len(ok) / len(runs):.0%}", round(sum(ok) / len(ok), 1))""",
+        ["60% 6.3", "60% 13.8", "40% 6.3", "60% 19.0"], 0,
+        "Average steps only over the runs that succeeded.",
+        "Task success rate = 3/5 = 60%. Mean steps of the successful runs = (6 + 9 + 4)/3 = 6.3. The two failures hit the 25-step cap. Tracking steps (and tokens) alongside success shows whether a change made the agent better or just more expensive.",
+        topic="agent-eval", level=2,
+        question="An eval harness scores 5 agent runs as (succeeded, steps). What does it print?"),
+    mcq("Two versions of a refund agent both reach the correct final answer on 92% of test tasks. In version B's traces, it often calls `issue_refund` and then `reverse_refund` before giving the right answer. Which evaluation would have caught this, and why does it matter?",
+        ["Trajectory evaluation (checking the sequence of tool calls, not only the final answer): B performs real side effects on the way, which costs money and risk even when the final reply is right",
+         "Final-answer accuracy, which already shows both are equal",
+         "Perplexity of the final reply",
+         "BLEU against a reference reply"], 0,
+        "For an agent, the path itself acts on the world.",
+        "A chatbot is judged by its output; an agent is judged by its output AND its actions. Final-answer metrics miss wasted, unsafe or redundant tool calls. Trajectory checks (expected tool calls, forbidden calls, step count) are the agent equivalent of checking side effects in an integration test, not only the return value.",
+        topic="agent-eval", level=3,
+        analogy="Like a test that asserts the API returned 200 but never checks that it also wrote and deleted three database rows.",
+        diagram="""
+ A: lookup -> check_policy -> answer          OK
+ B: lookup -> issue_refund -> reverse_refund
+           -> check_policy -> answer          OK?
+ final-answer metric:  A = B
+ trajectory metric:    B made 2 real side effects
+"""),
+    out("""p, k = 0.8, 3
+print(round(p ** k, 3), round(1 - (1 - p) ** k, 3))""",
+        ["0.512 0.992", "0.8 0.8", "0.992 0.512", "0.24 0.992"], 0,
+        "All k must succeed vs at least one of k succeeds.",
+        "If an agent succeeds on a task 80% of the time independently, the chance it succeeds on ALL 3 repeats is 0.8^3 = 0.512, while the chance at least one of 3 succeeds is 0.992. For a production agent the first number (consistency) matters: users get one run, not the best of three. Reporting only best-of-k hides unreliability.",
+        topic="agent-eval", level=4,
+        question="An agent succeeds on a task with probability 0.8 per independent run. What does this print for 3 runs?"),
+    mcq("A team evaluates its coding agent by asking the same model to read the final diff and answer 'Did you solve the task? yes/no'. It reports 95% success, but users complain. What is the flaw and a better check?",
+        ["The agent is grading itself (the course's 'poor self-evaluation' failure); use an external check such as running the hidden test suite or a separate verifier on fixed test tasks",
+         "The prompt should ask for a score from 1 to 10 instead of yes/no",
+         "Raise the success threshold to 99%",
+         "Evaluate on fewer tasks so each one gets more attention"], 0,
+        "Who decides 'done', and can they be wrong in the same way as the agent?",
+        "Self-assessment shares the agent's blind spots and tends to say yes. The course's fix for poor self-evaluation and premature completion is verification against ground truth, e.g. tests ('self-verification grounds solutions in truth'). A fixed task set with an executable check gives a success rate you can trust and compare across versions.",
+        topic="agent-eval", level=4),
+    mcq("An agent eval suite has 40 tasks. A prompt change raises task success from 31/40 to 33/40. What should the team conclude before shipping?",
+        ["Two tasks is within run-to-run noise for a non-deterministic agent; re-run each task several times (or add tasks) and compare success rates and cost before calling it an improvement",
+         "It is a clear 5-point improvement; ship it",
+         "Success rate cannot be used for agents",
+         "Only the two tasks that changed need to be re-run"], 0,
+        "Would the same agent score 31 again if you ran it twice?",
+        "Agent runs vary (sampling, tool timing), so a single run per task gives a noisy score; a 2-task difference can appear between two runs of the same version. Repeated runs per task, a larger task set, and tracking steps and tokens give a trustworthy comparison, the same reason you re-run a flaky test before trusting it.",
+        topic="agent-eval", level=4),
 ]

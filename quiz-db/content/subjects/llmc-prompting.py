@@ -919,5 +919,291 @@ X200,Phone,..,..,...,..,499,12,1y
          "Who handles legal threats and churn risk?",
          "The router prompt says 'HUMAN: legal threats, churn risk, anything you are unsure about'. It is the escalation branch: no clever prompt, a short LLM summary, then a human queue.",
          topic="routing", level=2),
+    # ---------------------------------------------- Round-2 deepening (14-Dec-2026)
+    tf("Lowering the temperature makes the model's next-token choice more predictable, which is why extraction and classification prompts usually run at a low temperature.", True,
+       "Temperature divides the logits before the softmax.",
+       "Low temperature sharpens the probability distribution toward the top token, so the same input gives (almost) the same output. That is what you want when pulling a date or a label out of text. Creative ideation is where a higher temperature earns its keep.",
+       topic="prompt-design", level=1),
+    tf("Treating a prompt as code means keeping it in version control and rerunning a fixed set of test inputs with expected outputs whenever the prompt changes.", True,
+       "What do you do before merging a change to a function?",
+       "A prompt is a component of the system, so it gets the same discipline as code: a versioned file, a review, and a regression eval (a golden set of inputs with expected outputs) that must pass before the new version ships.",
+       analogy="Editing a prompt without a regression eval is like pushing to main with the unit tests switched off.",
+       topic="chaining", level=1),
+    fill("ReAct is short for Reasoning + ____ (one word): the model alternates thoughts with tool calls.", "Acting",
+         "Re-____.",
+         "ReAct = Reasoning and Acting. The Thoughts are the reasoning; the Actions are tool calls whose Observations feed the next Thought, so facts come from tools instead of the model's memory.",
+         topic="iterative", level=1),
+    mcq("A team must classify 5,000 support tickets per hour into 4 fixed labels. They have 200 labelled tickets and no tools are needed. Which technique fits best as a first design?",
+        ["Few-shot prompting with a handful of labelled examples, answer = the label only, no chain-of-thought",
+         "ReAct, so the model can search the web for each ticket",
+         "Tree of Thought, so each ticket explores several branches",
+         "Self-consistency with 10 samples per ticket"], 0,
+        "It is a simple, high-volume classification with known labels.",
+        "Few-shot ICL is the cheap, strong baseline for a fixed-label classification: the shots show the label set and format. CoT, ToT and self-consistency multiply tokens on a task that needs no multi-step reasoning, and ReAct only helps when a tool must supply facts.",
+        topic="icl", level=2),
+    out('N, prompt_toks, out_toks = 5, 400, 300\n'
+        'secs_per_sample = 3.0\n'
+        'tokens = N * (prompt_toks + out_toks)\n'
+        'parallel = secs_per_sample          # all N sampled at once\n'
+        'sequential = N * secs_per_sample    # one after another\n'
+        'print(tokens, parallel, sequential)',
+        ["3500 3.0 15.0", "1900 3.0 15.0", "3500 15.0 15.0", "700 3.0 3.0"], 0,
+        "Every sample re-reads the prompt and writes its own answer.",
+        "Self-consistency with N = 5 bills N x (prompt + output) = 5 x 700 = 3,500 tokens (without prefix caching). Latency depends on how you run it: in parallel it is about one sample's time (3 s); sequentially it is 5 x 3 = 15 s. Cost scales with N either way.",
+        diagram="""
+prompt --+--> sample 1 (3 s) --+
+         +--> sample 2 (3 s) --+--> vote
+         +--> ...              |
+         +--> sample 5 (3 s) --+
+parallel: ~3 s wall clock, 5x tokens
+""",
+        topic="tot-sc", level=2),
+    tf("Running self-consistency's N samples in parallel keeps the wall-clock latency close to one call, but the token cost is still about N times a single call.", True,
+       "Parallelism saves time, not tokens.",
+       "Parallel sampling overlaps the waiting, so latency stays near one sample (plus the vote). The provider still generates N full reasoning paths, so the bill grows with N. Rate limits on concurrent requests can push latency back up.",
+       topic="tot-sc", level=2),
+    mcq("Spot the flaw in this prompt template.",
+        ["The output format is ambiguous: 'JSON or a short sentence' lets the model choose, so the parser downstream cannot rely on either",
+         "It uses a delimiter around the review, which confuses the model",
+         "It lists the labels, which leaks the answer",
+         "It is missing a chain-of-thought trigger, so classification will fail"], 0,
+        "What exactly will the code after this call receive?",
+        "The format line gives two options, so some replies are JSON and some are prose and the parser breaks on the prose ones. Pick one format, show it exactly (an example object), and validate it. Listing the allowed labels is good practice, not a leak.",
+        code='You are a review classifier.\nClassify the review as Positive or Negative.\n<review>{review}</review>\nReply in JSON or as a short sentence, whichever is clearer.',
+        lang="text",
+        topic="prompt-design", level=2),
+    mcq("A system prompt says 'Always answer in under 50 words.' The task prompt says 'Explain the refund policy in detail with three worked examples.' Replies are erratic: sometimes cut off, sometimes long. What is the flaw and the fix?",
+        ["Conflicting instructions: the model cannot satisfy both, so it picks one at random; remove the conflict or state which rule wins",
+         "The temperature is too low; raise it so the model can satisfy both",
+         "The system prompt is ignored by chat models, so delete it",
+         "Add 'think step by step' so the model resolves the conflict"], 0,
+        "Can any single reply satisfy both rules?",
+        "Two instructions that cannot both hold make the model trade them off differently per call, which looks like randomness. Fix the spec, not the sampler: one length rule, or an explicit priority ('the task's length overrides the default').",
+        analogy="Two acceptance criteria on one ticket that contradict each other: whichever the developer picks, a tester files a bug.",
+        topic="prompt-design", level=2),
+    out('instr, query, shot = 150, 40, 60\n'
+        'label_out, cot_out = 2, 120\n'
+        'zero = instr + query + label_out\n'
+        'few4 = instr + 4 * shot + query + label_out\n'
+        'zero_cot = instr + query + cot_out\n'
+        'print(zero, few4, zero_cot)',
+        ["192 432 310", "190 430 310", "192 432 312", "192 282 310"], 0,
+        "Add input and output tokens for each technique.",
+        "Per call: zero-shot 150 + 40 + 2 = 192; 4-shot 150 + 240 + 40 + 2 = 432; zero-shot CoT 150 + 40 + 120 = 310. Shots cost input tokens on every call; CoT costs output tokens, which are slower and usually pricier. Pay for them only when the task needs them.",
+        topic="cot", level=2),
+    mcq("Which pair of sampling settings fits (a) extracting an invoice number and (b) brainstorming 10 product names?",
+        ["(a) temperature 0 (greedy); (b) temperature around 0.8-1.0 with top-p around 0.9-0.95",
+         "(a) temperature 1.2; (b) temperature 0",
+         "(a) and (b) both temperature 0, since determinism is always better",
+         "(a) top-p 1.0 with temperature 1.5; (b) top-p 0.1"], 0,
+        "One task has one right answer; the other wants variety.",
+        "Extraction has a single correct value, so you want the most likely token every time (greedy, temperature 0). Ideation wants several different, still sensible candidates: a moderate-to-high temperature with a top-p cut-off that trims the absurd tail. Top-p 0.1 is nearly greedy and kills variety.",
+        topic="prompt-design", level=2),
+    fill("A fixed golden set of inputs with expected outputs, rerun on every prompt or model change to catch accuracy that silently got worse, is a ____ eval (one word).", "regression",
+         "The same word as tests that catch old bugs coming back.",
+         "A regression eval pins the behaviour you already had. A prompt fix for one ticket type often breaks another; the golden set shows that before users do. Store the score with the prompt version so you can compare versions.",
+         topic="chaining", level=2),
+    mcq("'Is our share price today higher than our 52-week average? Give the gap in %.' The model has a stock-quote tool and a calculator tool. Which technique fits, and why?",
+        ["ReAct: the answer needs live data, so the model must interleave reasoning with tool calls and reason over the observations",
+         "Zero-shot CoT: thinking step by step is enough to recall today's price",
+         "Self-consistency: sampling 10 paths makes the price estimate more accurate",
+         "Few-shot prompting with past share prices as shots"], 0,
+        "Can any amount of reasoning produce today's price from the weights?",
+        "Today's price is not in the weights, so pure reasoning (CoT, self-consistency) can only guess; voting on guesses gives a confident guess. ReAct fetches the quote and the average (Actions), reads them (Observations) and computes the gap, so the facts are grounded.",
+        diagram="""
+Thought: need today's price and 52w avg
+Action : quote("ACME")        -> Obs: 412
+Action : avg_52w("ACME")      -> Obs: 380
+Action : calc((412-380)/380)  -> Obs: 0.084
+Answer : 8.4% above the average
+""",
+        topic="iterative", level=3),
+    mcq("A math word-problem feature has a single numeric answer, no verifier or unit tests, and a budget of about 5 calls per question. CoT alone is right 62% of the time. Which upgrade does the course's toolbox suggest first?",
+        ["Self-consistency: sample about 5 CoT paths at temperature > 0 and majority-vote the final numbers",
+         "Best-of-N with a checker: generate 5 and keep the one the checker passes",
+         "Tree of Thought with deep backtracking",
+         "Run CoT at temperature 0 five times and vote"], 0,
+        "Which method picks an answer without anything that can check correctness?",
+        "Self-consistency needs no checker: agreement among independent paths stands in for one. Best-of-N needs a verifier you don't have. ToT suits search problems where early choices block later ones, at a much higher cost. Temperature 0 gives five identical paths, so the vote is meaningless.",
+        topic="tot-sc", level=3),
+    out('from collections import Counter\n'
+        'paths = ["15", "12", "15", "12", "9"]\n'
+        'a = Counter(paths).most_common(1)[0]\n'
+        'b = Counter(paths[::-1]).most_common(1)[0]\n'
+        'print(a, b)',
+        ["('15', 2) ('12', 2)", "('15', 2) ('15', 2)", "('12', 2) ('12', 2)", "('9', 1) ('9', 1)"], 0,
+        "With a tie, most_common returns the first one it saw.",
+        "Five samples split 2-2-1. Counter breaks ties by first appearance, so just reversing the sample order flips the 'winner' from 15 to 12. A tie means the vote has no real majority: draw more samples, use an odd N with a clear-majority rule, or flag low agreement instead of trusting the tie-break.",
+        topic="tot-sc", level=3),
+    mcq("An eval harness builds each test prompt by sampling 4 shots from the labelled pool, and the test items come from the same pool. Accuracy is 97% offline and 81% in production. What is the flaw?",
+        ["Answer leakage: a test item can appear as one of its own shots with its gold label, so the model copies the answer",
+         "Recency bias: the last shot always matches the gold label",
+         "Production traffic is longer, so the model runs out of context",
+         "Four shots are too few; ICL needs k = 32 as in GPT-3"], 0,
+        "Could the prompt already contain the answer to the question it asks?",
+        "When shots and test items share a pool, some prompts contain the test item itself with its label, which inflates the score. Split the pool: shots come from a train split, test items from a held-out split, and assert that no test item appears in its own prompt.",
+        analogy="Like a unit test whose fixture file was generated from the expected output: it always passes and proves nothing.",
+        topic="icl", level=3),
+    out('from itertools import chain\n'
+        'by_label = {"Pos": ["great", "love it"], "Neg": ["awful", "broken"],\n'
+        '            "Neu": ["fine", "ok"]}\n'
+        'sorted_order = [l for l, xs in by_label.items() for _ in xs]\n'
+        'inter = list(chain.from_iterable(\n'
+        '    zip(*[[l] * len(xs) for l, xs in by_label.items()])))\n'
+        'print(sorted_order[-2:], inter[-1], len(inter))',
+        ["['Neu', 'Neu'] Neu 6", "['Pos', 'Pos'] Pos 6", "['Neu', 'Neu'] Pos 6", "['Neu', 'Neu'] Neu 3"], 0,
+        "zip takes one label from each group per round.",
+        "Sorted-by-label shots end with two Neutral examples, the worst case for recency bias. Round-robin interleaving (Pos, Neg, Neu, Pos, Neg, Neu) spreads the labels, but some label is still last every time. So the course goes further: retrieve shots per query by similarity, balance labels, and test several orders.",
+        topic="icl", level=3),
+    tf("With top-p = 0.1, sampling is close to greedy even at temperature 1.0, because the smallest set of tokens whose probabilities add up to 0.1 is almost always just the top token.", True,
+       "How likely is the top token to be below 10%?",
+       "Top-p keeps the smallest set of most-likely tokens whose cumulative probability reaches p. The top token alone almost always has at least 10%, so the set is one token and the 'sample' is the argmax. That is why a very low top-p kills diversity just like temperature 0.",
+       topic="prompt-design", level=3),
+    mcq("A validate-and-repair loop runs at temperature 0. On failure it re-sends the exact same prompt, up to 3 times. Almost every failure fails all 3 attempts. Why?",
+        ["At temperature 0 the same prompt gives the same output, so the retries repeat the error; the re-prompt must include the specific validation error",
+         "3 retries are too few; raise the cap to 10",
+         "Temperature 0 makes the model ignore the schema",
+         "The validator is too strict; drop the enum check"], 0,
+        "What changes between attempt 1 and attempt 2?",
+        "A retry only helps if something differs. Greedy decoding on an identical prompt reproduces the identical bad output. The course's loop appends the exact error ('sentiment must be one of Positive, Negative, Neutral; got Neutral/Positive'), which changes the input and repairs far better than 'try again'.",
+        diagram="""
+generate -> validate --ok--> use it
+              | fail
+              v
+   re-prompt WITH the error text
+   (attempt < 3) --> generate
+   (attempt = 3) --> fallback
+""",
+        topic="structured-output", level=3),
+    out('p_fail, MAX = 0.2, 3\n'
+        'expected_calls = sum(p_fail ** k for k in range(MAX))\n'
+        'fallback = p_fail ** MAX\n'
+        'print(round(expected_calls, 2), round(fallback, 3))',
+        ["1.24 0.008", "1.25 0.008", "1.24 0.04", "3 0.008"], 0,
+        "Call 2 happens only if call 1 fails; call 3 only if both fail.",
+        "Expected calls = 1 + 0.2 + 0.04 = 1.24 (assuming independent attempts that each pass with 0.8). The fallback runs only if all 3 fail: 0.2^3 = 0.008, so 0.8% of requests. This is the course's point that the loop costs latency only on failures.",
+        topic="structured-output", level=3),
+    mcq("An engineer tweaks the support prompt to fix wrong answers on warranty tickets. Next week, refund-ticket accuracy has dropped from 91% to 78% and nobody noticed. Which practice would have caught it before release?",
+        ["A versioned prompt with a regression eval over a golden set covering every ticket type, run in CI on each prompt change",
+         "Raising the temperature so the model is more flexible",
+         "Adding more instructions to the prompt for refunds",
+         "Testing the new prompt on the five warranty tickets that motivated the change"], 0,
+        "The fix was tested only where it was meant to help.",
+        "Prompt changes have side effects across inputs, just like code changes. A golden set spanning all intents, scored per version, shows that refund accuracy fell before shipping. Testing only the motivating examples is the 'it works on my machine' of prompting.",
+        analogy="It is a pull request tested only against the bug report, with the rest of the test suite skipped.",
+        topic="chaining", level=3),
+    mcq("Match each scenario to a technique. (1) Turn a 40-page contract into a summary, then extract obligations as JSON, then draft a risk memo. (2) 'Compare the leave policies of our India and UK offices.' (3) Route 20 intents, half of them cheap FAQs, to the right handler.",
+        ["(1) prompt chaining with a gate, (2) query decomposition, (3) routing",
+         "(1) routing, (2) prompt chaining, (3) query decomposition",
+         "(1) ReAct, (2) self-consistency, (3) Tree of Thought",
+         "(1) query decomposition, (2) routing, (3) prompt chaining"], 0,
+        "Fixed sequence, split one question, pick a path.",
+        "A fixed sequence of single-job steps is a chain (gate the JSON before the memo). A question with independent parts ('India' and 'UK') is decomposed into sub-questions, each answered, then recombined. Many intents with different costs need a router in front. Naming the pattern per stage is how the end-sem pipeline question is marked.",
+        topic="chaining", level=3),
+    fill("Self-consistency with N = 5: the 1,000-token prompt is prefilled once and shared by all samples (prefix caching), and each sample writes 400 output tokens. Total tokens processed = ____.", "3000",
+         "Count the shared prompt once, then add every sample's output.",
+         "1,000 (shared prefill) + 5 x 400 (outputs) = 3,000. Without sharing it would be 5 x 1,400 = 7,000. Output tokens still scale with N, so long reasoning paths dominate the cost of self-consistency.",
+         topic="tot-sc", level=3),
+    mcq("A chat feature must answer within 5 s. One CoT sample takes 1.5 s; the provider allows only 4 concurrent requests per user. The team wants self-consistency with N = 10. What happens, and what is the better design?",
+        ["10 samples need 3 waves of 4 = about 4.5 s plus overhead, leaving no headroom; sample a few, stop early once the answers agree, and only draw more when they disagree",
+         "Parallel sampling makes 10 samples take 1.5 s, so N = 10 is free",
+         "Latency is 10 x 1.5 = 15 s no matter what, so drop the idea",
+         "Run the 10 samples at temperature 0 so they finish faster"], 0,
+        "ceil(10 / 4) rounds of 1.5 s each.",
+        "With 4 concurrent slots, 10 samples need ceil(10/4) = 3 waves = 4.5 s before the vote, too close to a 5 s budget. Adaptive (early-stopping) self-consistency samples a small batch and stops when a clear majority forms, spending more samples only on the hard, disagreeing questions. Temperature 0 does not speed anything up and breaks the vote.",
+        diagram="""
+slots:  [1][2][3][4]   wave 1  0.0-1.5 s
+        [5][6][7][8]   wave 2  1.5-3.0 s
+        [9][10]        wave 3  3.0-4.5 s
+vote + render ......... > 4.5 s   (budget 5 s)
+""",
+        topic="tot-sc", level=4),
+    out('from collections import Counter\n'
+        'stream = ["7", "9", "7", "7", "9", "7", "8", "7"]   # answers as sampled\n'
+        'votes, used = Counter(), 0\n'
+        'for a in stream:\n'
+        '    votes[a] += 1; used += 1\n'
+        '    if votes[a] == 3:\n'
+        '        break\n'
+        'print(a, used, len(stream) - used)',
+        ["7 4 4", "7 6 2", "7 8 0", "9 5 3"], 0,
+        "Stop the moment any answer reaches 3 votes.",
+        "Answers 7, 9, 7, 7: the 4th sample gives '7' its third vote, so the loop stops after 4 samples and saves 4. Same answer as the full 8-sample vote at half the cost. Early stopping is how self-consistency fits a latency or token budget.",
+        topic="tot-sc", level=4),
+    mcq("The format line says 'Reply with the label only.' But all 4 shots show answers like 'Label: Positive (confidence: high)'. Most replies copy the shot style and the parser fails. What does this reveal?",
+        ["The shots are the stronger signal: in-context examples define the format the model copies, so they must match the required output exactly",
+         "The model ignores the shots and the instruction is too weak; repeat it 3 times",
+         "The parser is wrong; it should accept anything",
+         "Recency bias: the last shot's label wins"], 0,
+        "Which does the model imitate: what you say or what you show?",
+        "ICL works by pattern completion, so the demonstrated format usually beats a one-line instruction that contradicts it. Keep every shot in the exact target format, the course's 'keep formatting identical' rule, and validate the output. It is a format problem, not a label bias.",
+        topic="icl", level=4),
+    tf("For self-consistency, a higher temperature always improves vote accuracy because it makes the sampled reasoning paths more diverse.", False,
+       "What do very high-temperature paths look like?",
+       "Some diversity is needed (temperature 0 makes every path identical), but too much makes paths incoherent, and wrong or garbled answers start to split or outvote the right one. Accuracy rises from temperature 0, peaks at a moderate value, then falls. Tune it on a dev set.",
+       topic="tot-sc", level=4),
+    mcq("A team calls their model through a 'latest' alias. Prompts are versioned and passed regression evals last month. This week, JSON outputs start wrapping in Markdown code fences and the parser breaks, with no prompt change. What is the root cause and the fix?",
+        ["The model behind the alias changed; pin the model version and sampling settings with the prompt version, and rerun the regression eval when either changes",
+         "Prompt versioning does not work for LLMs; go back to one mega-prompt",
+         "Temperature drifted upward on its own; set it again",
+         "The golden set was too large; shrink it so it runs faster"], 0,
+        "The prompt did not change. What else is part of the 'build'?",
+        "Behaviour = prompt x model x settings. A floating alias swaps the model under you, so your passing eval no longer describes production. Treat (prompt version, model id, parameters) as one release, log it with every call, and keep a tolerant L1 parser (strip code fences) as defence in depth.",
+        diagram="""
+release = prompt v12 + model id (pinned) + T, top-p
+            |              |
+   change either --> rerun golden set --> ship
+""",
+        topic="chaining", level=4),
+    mcq("A ticket-creation flow: generate JSON -> call create_ticket(json) -> validate the response; if validation fails, retry from the top (max 3). Support finds 2-3 duplicate tickets for some users. What is the flaw?",
+        ["The side effect sits inside the retry loop before validation; validate first, then run the side effect once (with an idempotency key)",
+         "The retry cap is too high; set it to 1",
+         "Constrained decoding would have prevented duplicates",
+         "The validator should be an LLM judge instead of code"], 0,
+        "What has already happened in the world when the check fails?",
+        "Each retry re-ran create_ticket, so every failed attempt left a real ticket behind. The course's gate rule: checks come before side effects, and a failing check never triggers downstream actions. Validate the generated JSON (L1-L3), then call the API once; an idempotency key makes an accidental repeat harmless.",
+        analogy="Like charging the card before checking the form, then charging it again on every 'please fix your form' resubmit.",
+        diagram="""
+BAD : gen -> create_ticket -> check -X-> retry (again!)
+GOOD: gen -> check -X-> repair (no side effects)
+              | ok
+              v
+         create_ticket (once, idempotency key)
+""",
+        topic="structured-output", level=4),
+    out('import numpy as np\n'
+        'logits = np.array([3.0, 2.0, 1.0, 0.5, 0.0])\n'
+        'def nucleus(T, p=0.9):\n'
+        '    pr = np.exp(logits / T); pr /= pr.sum()\n'
+        '    c = np.cumsum(np.sort(pr)[::-1])\n'
+        '    return int(np.searchsorted(c, p) + 1), round(float(pr.max()), 2)\n'
+        'print(nucleus(0.3), nucleus(1.0), nucleus(1.5))',
+        ["(1, 0.96) (3, 0.61) (4, 0.48)", "(5, 0.96) (3, 0.61) (1, 0.48)", "(3, 0.61) (3, 0.61) (3, 0.61)", "(1, 0.96) (2, 0.61) (3, 0.48)"], 0,
+        "Temperature is applied first; top-p then cuts the sharpened or flattened list.",
+        "With the same top-p = 0.9 the candidate set has 1 token at T = 0.3, 3 at T = 1.0 and 4 at T = 1.5. Temperature and top-p are not independent knobs: temperature reshapes the distribution and top-p then cuts it. For extraction, low T alone already makes top-p irrelevant; for ideation, raising T widens the nucleus.",
+        topic="prompt-design", level=4),
+    mcq("A text-to-SQL feature uses self-consistency: 7 sampled queries, majority vote on the SQL string. Agreement is almost always 1/7, even when most queries are correct. What is the best fix?",
+        ["Execute each query (read-only, sandboxed) and vote on the result sets, since equivalent SQL can be written many ways",
+         "Lower the temperature to 0 so the strings match",
+         "Vote on the first 20 characters of each query",
+         "Replace self-consistency with zero-shot CoT"], 0,
+        "What does 'same answer' mean for a program?",
+        "Majority vote needs a canonical final answer. Free-form outputs like SQL or code differ textually while being equivalent (aliases, join order, whitespace). Execute them and vote on the result (execution-based voting), or normalise the output first. Temperature 0 makes agreement trivial but removes the diversity the vote needs.",
+        topic="tot-sc", level=4),
+    out('from math import comb\n'
+        'def majority(p, N):          # P(correct answer gets > N/2 votes)\n'
+        '    need = N // 2 + 1\n'
+        '    return round(sum(comb(N, k) * p**k * (1 - p)**(N - k)\n'
+        '                     for k in range(need, N + 1)), 2)\n'
+        'print([majority(0.6, n) for n in (1, 5, 9)],\n'
+        '      [majority(0.4, n) for n in (1, 5, 9)])',
+        ["[0.6, 0.68, 0.73] [0.4, 0.32, 0.27]", "[0.6, 0.68, 0.73] [0.4, 0.48, 0.55]", "[0.6, 0.6, 0.6] [0.4, 0.4, 0.4]", "[0.6, 0.78, 0.9] [0.4, 0.32, 0.27]"], 0,
+        "Majority voting amplifies whichever side is above 50%.",
+        "Worst case (all wrong paths agree), each path independently right with p. At p = 0.6, voting lifts accuracy 0.60 -> 0.68 -> 0.73 as N grows; at p = 0.4 it drags it down 0.40 -> 0.32 -> 0.27. Self-consistency sharpens what the model already tends to believe, which is why it cannot fix a systematic misconception.",
+        topic="tot-sc", level=4),
+    fill("A 3-stage prompt chain: each stage succeeds with probability 0.9. A code gate after each stage catches every failure and allows one independent retry. End-to-end success rate, to two decimals = ____.", "0.97",
+         "Per stage: 1 - (chance both attempts fail). Then multiply the stages.",
+         "One stage with a retry fails only if both attempts fail: 1 - 0.1^2 = 0.99. Three stages: 0.99^3 = 0.970. Without gates it is 0.9^3 = 0.73. Gates plus capped retries are what make many small steps more reliable than they look, and a gate that never catches errors adds nothing.",
+         topic="chaining", level=4),
     # -- end --
 ]
