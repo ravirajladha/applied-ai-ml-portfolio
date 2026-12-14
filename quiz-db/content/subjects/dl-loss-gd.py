@@ -868,4 +868,223 @@ QUESTIONS = [
         "Each loss references its whole autograd graph and the activations it saved. Adding it to a running total links all those graphs together, so none can be freed. .item() gives a plain Python float. It's a classic 'memory leak' that only shows up after hundreds of steps.",
         analogy="Like caching whole request objects (with their DB connections) when you only needed the status code.",
         topic="training-loop", level=4),
+
+    # ------------------------------------------- round 3 type mix (14-Dec-2026)
+    tf("A lower loss value means the model's predictions are, on the whole, closer to the true answers.",
+       True,
+       "Loss is an error score. Is a high or a low score good?",
+       "A loss function turns 'how wrong were we?' into one number, and training tries to push it down. Zero would mean perfect predictions on that data. The catch: a low TRAINING loss only says the model fits the data it saw; you still need a validation loss to know it generalises.",
+       analogy="Like a golf score or a page's error count in monitoring: lower is better, and the goal is to drive it down.",
+       topic="loss-regression", level=1),
+    mcq("You are building a spam filter: each email is either spam (1) or not spam (0). Which loss is the standard choice?",
+        ["Binary cross-entropy (in PyTorch: nn.BCEWithLogitsLoss on one raw output)",
+         "Mean squared error on the 0/1 label",
+         "Mean absolute error on the 0/1 label",
+         "Huber loss"], 0,
+        "Two possible answers, and the model outputs a probability for one of them.",
+        "Yes/no tasks use binary cross-entropy: it heavily punishes confident wrong answers (saying 0.99 'not spam' for a spam email). MSE/MAE/Huber are for predicting numbers like prices; on a sigmoid they give tiny gradients exactly when the model is confidently wrong.",
+        topic="loss-classification", level=1),
+    mcq("In 'mini-batch gradient descent', what is a mini-batch?",
+        ["A small group of training examples (say 32 or 64) whose average loss gives one gradient step",
+         "A smaller copy of the model used for testing",
+         "The single hardest example in the dataset",
+         "The last few epochs of training, when the learning rate is small"], 0,
+        "Think of how many examples go into ONE update.",
+        "Instead of using all the data (slow) or one example (very noisy) per step, you take a handful, average their losses, backprop once and update. In PyTorch, DataLoader(batch_size=32) hands you these mini-batches. 'SGD' in practice almost always means mini-batch SGD.",
+        topic="gd-variants", level=1),
+    fill("When gradients become huge, weights jump wildly and the loss shoots up to inf or NaN. These are called ____ gradients.",
+         "exploding",
+         "The opposite of 'vanishing'.",
+         "Exploding gradients usually come from a too-high learning rate, deep or recurrent networks multiplying many large factors, or a bad batch. The standard guard is gradient clipping (clip_grad_norm_), plus a lower lr or warmup.",
+         topic="grad-clipping", level=1),
+    mcq("Which learning-rate problem does this training-loss curve show?",
+        ["The learning rate is too high: each step overshoots the minimum, so the loss bounces and climbs",
+         "The learning rate is too low: training is just slow",
+         "The model has converged and training should stop",
+         "The batch size is too large"], 0,
+        "A healthy curve trends down. This one zig-zags and trends UP.",
+        "Overshooting: the step is so big it jumps past the valley floor to a higher point on the other side, again and again. Next comes inf/NaN. Fix: cut the lr (try 3x-10x smaller), add warmup, or clip gradients. Too LOW an lr looks the opposite: a smooth, painfully slow decline.",
+        diagram="""
+ loss
+  |                    /\\  /
+  |          /\\   /\\  /  \\/
+  |    /\\   /  \\_/  \\/
+  |   /  \\_/
+  | \\/
+  +--------------------------> step
+""",
+        topic="gd-update", level=2),
+    fill("For a 3-class classifier (cat / dog / bird) whose model outputs one raw score (logit) per class, the standard PyTorch loss is nn.____.",
+         "CrossEntropyLoss",
+         "Multi-class, one correct class per example.",
+         "nn.CrossEntropyLoss takes logits of shape (N, 3) and integer class indices of shape (N,). It applies log-softmax itself, so the model's last layer must NOT have a softmax.",
+         topic="loss-classification", level=2),
+    fill("For binary classification where the model outputs ONE raw logit (no sigmoid), the numerically stable PyTorch loss is nn.____.",
+         "BCEWithLogitsLoss",
+         "Binary cross-entropy that takes logits.",
+         "BCEWithLogitsLoss = sigmoid + BCE fused with the log-sum-exp trick, so a logit of 200 doesn't turn into log(0). nn.BCELoss needs probabilities and is the less stable option.",
+         topic="numerics", level=2),
+    tf("Training loss keeps falling, but after epoch 10 the validation loss starts rising. This is a sign of overfitting.",
+       True,
+       "Which of the two curves tells you about unseen data?",
+       "The model is memorising the training set (training loss keeps dropping) while getting worse on data it hasn't seen (validation loss rises). Usual fixes: keep the checkpoint from the validation minimum (early stopping), more data or augmentation, weight decay, dropout, a smaller model.",
+       diagram="""
+ loss
+  | \\
+  |  \\         ___----  validation
+  |   \\___----
+  |    \\____
+  |         \\______    training
+  +----------|-------------> epoch
+            ~10 (best checkpoint)
+""",
+       analogy="Like code that passes every unit test because the tests were hard-coded into it, then fails in staging.",
+       topic="training-loop", level=2),
+    mcq("You predict daily sales. A miss of 20 units is much worse for the business than two misses of 10 units each, and the data has no crazy outliers. Which loss matches that?",
+        ["MSE: squaring makes one 20-unit miss cost 400, more than two 10-unit misses (100 + 100)",
+         "MAE: it treats one 20-unit miss and two 10-unit misses the same",
+         "Cross-entropy, because sales are counts",
+         "Accuracy, rounded to the nearest unit"], 0,
+        "Compute both losses for one miss of 20 vs two misses of 10.",
+        "MSE: 20^2 = 400 vs 10^2 + 10^2 = 200, so it punishes the big miss twice as hard. MAE: 20 vs 10 + 10, a tie. Choosing a loss is choosing what 'bad' means for the business. MSE's dislike of big errors is the same reason outliers hurt it, which is why the 'no outliers' condition matters.",
+        topic="loss-regression", level=2),
+    fill("The PyTorch function that rescales ALL gradients together so their combined norm is at most max_norm is torch.nn.utils.____.",
+         "clip_grad_norm_",
+         "Clip by norm, in place (trailing underscore).",
+         "Call it after loss.backward() and before optimizer.step(). It keeps the gradient's direction and only shrinks its length. Its sibling clip_grad_value_ clamps each element separately, which can change the direction.",
+         topic="grad-clipping", level=2),
+    mcq("A fraud dataset is 1% fraud. Your BCE-trained model learns to say 'not fraud' for everything, and the loss still looks low. Which loss option is designed for this?",
+        ["nn.BCEWithLogitsLoss(pos_weight=...) to make each positive (fraud) example count more",
+         "reduction='sum' instead of 'mean'",
+         "ignore_index=-100",
+         "Switching to nn.MSELoss"], 0,
+        "You want the rare class to 'weigh' more in the loss.",
+        "pos_weight multiplies the loss of positive examples (a common start is negatives/positives, about 99 here), so missing fraud costs as much as the 99 easy negatives. reduction='sum' scales every example equally, and ignore_index is a CrossEntropyLoss option for skipping positions. Also judge the model by precision/recall, not accuracy.",
+        analogy="Like alerting: one missed outage should page louder than 99 healthy health-checks.",
+        topic="loss-options", level=2),
+    tf("Gradient clipping goes after loss.backward() and before optimizer.step().",
+       True,
+       "Clipping needs gradients to exist, and must happen before they are used.",
+       "backward() fills .grad, clipping shrinks it, step() uses it. Clip before backward and there's nothing to clip (or last step's leftovers); clip after step and the oversized update has already happened.",
+       code="import torch\nimport torch.nn as nn\ntorch.manual_seed(0)\nmodel = nn.Linear(3, 1)\nopt = torch.optim.SGD(model.parameters(), lr=0.1)\nx, y = torch.randn(8, 3), torch.randn(8, 1)\nopt.zero_grad()\nloss = nn.MSELoss()(model(x), y)\nloss.backward()\ntorch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)\nopt.step()",
+       topic="grad-clipping", level=2),
+    mcq("Why do nn.CrossEntropyLoss and nn.BCEWithLogitsLoss take raw logits instead of probabilities?",
+        ["Working from logits lets them compute log-softmax / log-sigmoid in one stable step (log-sum-exp), so large logits never become log(0) = -inf, and the gradient stays the clean p - y",
+         "Probabilities are slower to store in memory",
+         "Logits are always between 0 and 1, so they are safer",
+         "It's only a naming convention; passing probabilities gives the same loss"], 0,
+        "What happens to softmax(30, 0) in float32 before you take its log?",
+        "softmax then log in two steps can round a tiny probability to 0, and log(0) = -inf, then NaN gradients. Fused log-softmax computes z - logsumexp(z) without ever forming that probability. Passing probabilities is NOT harmless: CrossEntropyLoss would softmax them again (double softmax), squashing the loss and the gradients.",
+        topic="numerics", level=3),
+    fill("A point where the gradient is zero but the loss curves UP in some directions and DOWN in others is called a ____ point.",
+         "saddle",
+         "Shaped like something you sit on while riding a horse.",
+         "At a saddle point the gradient is zero, so plain GD slows to a crawl, yet it isn't a minimum. In networks with millions of weights, most zero-gradient points are saddles, not bad local minima. Mini-batch noise and momentum help roll off them.",
+       diagram="""
+   down this way      up this way
+        \\                 /
+         \\___   ___   ___/
+             \\_/   \\_/
+              saddle point
+   (min along one axis, max along the other)
+""",
+         topic="landscape", level=3),
+    mcq("Your loss is nan on the VERY FIRST batch, before optimizer.step() has run even once. Which cause is most likely?",
+        ["The forward pass itself: NaN/inf in the input data or labels, or a hand-written loss doing log(0) or dividing by zero",
+         "The learning rate is too high",
+         "Momentum has built up too much speed",
+         "The learning-rate schedule decayed too fast"], 0,
+        "No update has happened yet, so can the lr be to blame?",
+        "lr, momentum and schedules only act through updates; with zero updates, a NaN must come from the data or the math of the forward/loss. Check torch.isnan(x).any() on a batch, and look for log(p) or division by a std of 0. A NaN that appears after thousands of steps, following a spike, points to lr / exploding gradients instead.",
+        topic="training-loop", level=3),
+    fill("torch.optim.lr_scheduler.____ lowers the learning rate only when a monitored metric (such as validation loss) stops improving for a while.",
+         "ReduceLROnPlateau",
+         "'Plateau' = the flat part of a curve.",
+         "Unlike StepLR or cosine, which follow a fixed timetable, it reacts to the metric: call scheduler.step(val_loss) and after `patience` epochs with no improvement it multiplies the lr by `factor` (0.1 by default).",
+         topic="lr-schedules", level=3),
+    mcq("A photo can be tagged with several labels at once ('beach', 'sunset', 'people'). Which loss setup fits?",
+        ["One logit per label with nn.BCEWithLogitsLoss: an independent yes/no for each label",
+         "nn.CrossEntropyLoss over the labels, with a softmax",
+         "nn.MSELoss on the label indices",
+         "nn.CrossEntropyLoss with ignore_index for the extra labels"], 0,
+        "Softmax probabilities must add up to 1. Can 'beach' AND 'sunset' both be 0.9?",
+        "Multi-label = several independent binary questions, so use one sigmoid per label (BCEWithLogitsLoss with a multi-hot float target). CrossEntropyLoss's softmax makes the labels compete for a probability total of 1, which suits exactly-one-class problems (multi-class), not multi-label.",
+        topic="loss-classification", level=3),
+    mcq("Why is pure SGD with batch size 1 usually SLOWER per epoch on a GPU than mini-batches of 64, even though each step does less work?",
+        ["A GPU is built to process many examples in parallel; batch 1 leaves most of it idle and pays the per-step overhead (kernel launches, optimizer step) 64x as often",
+         "Batch size 1 uses more memory than batch size 64",
+         "PyTorch does not allow batch size 1 on a GPU",
+         "Batch size 1 always diverges"], 0,
+        "Count the optimizer steps per epoch, and think about how a GPU likes its work.",
+        "Per-step cost stays almost flat from batch 1 to batch 64 (the matrix multiply just gets wider), so 64x more steps is close to 64x more time. Mini-batches use the hardware's parallelism and still keep some helpful gradient noise.",
+        analogy="Like inserting 10,000 rows one INSERT at a time versus batched inserts: the per-call overhead dominates.",
+        topic="gd-variants", level=3),
+    mcq("Which learning-rate schedule produced this training-loss curve?",
+        ["Step decay (e.g. MultiStepLR at epochs 30 and 60): each sudden drop is the moment the lr was cut",
+         "A constant learning rate",
+         "Warmup only",
+         "Gradient clipping switching on and off"], 0,
+        "Smooth curves come from smooth schedules. These drops are sudden.",
+        "With a big lr the model bounces around a valley; cutting the lr 10x lets it settle into the floor, so the loss drops in steps right at the milestones. Cosine gives a smooth bend instead, and a constant lr gives one long flattening curve with no cliffs.",
+       diagram="""
+ loss
+  |\\
+  | \\___________
+  |             |
+  |             \\__________
+  |                        |
+  |                        \\_______
+  +------------|-----------|---------> epoch
+              30          60
+""",
+         topic="lr-schedules", level=3),
+    mcq("You clip with clip_grad_norm_(params, max_norm=1.0) and log its return value. It reads 50-200 on almost EVERY step for the whole run. What does that tell you?",
+        ["Clipping fires every step, so every update has length lr x 1: it has quietly become normalised-gradient descent, usually hiding a too-high lr or a badly scaled loss",
+         "Everything is fine; clipping is working as designed",
+         "The gradients are vanishing",
+         "The returned value is the clipped norm, so the clipping failed"], 0,
+        "Clipping is meant as a seatbelt for rare spikes. What if it's ALWAYS engaged?",
+        "clip_grad_norm_ returns the norm BEFORE clipping. Healthy runs clip occasionally (spikes); constant clipping means the gradient's size no longer affects the step at all, so the lr and the loss scale deserve a look (e.g. reduction='sum', unscaled AMP gradients, or lr too high). In interviews: 'log the grad norm' is the expected follow-up to 'I added clipping'.",
+        diagram="""
+ grad norm (pre-clip, log scale)
+ 200 |  *  * ** *  ** * *  *   <- always clipped
+   1 |------------------------- max_norm
+     | healthy run: mostly below, rare spikes above
+     +---------------------------> step
+""",
+        topic="grad-clipping", level=4),
+    tf("With Adam, multiplying the loss by 100 (for example by switching reduction from 'mean' to 'sum') barely changes the parameter updates, while with plain SGD it makes every update 100x larger.",
+       True,
+       "Adam divides the running mean of g by the square root of the running mean of g^2.",
+       "Scaling g by c scales m by c and sqrt(v) by c, so m / sqrt(v) is unchanged (only eps breaks the tie). SGD's step is lr * g, so it grows 100x. That's why a loss-scale bug can be invisible with Adam and explode with SGD, and why Adam's lr is roughly 'how far each weight moves', not 'how far relative to the gradient'.",
+       topic="optimizers", level=4),
+    fill("log(sum(exp(z))) overflows for z = [1000, 1000]. Stable code first subtracts the ____ of z, computes the sum of exps, then adds it back.",
+         "max",
+         "Shift so that the largest exponent becomes exp(0) = 1.",
+         "logsumexp(z) = m + log(sum(exp(z - m))) with m = max(z). Every exponent is now <= 0, so nothing overflows, and at least one term is 1, so the log never sees 0. torch.logsumexp, log_softmax and CrossEntropyLoss all do this internally.",
+         topic="numerics", level=4),
+    mcq("You resume a fine-tuning run (AdamW + warmup-cosine) from a checkpoint where you saved only model.state_dict(). The loss jumps up sharply and recovers slowly. Most likely reason?",
+        ["The optimizer's moment estimates and the scheduler's position were lost: Adam restarts its running averages from zero and the lr schedule restarts at step 0; save and load optimizer.state_dict() and scheduler.state_dict() too",
+         "The model weights were corrupted on save",
+         "state_dict() does not include the biases",
+         "Resuming always causes a jump that cannot be avoided"], 0,
+        "What state, besides the weights, changes every step during training?",
+        "Adam's exp_avg / exp_avg_sq and the scheduler's step counter are training state. Lose them and training sees fresh, badly calibrated moment estimates, and possibly the peak lr again. A proper checkpoint stores model, optimizer, scheduler, GradScaler (if used), the step/epoch and the RNG state.",
+        analogy="Like restoring a service from a DB backup but dropping the migrations table: the data is there, but the system no longer knows where it was.",
+        topic="training-loop", level=4),
+    tf("In PyTorch 2.6, nn.CrossEntropyLoss accepts class PROBABILITIES as targets (a float tensor with the same shape as the logits) as well as integer class indices.",
+       True,
+       "Think about label smoothing and knowledge distillation: their targets are not single classes.",
+       "Since PyTorch 1.10, a float target of shape (N, C) is treated as a probability distribution, so soft labels, label smoothing done by hand and distillation targets work directly. A one-hot float target gives the same loss as the matching index target. The logits still go in raw; only the target changes form.",
+       topic="numerics", level=4),
+    fill("Calling .backward() on a NON-scalar tensor fails ('grad can be implicitly created only for scalar outputs') unless you pass a ____ argument, the vector in the vector-Jacobian product.",
+         "gradient",
+         "The keyword name of backward()'s first parameter.",
+         "y.backward(gradient=v) computes v^T J, i.e. the gradient of (v * y).sum(). Normal training avoids this by reducing to a scalar loss first (mean/sum), which is the same as using v = ones (or ones/N).",
+         topic="gradients", level=4),
+    fill("AdamW's weight decay is called ____ weight decay because it shrinks the weights directly instead of being added to the gradient (where Adam's per-parameter scaling would distort it).",
+         "decoupled",
+         "It is separated from the gradient-based update.",
+         "Adam(weight_decay=wd) adds wd*w to the gradient, and that term is then divided by sqrt(v), so parameters with large gradients get almost no decay. AdamW does w -= lr*wd*w separately, so every weight decays at the same rate. This is the version transformer recipes use (default wd 0.01).",
+         topic="optimizers", level=4),
 ]

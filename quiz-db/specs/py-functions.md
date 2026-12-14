@@ -81,3 +81,9 @@
 
 ## Source material
 To be added
+
+### Round 3 type mix (14-Dec-2026)
+- Added 41 conceptual questions (26 mcq, 10 tf, 5 fill, no new `out`) so code-output questions drop from 46% to about 38%; levels 6 L1 / 12 L2 / 13 L3 / 10 L4.
+- Favoured the topics with the fewest non-`out` questions: param-kinds (bare `*`, any default order after `*`, why libraries make options keyword-only, `/`, `inspect` parameter kinds), mutable-default (None sentinel, dataclass `default_factory`), passing (strings, pure functions, Pandas `inplace` in a helper, multiprocessing copies), hints-docs (`__doc__`, static checkers, `Callable[...]`, how FastAPI enforces hints).
+- Why/when angles: defaults evaluated at def time (`datetime.now()`), closure factories and which late-binding fixes work, closures keeping a model alive, decorator factories (`@retry(times=3)`), generators vs return, lambda limits, `partial` keyword overrides, kwargs order, comprehension scope inside a class body, decorators halving usable recursion depth.
+- ML-code angles: loss function passed as an argument, `partial` for optimizer hyperparameters, `collate_fn` input, timing a GPU step in a decorator (CUDA async), early stopping via a `should_stop` flag, `*args/**kwargs` forwarding in subclasses.

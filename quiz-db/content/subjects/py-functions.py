@@ -1457,4 +1457,390 @@ QUESTIONS += [
        "The once-only evaluation that causes the mutable default trap is exactly what a memo needs. The leading underscore signals 'don't pass this'. "
        "Its downsides: the cache never shrinks, it's shared by every caller and thread, and a caller can pass their own dict by accident. functools.cache gives the same effect with clearer intent and cache_clear().",
        topic="mutable-default", level=4),
+
+    # ---------------- Round 3 type mix (conceptual mcq / tf / fill) ----------------
+    fill("A function's docstring is stored on the function object as `func.____`, which is what `help(func)` reads.",
+         "__doc__",
+         "Double underscores on both sides, like __name__.",
+         "The first string literal in the body becomes `func.__doc__`. help(), IDE tooltips and documentation generators all read this attribute, "
+         "which is why a docstring is more useful than a # comment: a comment is thrown away when the code is compiled.",
+         topic="hints-docs", level=1),
+    tf("You can put functions in a list and loop over it, calling each one, e.g. `for step in [clean, tokenize, pad]: data = step(data)`.", True,
+       "Functions are values, just like numbers and strings.",
+       "A function is an ordinary object, so it can sit in a list, a dict or a variable. Looping over a list of steps is how simple data pipelines "
+       "(and sklearn's Pipeline idea) are built: change the list, change the pipeline, without touching the loop.",
+       analogy="Like an array of middleware functions in Express that a request passes through one by one.",
+       topic="first-class", level=1),
+    mcq("Why would you give a parameter a default value, as in `def train(data, epochs=10):`?",
+        ["So callers can leave that argument out and get a sensible value",
+         "So the parameter can never be changed by the caller",
+         "So Python checks that epochs is always an int",
+         "So the function runs faster"], 0,
+        "What happens when you call train(data) with only one argument?",
+        "A default makes an argument optional: train(data) uses 10, train(data, epochs=50) overrides it. "
+        "It does not lock the value or check its type. Good defaults keep the common call short while leaving every knob available.",
+        topic="arguments", level=1),
+    tf("Inside `def shout(s):`, the line `s = s.upper()` also changes the string the caller passed in.", False,
+       "Can a string ever be changed in place?",
+       "Strings are immutable, so s.upper() builds a NEW string, and `s = ...` only points the local name s at it. The caller's variable "
+       "still refers to the original. To get the new value out, the function must `return s` and the caller must use it.",
+       diagram="""
+ caller: word --> "hi"
+ shout:  s ------^        (s starts on the same object)
+ after s = s.upper():
+ caller: word --> "hi"
+ shout:  s -----> "HI"    (only the local name moved)
+""",
+       topic="passing", level=1),
+    mcq("What is the main reason to move a block of code into its own function?",
+        ["To give it a name and reuse it in many places instead of copying the lines",
+         "Because Python runs code faster inside functions, so every line should be in one",
+         "Because variables outside functions are not allowed",
+         "To make the code run in parallel"], 0,
+        "Think about what happens when you find a bug in copied code.",
+        "A function names a job (`clean_text`) and lets you reuse it. Fix a bug once and every caller gets the fix; copy-pasted blocks drift apart. "
+        "Small named functions are also easy to test on their own, the same reason you split a large controller into services.",
+        topic="def-return", level=1),
+    tf("The names `args` and `kwargs` are required: `def f(*items, **options):` would be a SyntaxError.", False,
+       "Which part is the real syntax: the stars or the words?",
+       "Only the `*` and `**` matter. args and kwargs are just a convention every Python developer recognises, so stick to them unless a "
+       "clearer name helps, e.g. `def concat(*tensors)` or `def build(**layer_options)`.",
+       topic="args-kwargs", level=1),
+    mcq("In `def fit(X, y, *, epochs=10, lr=0.01):`, what does the bare `*` do?",
+        ["Makes epochs and lr keyword-only: `fit(X, y, 5)` is a TypeError, `fit(X, y, epochs=5)` works",
+         "Collects extra positional arguments into a tuple called *",
+         "Makes X and y optional",
+         "Marks epochs and lr as private parameters"], 0,
+        "A bare star is like *args with no name to collect into.",
+        "Everything after a bare `*` must be passed by name. There is no tuple to catch extra positionals, so `fit(X, y, 5)` raises TypeError. "
+        "It forces readable calls: `fit(X, y, 5, 0.1)` hides which number is which; `fit(X, y, epochs=5, lr=0.1)` doesn't.",
+        diagram="""
+ def fit(X, y, *, epochs=10, lr=0.01)
+         \\___/    \\______________/
+       positional   keyword-only
+       or keyword   (name required)
+""",
+        topic="param-kinds", level=2),
+    tf("`def f(*, a=1, b):` is a SyntaxError, just like `def f(a=1, b):`, because a parameter without a default follows one with a default.", False,
+       "Why does the order rule exist for positional parameters at all?",
+       "For positional parameters the rule prevents ambiguity: in f(5), which slot gets 5? Keyword-only parameters are always matched by name, "
+       "so there's no ambiguity and any mix of defaults is allowed. `f(b=2)` returns a=1, b=2. Libraries use this to keep related options together.",
+       topic="param-kinds", level=2),
+    tf("With `def add_tag(tag, tags=None):` followed by `if tags is None: tags = []`, each call that omits `tags` gets a brand-new list.", True,
+       "When does the line `tags = []` run: at def time or at call time?",
+       "The default None is evaluated once, but None is immutable so sharing it is harmless. The `tags = []` line is in the body, so it runs on every call "
+       "that needs it and builds a fresh list. That is the standard fix for the mutable default trap.",
+       topic="mutable-default", level=2),
+    mcq("`def area(r: float) -> float:` has type hints. Which tool actually checks that callers pass floats?",
+        ["A separate static checker such as mypy or pyright (or your IDE), before the code runs",
+         "The Python interpreter, every time area is called",
+         "The interpreter, but only when the file is imported",
+         "Nothing can check them; hints are only comments"], 0,
+        "Does Python itself stop `area(\"5\")` from running?",
+        "CPython stores hints but never enforces them. Static checkers read them and flag `area(\"5\")` in the editor or in CI. "
+        "That's the TypeScript model: types are checked by a tool before running, then thrown away at runtime.",
+        analogy="Like TypeScript: tsc checks the types, but the emitted JavaScript runs without them.",
+        topic="hints-docs", level=2),
+    mcq("`double = make_multiplier(2)` and `triple = make_multiplier(3)` both return the same inner function `def mul(x): return x * k`. Why does `double(5)` still give 10 after triple is made?",
+        ["Each call of make_multiplier creates a new scope, so each inner function closes over its own k",
+         "Python copies the value of k into the inner function's code when it is compiled",
+         "triple overwrote k, so double(5) actually gives 15",
+         "Inner functions can't see outer variables; k is read from the global scope"], 0,
+        "How many times did the body of make_multiplier run?",
+        "Every call runs the outer body again and creates a fresh k, and the inner function returned from that call keeps a link to that k. "
+        "Two calls, two separate k's. That's why closure factories are a cheap way to make configured functions.",
+        diagram="""
+ make_multiplier(2) -> scope A: k=2 <-- double
+ make_multiplier(3) -> scope B: k=3 <-- triple
+""",
+        topic="closures", level=2),
+    mcq("Why does a general-purpose decorator's wrapper usually take `(*args, **kwargs)` and call `func(*args, **kwargs)`?",
+        ["So the same decorator works on functions with any signature, passing every argument through unchanged",
+         "Because Python requires every wrapper to use exactly those names",
+         "To make all of the decorated function's arguments optional",
+         "So the decorator can run the function twice"], 0,
+        "Think of decorating both `train(model)` and `evaluate(model, data, k=5)`.",
+        "The wrapper doesn't know what the wrapped function needs, so it accepts anything and forwards it. A wrapper written as `def wrapper(x):` "
+        "would break as soon as you decorate a function with two parameters or keyword arguments.",
+        analogy="Like a reverse proxy that forwards whatever request it gets to the real server without parsing the body.",
+        topic="decorators", level=2),
+    mcq("Which problem is recursion the most natural fit for?",
+        ["Walking tree-shaped data such as nested JSON, a folder tree or a parse tree",
+         "Adding up a flat list of a million numbers",
+         "Reading a file line by line",
+         "Looping exactly ten times"], 0,
+        "Look for data that contains smaller copies of itself.",
+        "A folder contains folders; a JSON object contains objects. The function for the whole is the same as the function for each part, so a "
+        "recursive call per child is short and clear. For flat sequences a loop is simpler and avoids the recursion depth limit.",
+        diagram="""
+ walk(root)
+  |-- walk(a)
+  |     |-- walk(a1)   <- leaf: base case
+  |-- walk(b)          <- leaf: base case
+""",
+        topic="recursion", level=2),
+    mcq("A function body contains `yield` instead of `return`. What does calling it, e.g. `g = read_batches(path)`, give you?",
+        ["A generator object; none of the body has run yet, it runs a step at a time as you iterate",
+         "The first yielded value",
+         "A list of all the yielded values",
+         "None, because there is no return statement"], 0,
+        "Nothing is read from the file until you loop over g.",
+        "Any `yield` turns the function into a generator function. Calling it only creates a paused generator; each next() (or loop step) runs the body "
+        "up to the next yield. That's why generators can stream batches from a dataset far larger than memory, while `return list(...)` must build everything first.",
+        topic="def-return", level=2),
+    fill("`list(____(lambda x: x > 0, losses))` keeps only the positive values from `losses`.",
+         "filter",
+         "A built-in that keeps the items where the function returns True.",
+         "filter(func, items) yields each item for which func(item) is truthy. Like map, it's lazy, hence the list(...). "
+         "Most Python code writes the same thing as `[x for x in losses if x > 0]`, which many find easier to read.",
+         topic="first-class", level=2),
+    mcq("`make_opt = functools.partial(torch.optim.SGD, lr=0.01, momentum=0.9)`. What is `make_opt`?",
+        ["A callable that builds an SGD optimizer with those settings when you call `make_opt(model.parameters())`",
+         "An SGD optimizer that's already been created",
+         "A copy of the SGD class with its source code changed",
+         "The result of calling SGD with no parameters, so it raises TypeError"], 0,
+        "partial doesn't call anything yet.",
+        "partial freezes some arguments and returns a new callable that waits for the rest. It's handy for configs: the hyperparameters are fixed in one place "
+        "and the trainer later calls make_opt(params) without knowing them.",
+        topic="functools", level=2),
+    mcq("A `train(model, data, loss_fn)` function receives the loss as an argument (e.g. `loss_fn=mse` or `loss_fn=cross_entropy`). What's the main benefit?",
+        ["You can switch the loss without editing train: the loop just calls loss_fn(pred, target)",
+         "Passing a function makes the loss compute faster",
+         "It means the loss is computed only once per training run",
+         "It lets train change which model it was given"], 0,
+        "Which file do you edit to try a new loss?",
+        "train depends only on 'something I can call with (pred, target)', not on a specific loss. That's dependency injection: the caller chooses the behaviour. "
+        "The tempting idea that it's faster is wrong; it's about flexibility and testing (pass a fake loss in a unit test).",
+        analogy="Like injecting a payment gateway into a checkout service instead of hard-coding Stripe inside it.",
+        topic="callbacks", level=2),
+    mcq("Which version of `normalize` is a pure function?",
+        ["`def normalize(xs): return [x / sum(xs) for x in xs]`",
+         "`def normalize(xs): total = sum(xs); xs[:] = [x / total for x in xs]`",
+         "`def normalize(xs): global last; last = xs; return [x / sum(xs) for x in xs]`",
+         "`def normalize(xs): print(xs); xs.sort(); return xs`"], 0,
+        "A pure function's only effect is its return value.",
+        "A pure function gives the same output for the same input and changes nothing outside itself. The others mutate the caller's list, write a global, "
+        "or sort the input in place. Pure functions are easy to test, cache and run in parallel because nothing hidden changes.",
+        topic="passing", level=2),
+    mcq("Many library APIs put options after a bare `*`, e.g. `def split(*arrays, test_size=None, shuffle=True, seed=None)`. Why do maintainers like keyword-only options?",
+        ["They can add, remove or reorder options later without breaking anyone's calls, and every call site names what it sets",
+         "Keyword arguments are processed faster than positional ones",
+         "It stops callers from passing the options at all",
+         "It makes the options' types checked at runtime"], 0,
+        "Imagine a new option is inserted between test_size and shuffle in the next release.",
+        "If callers could write split(X, y, 0.2, False), inserting a parameter would silently shift every value into the wrong slot. With keyword-only options "
+        "the call `split(X, y, test_size=0.2, shuffle=False)` keeps meaning the same thing. It's the same reason REST APIs take JSON objects, not positional arrays.",
+        analogy="Like a JSON request body with named fields instead of a CSV row where meaning depends on column order.",
+        topic="param-kinds", level=3),
+    fill("In `def clip(x, lo, hi, /, *, inplace=False):`, the symbol that makes x, lo and hi positional-only is ____.",
+         "/",
+         "It's the other half of the pair with `*`.",
+         "Parameters before `/` can only be passed by position, so `clip(x=1, ...)` is a TypeError. Many built-ins work this way (`len(obj=...)` fails). "
+         "It frees the library to rename those parameters later, because no caller can depend on their names.",
+         topic="param-kinds", level=3),
+    mcq("Why does `@dataclass class Config: layers: list = []` raise ValueError, and what's the fix?",
+        ["A list default would be one object shared by every instance (the mutable default trap), so dataclasses refuse it; use `field(default_factory=list)`",
+         "Dataclass fields can't have default values at all",
+         "list is not a valid type hint for a dataclass field",
+         "The default must be written as `list()` instead of `[]`"], 0,
+        "Think of `def __init__(self, layers=[])`, which the dataclass would generate.",
+        "A dataclass writes __init__ for you with your defaults, so a [] default would be shared by every Config. Python raises "
+        "'mutable default <class 'list'> for field layers is not allowed: use default_factory'. default_factory=list is called per instance, so each gets a fresh list. "
+        "`list()` as the default would still be evaluated once and is equally wrong.",
+        topic="mutable-default", level=3),
+    mcq("`clean = preprocess(raw)`, where preprocess calls `df.dropna(inplace=True)` and sets `df[\"age\"] = ...` on its parameter. Afterwards `raw` has changed too. Why, and what's the usual fix?",
+        ["df and raw are the same DataFrame object; start with `df = df.copy()` (or avoid in-place steps) and return the new frame",
+         "Pandas always writes changes back to the variable it was loaded into",
+         "inplace=True makes the change global to every DataFrame in the program",
+         "Functions receive a copy, but returning it overwrites the original"], 0,
+        "What does the parameter df point to when the call starts?",
+        "Arguments are passed by object reference, so every in-place change on df is a change to raw. That surprises callers and breaks notebooks "
+        "that re-run a cell. One `df = df.copy()` at the top makes the function safe; it costs memory, which is the usual trade-off.",
+        diagram="""
+ raw ---\\
+         >--> [ one DataFrame ]  <- dropna(inplace) hits it
+ df  ---/
+""",
+        topic="passing", level=3),
+    mcq("What does the hint `loss_fn: Callable[[Tensor, Tensor], Tensor]` say about the loss_fn parameter?",
+        ["It should be a function that takes two tensors and returns a tensor",
+         "It is a tensor holding three values",
+         "loss_fn will be called with a list of two tensors",
+         "Python will check that loss_fn has exactly two parameters when it's passed"], 0,
+        "Read it as Callable[[argument types], return type].",
+        "`Callable[[A, B], R]` describes a function shape: arguments A and B, result R. It lets mypy flag passing a function with the wrong arity or a plain number. "
+        "Like every hint, it is not checked at runtime.",
+        topic="hints-docs", level=3),
+    mcq("Each of these is meant to make the lambdas in `fns = [lambda: i for i in range(3)]` return 0, 1, 2. Which one does NOT fix the late-binding bug?",
+        ["`[lambda: int(i) for i in range(3)]`",
+         "`[lambda i=i: i for i in range(3)]`",
+         "`[functools.partial(lambda n: n, i) for i in range(3)]`",
+         "`[make(i) for i in range(3)]` where `def make(n): return lambda: n`"], 0,
+        "When is i looked up in each version: when the lambda is made, or when it's called?",
+        "int(i) runs only when the lambda is called, by which time i is 2, so all three still return 2. The other three capture the current value at creation: "
+        "a default argument is evaluated when the lambda is defined, partial stores the argument, and make(i) gives each lambda its own n.",
+        topic="closures", level=3),
+    tf("`@retry(times=3)` above `def fetch():` first calls `retry(times=3)`, and whatever that returns is then applied to `fetch`.", True,
+       "Parentheses after the decorator name mean a call happens first.",
+       "It's `fetch = retry(times=3)(fetch)`. So retry is a decorator factory: it returns the real decorator, which returns the wrapper. "
+       "That's why decorators with arguments have three nested functions: factory(times) -> decorator(func) -> wrapper(*args, **kwargs).",
+       diagram="""
+ retry(times=3)        -> decorator
+ decorator(fetch)      -> wrapper
+ fetch = wrapper       (calls fetch up to 3 times)
+""",
+       topic="decorators", level=3),
+    tf("Any recursive function can be rewritten as a loop that keeps its own explicit stack (a list) of pending work.", True,
+       "What is the call stack, really?",
+       "Recursion uses the interpreter's call stack to remember what's left to do. A list used as a stack can hold the same information, with no depth limit "
+       "except memory. That's the standard fix when deep data (a 10,000-level tree) hits RecursionError.",
+       topic="recursion", level=3),
+    mcq("Which of these can go inside a lambda body?",
+        ["A conditional expression: `lambda x: x if x > 0 else 0`",
+         "A try/except: `lambda x: try: int(x) except: 0`",
+         "An assignment statement: `lambda x: y = x * 2`",
+         "A for loop statement: `lambda xs: for x in xs: print(x)`"], 0,
+        "A lambda body must be a single expression, something that produces a value.",
+        "Expressions (calls, arithmetic, `a if c else b`, comprehensions) are allowed; statements (try, for, plain assignment, return) are not. "
+        "Once you need a statement, write a def: it also gets a real name in tracebacks.",
+        topic="first-class", level=3),
+    fill("Inside a decorator, writing `@functools.____(func)` above `def wrapper` copies `__name__` and `__doc__` from func onto the wrapper.",
+         "wraps",
+         "The decorator that 'wraps' the wrapper with the original's metadata.",
+         "Without it every decorated function is called 'wrapper' in logs, tracebacks and help(). wraps also sets `wrapper.__wrapped__`, "
+         "which tools like inspect.signature follow to show the real parameters.",
+         topic="functools", level=3),
+    tf("With `lr_fn = functools.partial(step, lr=0.1)`, the call `lr_fn(x, lr=0.5)` still uses lr=0.1, because partial locks its keyword arguments.", False,
+       "partial's stored keywords act like new defaults.",
+       "Keywords given at call time override the ones stored in the partial, so step runs with lr=0.5. (`lr_fn.keywords` still shows {'lr': 0.1}.) "
+       "Positional arguments are different: they're prepended, so you can't override them by position.",
+       topic="functools", level=3),
+    mcq("`def log(msg, when=datetime.now()):` is used all day in a server. Every log line shows the same timestamp. Why?",
+        ["The default is evaluated once, when the def runs at import time, and that one datetime is reused",
+         "datetime.now() is cached by Python for performance",
+         "The server's clock stopped when the module was imported",
+         "Default arguments are re-evaluated, but only once per minute"], 0,
+        "When exactly does the expression after `=` in a def line run?",
+        "Default expressions run once, at definition time, exactly like the mutable default trap but with a value that should have been fresh. "
+        "Fix: `when=None` and `when = when or datetime.now()` (or `if when is None`). The same bug hits `run_id=uuid4()` and `seed=random.random()` defaults.",
+        topic="arguments", level=3),
+    mcq("You give a PyTorch DataLoader (batch_size=32) a custom `collate_fn`. What does the DataLoader pass to it?",
+        ["A list of 32 samples, each exactly as your dataset's __getitem__ returned it; collate_fn must combine them into one batch",
+         "One sample at a time, 32 times",
+         "An already-stacked tensor of shape (32, ...)",
+         "The whole dataset, so it can choose the batch"], 0,
+        "What would the default collate need to do with variable-length sentences?",
+        "collate_fn is a callback with one job: list of samples in, batch out. The common reason to write one is padding variable-length token sequences, "
+        "which the default (torch.stack under the hood) can't do. It must be a top-level function (or a partial of one) if num_workers > 0, since workers may need to pickle it.",
+        diagram="""
+ dataset[i] x32 -> [s0, s1, ..., s31]
+                         |
+                    collate_fn(list)
+                         v
+                  padded batch tensors
+""",
+        topic="callbacks", level=3),
+    fill("For `def fit(X, *, lr=0.1):`, `inspect.signature(fit).parameters[\"lr\"].kind.name` is the string ____.",
+         "KEYWORD_ONLY",
+         "One of POSITIONAL_ONLY, POSITIONAL_OR_KEYWORD, VAR_POSITIONAL, KEYWORD_ONLY, VAR_KEYWORD.",
+         "inspect exposes the five parameter kinds, and frameworks use them: FastAPI, Typer and pytest read signatures to decide how to fill each parameter. "
+         "lr sits after the bare `*`, so it's KEYWORD_ONLY; X is POSITIONAL_OR_KEYWORD.",
+         topic="param-kinds", level=4),
+    tf("If you pass a list to a function running in a `multiprocessing.Process` and the worker appends to it, the parent process sees the new item.", False,
+       "Do two processes share the same memory?",
+       "Each process has its own memory. The argument is pickled and rebuilt in the child (or copied at fork), so the worker mutates its own copy. "
+       "'Mutation is visible to the caller' is only true inside one process. Results must come back through a Queue, a Pipe, a Manager or the return value of Pool.map.",
+       diagram="""
+ parent: data=[1,2] --pickle--> child: data=[1,2]
+                                child: data.append(3)
+ parent: data=[1,2]   (unchanged; separate memory)
+""",
+       topic="passing", level=4),
+    mcq("Python never enforces type hints, yet FastAPI returns a 422 error when a request sends `\"abc\"` for a parameter annotated `limit: int`. How?",
+        ["FastAPI reads the annotations at runtime (they're stored on the function) and validates the input itself, using Pydantic",
+         "FastAPI switches on a hidden interpreter mode that enforces hints",
+         "The hint makes Python convert 'abc' to an int and that fails",
+         "uvicorn compiles the app with mypy before starting"], 0,
+        "Where are annotations kept after the def runs?",
+        "Annotations are just data on the function (`__annotations__`, read via typing.get_type_hints). Libraries are free to act on that data: FastAPI and Pydantic "
+        "build validators from it. The interpreter still ignores them, so calling the same function directly with 'abc' won't fail on its own.",
+        analogy="Like a DTO with validation decorators in NestJS: the framework, not the language, rejects the bad request.",
+        topic="hints-docs", level=4),
+    mcq("Inside `def setup():` you create `model` and return `on_step = lambda: log(model.training)`, which goes into a long-lived callbacks list. Later you drop every other reference to the model, but its GPU memory is never freed. Why?",
+        ["The lambda's closure cell still references model, so the object stays alive as long as on_step does",
+         "Lambdas copy the entire model into themselves when they're created",
+         "GPU memory can never be freed in Python",
+         "The model is stored in a global variable by the lambda"], 0,
+        "What does `on_step.__closure__` hold?",
+        "A closure keeps the variables it uses alive, and that keeps the objects they point at alive. Capturing a model, a big dataset or a tensor in a callback "
+        "is a classic memory leak in notebooks and long training jobs. Capture only what you need (e.g. a name or a weakref), or remove the callback when done.",
+        topic="closures", level=4),
+    mcq("A `@timed` decorator measures `time.perf_counter()` before and after a GPU training step and reports 0.3 ms, although the step clearly takes about 50 ms. Why?",
+        ["CUDA work is queued asynchronously, so the call returns before the GPU finishes; call torch.cuda.synchronize() before reading the end time",
+         "perf_counter can't measure anything shorter than one second",
+         "The decorator runs at definition time, so it timed the def, not the call",
+         "functools.wraps was missing, so the wrong function was timed"], 0,
+        "Did the Python call wait for the GPU kernels to finish?",
+        "PyTorch launches GPU kernels and returns at once; Python only waits when something needs the result (like loss.item()). A wrapper that times "
+        "the call measures the launch, not the work. Synchronise first (or use torch.cuda.Event timers). The decorator itself was fine.",
+        diagram="""
+ CPU: |launch|-> returns (0.3 ms)
+ GPU:    |=========== kernels ===========| (50 ms)
+          ^ synchronize() waits for this end
+""",
+        topic="decorators", level=4),
+    tf("`**kwargs` keeps the order in which the caller wrote the keyword arguments, so `f(z=1, a=2)` gives `['z', 'a']` from `list(kwargs)`.", True,
+       "Dicts have kept insertion order since Python 3.7.",
+       "PEP 468 (Python 3.6) guarantees kwargs preserves the call order. Code that builds an ordered structure from keywords, such as "
+       "`nn.Sequential(OrderedDict(...))`-style helpers or a CLI that prints options in the order given, can rely on it.",
+       topic="args-kwargs", level=4),
+    mcq("On Python 3.13 this prints `NameError: name 'k' is not defined`. Why does defining the class fail?",
+        ["The comprehension body runs in its own scope, and a class body is not an enclosing scope for it, so k can't be found",
+         "Class variables can only be read after the class is fully defined, so `range(3)` fails too",
+         "Comprehensions can't use variables at all; only the loop variable",
+         "k must be written as `self.k` inside a class body"], 0,
+        "`vals = [y for y in range(k)]` in the same class works. What's different about where k is used?",
+        "A comprehension behaves like a small nested function. Only its first iterable is evaluated in the class body; everything else is looked up through LEGB, "
+        "which skips class scopes (the same reason methods need self.k). Fixes: compute it in a method or classmethod, or move the constant to module level.",
+        code="try:\n    class C:\n        k = 10\n        vals = [y * k for y in range(3)]\nexcept NameError as e:\n    print(\"NameError:\", e)",
+        diagram="""
+ class C:   k = 10        <- class scope (skipped by LEGB)
+   [ y * k  for y in range(3) ]
+     ^ inner scope       ^ evaluated in class scope
+   lookup: local -> (no enclosing fn) -> global -> builtin
+""",
+        topic="scope", level=4),
+    mcq("In a training framework, why does an early-stopping callback usually set `trainer.should_stop = True` instead of raising an exception to end the loop?",
+        ["So the loop can finish the epoch cleanly and the other callbacks (checkpointing, logging, LR scheduler) still run before stopping",
+         "Because callbacks are not allowed to raise exceptions in Python",
+         "Setting an attribute is much faster than raising",
+         "Because an exception inside a callback would restart training from epoch 0"], 0,
+        "Think about the checkpoint callback that runs after early stopping in the same epoch.",
+        "A raised exception unwinds out of the loop at once, skipping every callback after the current one, so the best checkpoint or final metrics may never be saved. "
+        "A flag is a message to the loop owner, who stops at a safe point. Same idea as a graceful shutdown signal versus killing a process.",
+        analogy="Like a server finishing in-flight requests after SIGTERM instead of being hit with kill -9.",
+        topic="callbacks", level=4),
+    mcq("A subclass writes `def __init__(self, *args, **kwargs): super().__init__(*args, **kwargs)` to pass everything to its parent. What is the main cost of this style?",
+        ["The subclass's real signature is hidden: IDEs and help() show (*args, **kwargs), and a typo like `lerning_rate=` is only caught when the parent rejects it",
+         "It copies every argument, doubling memory use",
+         "It stops the parent's __init__ from running",
+         "It is a SyntaxError when the parent has keyword-only parameters"], 0,
+        "What does autocomplete show for the subclass now?",
+        "Forwarding keeps the subclass in sync with the parent when the parent gains parameters, which is why it's common in framework code. The price is "
+        "discoverability: no autocomplete, no type checking on those arguments, and errors point at the parent. Listing the important parameters explicitly "
+        "and forwarding only the rest is a common middle ground.",
+        topic="args-kwargs", level=4),
+    mcq("A recursive `walk(node)` hits RecursionError at a depth of about 1000. After you add a logging decorator (a wrapper using functools.wraps) to walk, it fails at about 500. Why?",
+        ["Each recursive call now goes through the wrapper too, so every level uses two Python frames against the same limit",
+         "functools.wraps lowers sys.getrecursionlimit() to 500",
+         "Logging writes to the stack and fills it twice as fast",
+         "The decorator makes walk call itself twice per level"], 0,
+        "The name walk inside the body now refers to what?",
+        "After decoration, the global name walk is the wrapper, so the recursive call goes wrapper -> walk -> wrapper -> walk... The recursion limit counts frames, "
+        "not logical levels, so the usable depth halves (measured: 998 vs 498 on Python 3.13). Stacking more decorators shrinks it further.",
+        diagram="""
+ without: walk -> walk -> walk ...        1 frame/level
+ with:    wrapper -> walk -> wrapper ...  2 frames/level
+""",
+        topic="recursion", level=4),
 ]

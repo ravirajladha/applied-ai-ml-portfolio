@@ -90,3 +90,9 @@
 
 ## Source material
 To be added.
+
+### Round 3 type mix (14-Dec-2026)
+- Added 26 conceptual questions (12 mcq, 5 tf, 9 fill, no new `out`) so code-output questions drop from 45% to about 37%; levels 4 L1 / 8 L2 / 7 L3 / 7 L4.
+- Favoured the topics with the fewest non-`out` questions: numerics (logits vs probabilities, log-sum-exp max shift, CE with probability targets), grad-clipping (exploding gradients, order in the loop, "always clipping" diagnosis), loss-options (pos_weight for rare positives), training-loop (overfitting curves, NaN on the first batch, resuming without optimizer/scheduler state).
+- Choosing a loss for the task: spam (BCE), multi-class (CrossEntropyLoss), multi-label (BCEWithLogitsLoss per label), MSE vs MAE by business cost.
+- Reading curves with ASCII diagrams: lr too high, train vs validation, step-decay drops, saddle point, pre-clip grad norm. Plus mini-batch basics, batch 1 on a GPU, ReduceLROnPlateau, Adam's loss-scale invariance, decoupled weight decay, backward(gradient=...).
