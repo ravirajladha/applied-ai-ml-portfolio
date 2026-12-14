@@ -768,4 +768,314 @@ PaLM    540  |#######
          "The fraction of peak the GPU really achieves.",
          "MFU = achieved model FLOP/s ÷ peak FLOP/s; 30-40% is typical. Effective throughput = peak × MFU, and GPU-hours scale with 1/MFU.",
          topic="data-pipelines", level=2),
+    # ------------------------------------------------------------------ round 2 (14-Dec-2026)
+    out("train = 1.4e6                 # one-time training bill ($)\n"
+        "per_day = 40e6 * 0.0002       # 40M requests/day at $0.0002 each\n"
+        "print(per_day, round(train / per_day))",
+        ["8000.0 175", "8000.0 0", "80000.0 18", "8000.0 1750"], 0,
+        "Daily serving cost first, then how many days it takes to match the training bill.",
+        "40M x $0.0002 = $8,000 a day, so serving overtakes the $1.4M training bill after about 175 days, and keeps growing for the model's whole life. That is the deck's 'serving cost' argument: for a popular product, inference efficiency matters more than the one-off training run.",
+        question="A UPI-fraud explanation model cost $1.4M to train. When does cumulative serving cost overtake it? What does this print?",
+        topic="need-efficiency", level=3,
+        analogy="Like a server you buy once versus the cloud bill you pay every month: the monthly line wins in the long run."),
+    mcq("The deck says training GPT-3 once used about 1,287 MWh. What comparison does the slide give for that number?",
+        ["Enough electricity to power roughly 120 US homes for a year",
+         "Enough to charge one phone for a year",
+         "The yearly power use of a whole country",
+         "The same as one transatlantic flight"], 0,
+        "Think 'a small neighbourhood'.",
+        "1,287 MWh / about 10.6 MWh per US home per year is about 120 homes. The slide pairs it with the ~$4.6M compute bill and the 500x parameter growth from BERT to PaLM to argue that the cost of scale is no longer hidden.",
+        topic="need-efficiency", level=1),
+    mcq("When does it pay to spend EXTRA training compute (a distillation run, or training a smaller model on more tokens) to get a cheaper-to-serve model?",
+        ["When lifetime inference volume is high: the one-off training cost is amortised over billions of cheaper requests; for a low-traffic internal tool it rarely pays",
+         "Never: training cost always dominates",
+         "Always, whatever the traffic",
+         "Only when the model is trained on a CPU"], 0,
+        "Total cost = training once + (requests x cost per request).",
+        "Lifetime cost = training + volume x per-request cost. At high volume the second term dominates, so investing training compute to cut per-request cost (DistilBERT's stated goal) is a good trade. At 5 requests a minute the extra training run may never pay back. Name the traffic before naming the technique.",
+        topic="need-efficiency", level=4,
+        diagram="""
+cost
+ |            big model  /
+ |                     /
+ |      small model  / ___----
+ |  ___-----------/---
+ |_/ (extra training)
+ +-------------------------> requests served
+      break-even point ^
+"""),
+    out("import math\n"
+        "res = []\n"
+        "for d in (18, 9):                  # ms/token, 9 = speculative decoding\n"
+        "    L = 240 + 220 * d              # prefill 240 ms, 220 output tokens\n"
+        "    X = 48 / (L / 1000)            # batch capacity 48\n"
+        "    res.append(math.ceil(100 / X)) # peak 100 req/s\n"
+        "print(res, round(1 - res[1] / res[0], 3))",
+        ["[9, 5] 0.444", "[8, 4] 0.5", "[9, 4] 0.556", "[9, 5] 0.5"], 0,
+        "L, then X = batch / L, then ceil(demand / X), for each decode speed.",
+        "18 ms: L = 4,200 ms, X = 11.43 req/s, 100 / 11.43 = 8.75 -> 9 GPUs. 9 ms: L = 2,220 ms, X = 21.62, 4.63 -> 5 GPUs. Fleet reduction 4/9 = 44.4%, not 50%: prefill does not shrink and GPU counts round up. Mirrors the makeup end-sem 'recompute G and % fleet reduction' step.",
+        question="A Hindi news summariser is sized with the course formula, before and after speculative decoding. What does this print?",
+        topic="deployment-scale", level=3),
+    out("import math\n"
+        "lam, L_s, batch = 60, 3.2, 32       # req/s, seconds per request, slots per GPU\n"
+        "inflight = lam * L_s                # Little's law\n"
+        "print(inflight, math.ceil(inflight / batch), math.ceil(lam / (batch / L_s)))",
+        ["192.0 6 6", "192.0 6 2", "18.75 1 6", "192.0 7 6"], 0,
+        "Requests in flight = arrival rate x time each one stays.",
+        "Little's law: 60 req/s x 3.2 s = 192 requests in flight; 32 slots per GPU -> 6 GPUs. The course formula G = ceil(demand / (batch / L)) gives the same 6, because it is the same law rearranged. Seeing that equivalence lets you sanity-check an exam answer two ways.",
+        topic="deployment-scale", level=4,
+        analogy="Like a restaurant: guests arriving per minute x minutes per meal = seats needed; divide by seats per table for tables."),
+    mcq("Profiling a GPU serving a support-chat LLM shows: static batches of 8 are formed, the GPU idles while short replies wait for the longest reply in the batch, and new requests queue meanwhile. Which deck technique targets exactly this?",
+        ["Continuous batching: add new requests and release finished ones at every decoding step, so slots never wait for the longest sequence",
+         "Pruning attention heads",
+         "Deduplicating the training data",
+         "Switching from INT8 to FP32"], 0,
+        "The waste is in how requests are grouped over time, not in the model.",
+        "With static batches, a 20-token reply holds its slot until the 400-token reply finishes. Continuous (in-flight) batching schedules at token granularity, so the GPU stays busy under real mixed-length traffic. vLLM combines it with PagedAttention; together they explain most of the deck's throughput gains.",
+        topic="deployment-scale", level=3,
+        diagram="""
+static:     [A----][B-][C---------]  wait for C, then next batch
+continuous: [A----][D---][F-]
+            [B-][E------][G---]      a free slot is refilled
+            [C---------][H--]        at every decode step
+"""),
+    out("p = 6.74e9                       # a '7B' LLaMA model\n"
+        "print([round(p * bits / 8 / 1e9, 2) for bits in (16, 4, 4.5)])",
+        ["[13.48, 3.37, 3.79]", "[13.48, 3.37, 3.37]", "[26.96, 6.74, 7.58]", "[13.48, 6.74, 3.79]"], 0,
+        "GB = params x bits / 8 / 1e9.",
+        "FP16: 13.48 GB (the deck's ~13.5 GB). Pure 4-bit would be 3.37 GB, but the deck says ~3.9 GB: GGUF Q4 formats store a scale (and sometimes an offset) per small block of weights, about 4.5 bits per weight effective (3.79 GB), and keep some tensors such as embeddings or the output layer at higher precision. 'INT4 = params / 2 bytes' is a floor, not the file size.",
+        question="Why is llama.cpp's 4-bit 7B file ~3.9 GB rather than 3.4 GB? What does this print?",
+        topic="quantization", level=4),
+    out("import numpy as np\n"
+        "w = np.array([0.31, -0.9, 0.047, 0.62])\n"
+        "scale = 0.9 / 127                   # largest |w| maps to 127\n"
+        "q = np.clip(np.round(w / scale), -127, 127).astype(np.int8)\n"
+        "back = q.astype(np.float32) * scale  # dequantise\n"
+        "print(q.tolist(), round(float(np.abs(w - back).max()), 4))",
+        ["[44, -127, 7, 87] 0.0035", "[44, -127, 7, 87] 0.0", "[31, -90, 5, 62] 0.0035", "[44, -128, 7, 87] 0.0071"], 0,
+        "Divide by the step, round to the nearest integer, then multiply back.",
+        "Step = 0.9 / 127 = 0.00709. 0.31 -> 43.7 -> 44, -0.9 -> -127, 0.047 -> 6.6 -> 7, 0.62 -> 87.5 -> 87. Multiplying back does not give the exact floats: the round trip error is at most half a step (0.0035 here). Quantization is lossy but bounded, which is why INT8 costs so little accuracy when no outlier inflates the step.",
+        question="An INT8 round trip (quantise, then dequantise) by hand. What does this print (INT8 codes, worst error)?",
+        topic="quantization", level=2,
+        diagram="""
+float  -0.9 ......... 0 ......... +0.9
+         |            |            |
+int8   -127           0          +127   step = 0.9/127
+"""),
+    fill("The deck's serving slide names GPTQ and AWQ as ____ quantization methods: INT8/INT4 applied after training and tuned for the deployment hardware.", "post-training",
+         "The opposite of quantization-aware training.",
+         "Post-training quantization (PTQ) needs no training run, only a small calibration set. GPTQ uses second-order information to choose roundings layer by layer; AWQ protects the weights attached to large activations. Both make 4-bit LLM serving practical; QAT is the fallback when PTQ loses too much.",
+         topic="quantization", level=2),
+    out("m, n = 1024, 4096                   # a BERT-style FFN matrix\n"
+        "r_max = 0.25 * m * n / (m + n)       # keep at most 25% of the parameters\n"
+        "print(r_max, int(r_max), int(r_max) * (m + n) / (m * n))",
+        ["204.8 204 0.2490234375", "256.0 256 0.3125", "819.2 819 0.999755859375", "204.8 205 0.250244140625"], 0,
+        "r(m + n) <= 0.25 mn, solve for r and round DOWN.",
+        "r <= 0.25 x 4,194,304 / 5,120 = 204.8, so r = 204 keeps 24.9% of the parameters. Rounding up to 205 just breaks the budget; using m/4 = 256 (a square-matrix habit) gives 31%. For non-square matrices the break-even rank is mn/(m+n) = 819, not min(m, n)/2.",
+        question="What is the largest rank that keeps a 1024x4096 factorised matrix within 25% of its original parameters? What does this print?",
+        topic="low-rank", level=4),
+    out("lengths = [12, 95, 14, 88, 20, 90, 10, 100]   # tokens per ticket, arrival order\n"
+        "def padded(ls, b=2):\n"
+        "    return sum(max(ls[i:i+b]) * len(ls[i:i+b]) for i in range(0, len(ls), b))\n"
+        "print(sum(lengths), padded(lengths), padded(sorted(lengths)))",
+        ["429 746 444", "429 429 429", "429 800 444", "429 746 746"], 0,
+        "Each batch of 2 is padded to its longest member.",
+        "Real tokens: 429. Batching in arrival order pairs short with long tickets, so 746 positions are computed (42% padding). Sorting by length first (length bucketing) pairs similar lengths: 444 positions, almost no waste. Dynamic padding alone is not enough when lengths are mixed; bucketing is the next step.",
+        question="Dynamic padding vs length bucketing for a BERT ticket classifier (batch size 2). What does this print (real tokens, padded tokens unsorted, padded tokens sorted)?",
+        topic="inference-opt", level=3,
+        analogy="Like packing parcels into boxes: put the small items together, or every box is sized for the biggest item."),
+    out("import numpy as np\n"
+        "t = np.array([0.7, 0.2, 0.1])      # teacher soft targets at temperature T\n"
+        "s = np.array([0.5, 0.3, 0.2])      # student probabilities at the same T\n"
+        "print(round(float((t * np.log(t / s)).sum()), 3))",
+        ["0.085", "0.0", "-0.085", "0.357"], 0,
+        "KL(teacher || student) = sum t * log(t / s).",
+        "0.7 ln(1.4) + 0.2 ln(0.667) + 0.1 ln(0.5) = 0.2355 - 0.0811 - 0.0693 = 0.085. The distillation loss pushes the student's whole distribution towards the teacher's, including how much it prefers the 2nd class over the 3rd (dark knowledge). It is 0 only when the distributions match, and never negative.",
+        question="The soft-target part of a distillation loss, by hand. What does this print?",
+        topic="distillation", level=3),
+    out("shared, n_exp, per_exp, k = 5e9, 16, 2e9, 2   # top-2 routing over 16 experts\n"
+        "total = shared + n_exp * per_exp\n"
+        "active = shared + k * per_exp\n"
+        "print(total / 1e9, active / 1e9, round(active / total, 3))",
+        ["37.0 9.0 0.243", "37.0 4.0 0.108", "9.0 37.0 4.111", "32.0 4.0 0.125"], 0,
+        "Shared layers (attention, embeddings) always run; only k experts run per token.",
+        "Total = 5 + 16 x 2 = 37B parameters (all must be in memory); active = 5 + 2 x 2 = 9B per token, 24% of the model. Forgetting the shared part gives 4B. This is the same total-vs-active split as Mixtral's 46.7B / 12.9B on the deck.",
+        topic="efficient-arch", level=2),
+    out("total = 1.2e12          # tokens in the training mix\n"
+        "share = 0.045           # books slice in the recipe\n"
+        "unique = 30e9           # unique book tokens available\n"
+        "print(round(total * share / unique, 2))",
+        ["1.8", "0.04", "0.56", "54.0"], 0,
+        "Tokens drawn from the source divided by the tokens the source has.",
+        "The recipe asks for 1.2T x 4.5% = 54B book tokens, but only 30B unique exist, so the pipeline repeats the books about 1.8 times (epochs). Domain mixing at fixed proportions (LLaMA, RedPajama) means small high-quality sources get upsampled. A few repeats are fine; many repeats start to cause memorisation, which interacts with deduplication.",
+        question="A RedPajama-style recipe fixes domain proportions. How many passes over the books data does it imply?",
+        topic="data-pipelines", level=4),
+    out("def sh(t, k=3):\n"
+        "    w = t.split(); return {' '.join(w[i:i+k]) for i in range(len(w) - k + 1)}\n"
+        "a = 'RBI keeps repo rate unchanged at 6.5 percent says governor'\n"
+        "b = 'RBI keeps repo rate unchanged at 6.5 percent, says governor'\n"
+        "c = 'RBI keeps repo rate unchanged at 6.5 percent says the governor'\n"
+        "A, B, C = sh(a), sh(b), sh(c)\n"
+        "print(round(len(A & B) / len(A | B), 2), round(len(A & C) / len(A | C), 2))",
+        ["0.45 0.7", "1.0 0.7", "0.45 0.45", "0.9 0.9"], 0,
+        "'percent,' and 'percent' are different words to split().",
+        "Jaccard over 3-word shingles is what MinHash dedup approximates. One comma breaks three shingles, so the near-identical pair b scores only 0.45, lower than pair c that really added a word (0.7). Normalise (lowercase, strip punctuation) before shingling, or a 0.8 near-duplicate threshold misses the obvious copies.",
+        question="Near-duplicate detection for a news corpus with 3-word shingles. What does this print?",
+        topic="data-pipelines", level=4,
+        diagram="""
+doc -> normalise -> shingles {w1 w2 w3, w2 w3 w4, ...}
+     -> MinHash signature -> LSH buckets
+     -> Jaccard > 0.8 ?  -> keep one copy
+"""),
+    out("a, k = 0.8, 4          # draft acceptance rate, draft tokens per round\n"
+        "print(round((1 - a ** (k + 1)) / (1 - a), 2))",
+        ["3.36", "4.0", "3.2", "5.0"], 0,
+        "Tokens accepted stop at the first rejection; the big model always adds one token of its own.",
+        "With acceptance rate a and k drafted tokens, the expected tokens per expensive verify pass is (1 - a^(k+1)) / (1 - a) = 3.36. So each pass of the large model yields about 3.4 tokens instead of 1, which is where the course's 'halve effective decode time' assumption comes from. A weak draft model (low a) gives much less than k.",
+        question="Speculative decoding: expected tokens produced per large-model forward pass. What does this print?",
+        topic="deployment-scale", level=4),
+    mcq("How does speculative decoding, as the deck describes it, cut latency?",
+        ["A small draft model proposes several tokens ahead; the large model verifies them all in one forward pass, so fewer expensive passes are needed per output token",
+         "It skips the prefill step",
+         "It permanently replaces the large model with the draft model",
+         "It quantizes the KV cache to INT4"], 0,
+        "Draft cheaply, verify in bulk.",
+        "Checking k proposed tokens costs the large model about one forward pass, the same as generating one token. Every accepted proposal is a free token. In the course's latency formula this shows up as a smaller effective decode time per token, which then shrinks the GPU fleet.",
+        topic="deployment-scale", level=2,
+        analogy="Like a junior drafting an email and a senior approving several lines at a glance, instead of the senior typing every word."),
+    tf("With the standard accept/reject rule, speculative decoding produces outputs from the same distribution as the large model alone: it changes speed, not quality.", True,
+       "Who has the final say on every token?",
+       "Each drafted token is accepted with a probability based on the large and draft models' probabilities, and a rejection is resampled from a corrected distribution, which provably matches the large model's distribution. That is why it is a 'free' serving win, unlike quantization or distillation, which trade some quality for speed.",
+       topic="deployment-scale", level=3),
+    mcq("Which of these is an example of pruning?",
+        ["Removing attention heads that contribute little to accuracy",
+         "Storing weights in INT8 instead of FP32",
+         "Training a 6-layer student to copy a 12-layer teacher",
+         "Caching answers to repeated questions"], 0,
+        "Pruning removes parts of the model.",
+        "Pruning deletes weights, neurons, heads or layers (the deck: '30-60% fewer parameters at similar accuracy'). Lower precision is quantization, a trained smaller copy is distillation, and response caching is a serving trick. All four can be combined.",
+        topic="pruning", level=1),
+    mcq("DistilBERT kept BERT-base's hidden width (768) and halved the number of layers (12 -> 6). Why halve depth rather than width?",
+        ["Layers run one after another, so fewer layers cut latency directly, and the paper found hidden size changes matter less for computation efficiency; keeping width also lets the student copy every other teacher layer as its initialisation",
+         "Width cannot be changed in a transformer",
+         "Halving width would make the model larger",
+         "Depth has no effect on latency"], 0,
+        "Which dimension is sequential on the hardware?",
+        "Each layer must wait for the previous one, so depth sets the sequential path; wide matrix multiplies parallelise well on GPUs. Keeping H = 768 also made the teacher's weights directly reusable (layer i of the student starts from layer 2i of the teacher). TinyBERT and MobileBERT shrink width too, and need extra projection losses to do it.",
+        topic="distillation", level=3),
+    mcq("The deck's 'model serving' pillar names TensorRT, ONNX Runtime and Triton. Which description of their roles is right?",
+        ["TensorRT compiles a model graph into optimised kernels for NVIDIA GPUs; ONNX Runtime runs an exported ONNX graph with optimisations on many hardware targets; Triton is an inference server that hosts models and handles request batching and multiple backends",
+         "All three are training frameworks that replace PyTorch",
+         "Triton is a quantization format; TensorRT is a tokenizer; ONNX Runtime is a vector database",
+         "They are three names for the same library"], 0,
+        "Two of them optimise the model graph; one is the server around it.",
+        "A typical path: train in PyTorch, export to ONNX, run it with ONNX Runtime (CPU or GPU) or compile it with TensorRT (NVIDIA), and put it behind Triton for dynamic batching, versioning and metrics. Graph optimisation (operator fusion, constant folding) and serving (batching, scaling) are separate layers.",
+        topic="inference-opt", level=2,
+        diagram="""
+PyTorch model -> export ONNX -> ONNX Runtime  (CPU/GPU)
+                            \\-> TensorRT engine (NVIDIA)
+          both served behind Triton: HTTP/gRPC,
+          dynamic batching, model versions, metrics
+"""),
+    fill("llama.cpp stores its 4-bit and 8-bit quantized models in a single-file format called ____.", "GGUF",
+         "Four capital letters, starting with GG.",
+         "GGUF files bundle the quantized weights, tokenizer and metadata in one file that llama.cpp (and tools built on it, such as Ollama and LM Studio) loads without Python, CUDA or a GPU. The deck's point: this moved capable models onto laptops and phones, offline.",
+         topic="deployment-scale", level=1),
+    tf("According to the deck, Google's Switch Transformer (2021) scaled to 1.6 trillion parameters while activating only a fraction of them for each token.", True,
+       "It is the deck's MoE example before Mixtral.",
+       "Switch routes each token to a single expert per MoE layer (top-1), so parameters can grow with the number of experts while per-token compute stays close to a dense model of one expert's size. Memory still has to hold all 1.6T parameters, which is the MoE trap.",
+       topic="efficient-arch", level=2),
+    mcq("A Hindi support bot uses a model whose BPE vocabulary was built mostly from English. The same message takes about 3x more tokens in Hindi than in English. What does that cost, per the deck's 'efficient tokenization' point?",
+        ["About 3x more feed-forward compute and about 9x more attention-score compute per message, plus a shorter effective context and higher per-token bills; a tokenizer with Indic vocabulary shortens sequences",
+         "Nothing: token count does not affect compute",
+         "Exactly 3x more compute everywhere, including attention",
+         "Only storage of the text grows; inference is unchanged"], 0,
+        "Feed-forward cost is linear in tokens; attention scores are quadratic.",
+        "Linear parts (FFN, projections) scale with n, so 3x; the n x n attention-score matrix scales with n^2, so 9x. Byte-level or English-heavy subword vocabularies split Devanagari into many small pieces. The deck lists 'efficient tokenization' (SentencePiece, BPE tuning) as an efficiency lever for this reason; it is also a fairness issue, since Hindi users pay more per message.",
+        topic="efficient-arch", level=3),
+    mcq("A team quantizes an LLM's weights to INT4 (weight-only). Token generation (decode) gets much faster, but processing a long prompt (prefill) barely changes. Why?",
+        ["Decode is memory-bandwidth bound (every new token reads all the weights for very little arithmetic), so smaller weights help directly; prefill processes many tokens at once and is compute bound, and weight-only INT4 does not cut those FLOPs (weights are dequantised for the matmul)",
+         "INT4 only works on the first token",
+         "Prefill does not use the model's weights",
+         "The KV cache is quantized to INT4 automatically"], 0,
+        "How many FLOPs are done per byte of weight read, in each phase?",
+        "At batch 1, decode does about 2 FLOPs per parameter but must stream every parameter from GPU memory, so bytes moved set the speed: 4x fewer bytes, close to 4x faster. Prefill multiplies the weights by hundreds of prompt tokens at once, so arithmetic dominates. Know which phase your product is bound by before choosing a technique.",
+        topic="quantization", level=4,
+        diagram="""
+decode : 1 token  x all weights  -> bandwidth bound
+         (INT4: read 4x fewer bytes -> faster)
+prefill: 500 tokens x all weights -> compute bound
+         (same FLOPs after dequantising -> similar)
+"""),
+    mcq("A team prunes 60% of BERT's weights in one shot and accuracy falls by 9 points. What is the standard fix?",
+        ["Prune gradually (iterative pruning), fine-tuning between rounds so the remaining weights compensate, or prune once and then fine-tune",
+         "Prune 90% so the model is forced to adapt",
+         "Quantize the pruned model to INT4 to restore accuracy",
+         "Re-initialise all remaining weights randomly"], 0,
+        "The remaining weights need a chance to take over the removed ones' job.",
+        "One-shot pruning removes weights the network still relies on. Pruning in small steps (say 10-20% at a time) with fine-tuning in between lets the model re-route, which is how the deck's '30-60% fewer parameters at similar accuracy' is achieved in practice. Quantization stacks on top but cannot recover lost accuracy.",
+        topic="pruning", level=3,
+        analogy="Like reducing a team gradually and redistributing work after each change, instead of laying off 60% overnight."),
+    tf("Semi-structured 2:4 sparsity (exactly 2 zeros in every block of 4 weights) can give real matrix-multiply speed-ups on recent NVIDIA GPUs, unlike scattered unstructured sparsity at the same 50%.", True,
+       "The hardware knows exactly where the zeros are.",
+       "Sparse tensor cores (from the Ampere generation) store only the 2 non-zeros per block plus small indices and skip the zeros, up to about 2x matmul throughput. Random 50% sparsity has no such pattern, so dense kernels multiply the zeros anyway. The pattern is a middle ground between fine-grained and structured pruning; accuracy is usually recovered with fine-tuning.",
+       topic="pruning", level=4),
+    mcq("A district hospital wants a discharge-summary classifier on one CPU server with unreliable internet. Which deck idea does this example illustrate, and what fits?",
+        ["Access and equity: a distilled and quantized model (e.g. DistilBERT with dynamic INT8) running locally makes NLP usable without hyperscale budgets or connectivity",
+         "Lifetime serving cost exceeding training cost; use a 70B model in the cloud",
+         "Domain mixing; train a new LLM from scratch",
+         "Continuous batching; buy more GPUs"], 0,
+        "Who gets left out if NLP only runs on large GPU clusters?",
+        "The deck's fourth reason for efficiency is access and equity: compressed models (the stated goal behind DistilBERT and TinyBERT) let organisations without big budgets deploy NLP. On-device and edge deployment also keeps patient data local, which helps privacy.",
+        topic="need-efficiency", level=2),
+    mcq("A team autoscales a 35 GB INT4 LLM on GPU nodes using CPU utilisation as the trigger. During a festival-sale spike, p95 latency explodes for 6 minutes before new replicas help. What is wrong?",
+        ["The trigger and cold start: CPU utilisation does not reflect GPU queueing, and new replicas take minutes to pull and load 35 GB of weights; scale on queue depth or in-flight requests, keep a warm minimum of replicas and pre-scale for known events",
+         "Autoscaling cannot work for language models",
+         "The model should be stored in FP32 to load faster",
+         "Latency spikes are caused by INT4 quantization"], 0,
+        "What signal shows the GPUs are saturated, and how long does a new replica take to be useful?",
+        "Autoscaling (the deck's fifth pillar) only helps if it reacts to the right signal and new capacity arrives in time. For LLMs that means GPU-side signals (queue length, KV-cache usage, tokens/s) and a plan for slow model loading: warm pools, cached images or weights on local disk, scheduled scale-up before predictable peaks.",
+        topic="deployment-scale", level=4,
+        analogy="Like adding checkout counters only after the queue is out the door, when each new cashier takes 6 minutes to set up."),
+    mcq("You have 2,000 labelled Hinglish complaint tickets, 5 lakh unlabelled ones, and a fine-tuned BERT-large teacher with good accuracy. How do you get the most from task-specific distillation into a small student?",
+        ["Run the teacher over the unlabelled tickets to produce soft targets, then distil the student on all of them (plus the 2,000 gold labels), since distillation needs teacher outputs, not human labels",
+         "Train the student on the 2,000 labelled tickets only; unlabelled data cannot be used",
+         "Fine-tune the teacher again on the student's predictions",
+         "Quantize the teacher instead; distillation needs millions of human labels"], 0,
+        "What does the student actually learn from?",
+        "The student matches the teacher's output distribution, which the teacher can produce for any input. Lots of unlabelled in-domain text (or augmented text, as in TinyBERT) therefore gives far more training signal than the small gold set. Check the teacher's quality on a held-out labelled slice first: the student inherits its mistakes.",
+        topic="distillation", level=4),
+    out("n, w, g = 4096, 512, 2        # sequence length, window size, global tokens\n"
+        "full = n * n\n"
+        "sparse = n * w + 2 * g * n     # window scores + global rows and columns\n"
+        "print(full, sparse, round(sparse / full, 3))",
+        ["16777216 2113536 0.126", "16777216 2097152 0.125", "16777216 2113536 0.5", "4096 512 0.125"], 0,
+        "Each token scores only its window; each global token scores (and is scored by) everyone.",
+        "Full attention: 4096^2 = 16.8M scores per head. Sliding window of 512: 4096 x 512 = 2.1M, plus 2 global tokens that attend to and are attended by all 4096 positions (2 x 2 x 4096). About 12.6% of the full cost, and it grows linearly with n instead of quadratically, which is how Longformer reaches long legal or medical documents.",
+        question="Longformer-style attention for a 4,096-token judgment. What does this print (full scores, sparse scores, ratio)?",
+        topic="efficient-arch", level=3,
+        diagram="""
+full      sliding window + global
+#######   G######
+#######   ##.....
+#######   ###....
+#######   #.###..
+#######   #..###.
+"""),
+    fill("For chat products, a key latency metric is TTFT, time to first ____, which is set mostly by the prefill of the prompt.", "token",
+         "What does a streaming chat show first?",
+         "TTFT (time to first token) covers queueing plus prefill; after that, time per output token is set by decode speed. The course formula L = prefill + tokens x decode is the sum of both. Long prompts (RAG context) hurt TTFT; long answers hurt total latency.",
+         topic="inference-opt", level=2),
+    tf("CCNet, one of the quality filters the deck names, keeps web text that a small language model trained on high-quality text (Wikipedia) finds likely, i.e. it filters by perplexity.", True,
+       "Low perplexity = 'looks like Wikipedia'.",
+       "CCNet deduplicates paragraphs, identifies the language, then scores each document with an n-gram language model trained on Wikipedia and buckets it by perplexity, keeping the cleaner buckets. Gopher-style rules use heuristics instead (word length, symbol ratio, repetition). Both remove low-value text before it costs GPU time.",
+       topic="data-pipelines", level=3),
+    mcq("A team factorises every 768x3072 FFN matrix of BERT with truncated SVD at rank 128 and sees accuracy fall by 4 points. What is the best next step?",
+        ["Fine-tune the factorised model briefly on the task (the factors adapt), and choose ranks per layer from how much singular-value energy each keeps, instead of one rank for all",
+         "Raise the rank to 768 everywhere",
+         "Give up: low-rank factorisation never works for transformers",
+         "Quantize the factors to INT4 to restore accuracy"], 0,
+        "Truncation is like one-shot pruning: the network has not adapted yet.",
+        "SVD truncation drops the smallest singular directions without retraining, so a short fine-tune usually recovers most of the loss. Layers differ: some matrices keep 95% of their energy at low rank, others need more. Rank 768 for a 768x3072 matrix uses 768 x 3,840 = 2.95M parameters, more than the original 2.36M, so it is no saving.",
+        topic="low-rank", level=3),
 ]

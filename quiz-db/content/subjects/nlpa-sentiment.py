@@ -759,4 +759,233 @@ posts -> [lang ID / translate] -> [ABSA classifier]
        "Benchmark accuracy on movie reviews vs your domain.",
        "91% on a benchmark says nothing certain about your domain (domain shift), and even 91% means roughly 1 in 11 labels is wrong. Ground truth comes from humans with measured agreement (kappa); LLM labels are useful but noisy training data.",
        topic="genai-agentic", level=4),
+
+    # ------------------------------------------------- round 2 (14-Dec-2026)
+    out("counts = {'pos': 4200, 'neu': 5400, 'neg': 2400}   # tweets about a new show\n"
+        "n = sum(counts.values())\n"
+        "pct = {k: round(v / n * 100, 1) for k, v in counts.items()}\n"
+        "print(pct, max(pct, key=pct.get))",
+        ["{'pos': 35.0, 'neu': 45.0, 'neg': 20.0} neu",
+         "{'pos': 35.0, 'neu': 45.0, 'neg': 20.0} pos",
+         "{'pos': 0.35, 'neu': 0.45, 'neg': 0.2} neu",
+         "{'pos': 42.0, 'neu': 54.0, 'neg': 24.0} neu"], 0,
+        "Each count over the total of 12,000, times 100; then the largest.",
+        "35% positive, 45% neutral, 20% negative, so neutral dominates. The mid-sem asks exactly this, then 'which sentiment dominates'. Reading 'more positive than negative' as 'positive dominates' is the slip: the largest share here is neutral, which usually means most people are just sharing news.",
+        topic="basics", level=1),
+    fill("The course's machine-learning slide lists Naive Bayes, support vector machines and Maximum ____ as supervised sentiment classifiers (MaxEnt is another name for logistic regression).", "Entropy",
+         "MaxEnt.",
+         "Maximum Entropy classifiers are multinomial logistic regression under another name, from the NLP literature of the 2000s. So the slide's three are really NB (generative), LR (discriminative, probabilistic) and SVM (margin-based).",
+         topic="features-lr", level=1),
+    tf("VADER returns four numbers for a text: neg, neu and pos proportions, plus one compound score between -1 and +1.", True,
+       "The slide's output: {neg: 0.0, neu: 0.22, pos: 0.78, compound: 0.87}.",
+       "neg, neu and pos are the shares of the text that fall into each class and add up to about 1; compound is the normalised overall score that most people threshold (>= 0.05 positive, <= -0.05 negative).",
+       topic="lexicon", level=1),
+    tf("An AUC of 0.97 means that, for a randomly chosen positive and a randomly chosen negative post, the model gives the positive one the higher score 97% of the time.", True,
+       "The course's AUC slide states this reading.",
+       "AUC is a ranking measure: the probability a random positive outranks a random negative. 0.5 is random, 1.0 perfect. It ignores the threshold, so a model can have a high AUC and still a poor F1 at the threshold you actually ship.",
+       topic="evaluation", level=2),
+    mcq("For the slide's VADER output on 'The movie was ABSOLUTELY FANTASTIC! Not bad at all' ({neg: 0.0, neu: 0.22, pos: 0.78, compound: 0.87}), which reading is correct?",
+        ["About 78% of the text's sentiment weight is positive and none negative; the compound 0.87 is the normalised overall score, so the label is Positive",
+         "The model is 78% sure the label is positive, 22% sure it is neutral",
+         "'Not bad' was scored negative, which is why neg is 0.0",
+         "compound is the average of neg, neu and pos"], 0,
+        "Proportions of the text versus a probability of the label.",
+        "neg/neu/pos are proportions of the text, not class probabilities. VADER's negation rule turns 'not bad' into a mild positive, so neg stays 0.0, and capitals plus '!' boost 'FANTASTIC'. The compound is the summed valence normalised by x / sqrt(x^2 + 15).",
+        topic="lexicon", level=2),
+    mcq("The course's Twitter case study (2.4M tweets about a phone launch) uses which pipeline, in order?",
+        ["Twitter API -> Kafka streams -> spaCy preprocessing -> RoBERTa fine-tuned on TweetEval served by TorchServe -> Kibana + ElasticSearch dashboard",
+         "spaCy -> Twitter API -> Kibana -> Kafka -> RoBERTa",
+         "Twitter API -> VADER -> Excel report",
+         "Kafka -> Kibana -> TorchServe -> spaCy -> Twitter API"], 0,
+        "Ingest, clean, classify, serve, show.",
+        "Ingestion (Twitter API v2 into Kafka), preprocessing (spaCy tokenise, clean, normalise), model (RoBERTa-base fine-tuned on TweetEval), serving (TorchServe on autoscaling AWS ECS) and a real-time dashboard (Kibana on ElasticSearch). It reached 89% accuracy at 94 ms average latency.",
+        diagram="""
+ Twitter API -> Kafka -> spaCy clean -> RoBERTa (TweetEval)
+                                         | TorchServe, ECS
+                                         v
+                          ElasticSearch + Kibana dashboard
+""", analogy="An ordinary event-driven backend: a queue, a worker service, a search index and a dashboard. The model is just the worker.",
+        topic="neural", level=2),
+    fill("In the course's Twitter case study, RoBERTa-base was fine-tuned on ____, a benchmark of tweet classification tasks including sentiment.", "TweetEval",
+         "Tweet + evaluation.",
+         "TweetEval (Barbieri et al. 2020) bundles tweet tasks such as sentiment, emotion, irony and hate speech. Fine-tuning on tweets rather than movie reviews avoids the domain mismatch the course warns about: short texts, hashtags, slang and emojis.",
+         topic="neural", level=2),
+    mcq("The course's ABSA architecture (Blair-Goldensohn et al., Google) has four steps. Which order is right?",
+        ["Extract opinion phrases -> classify each phrase's sentiment -> assign each phrase to an aspect -> aggregate into per-aspect star ratings",
+         "Aggregate stars -> extract phrases -> classify -> assign aspects",
+         "Assign aspects -> aggregate -> classify -> extract phrases",
+         "Classify the whole review -> copy the label to every aspect"], 0,
+        "You need phrases before you can label them, and labels before you can average.",
+        "Each phrase P1..Pn gets a polarity (+/-), then an aspect (screen size, camera, price), then the counts roll up to lines like 'Price (2/5 stars) from 83 reviews'. Copying the review label to every aspect is exactly what ABSA exists to avoid.",
+        diagram="""
+ P1 -> P1,+ -> P1,+,Screen  \\
+ P2 -> P2,+ -> P2,+,Camera   >-> Camera 3.5/5 (74 reviews)
+ P3 -> P3,- -> P3,-,Price   /    Price  2/5   (83 reviews)
+ extract  classify  aspect       aggregate
+""", topic="absa", level=2),
+    fill("Cohen's kappa = (P_o - P_e) / (1 - ____), where P_o is observed agreement and P_e is the agreement expected by chance.", "P_e",
+         "The same quantity appears in the numerator.",
+         "Kappa rescales agreement so that chance-level agreement is 0 and perfect agreement is 1. The slide's example: (0.87 - 0.52) / (1 - 0.52) = 0.73, 'substantial'. Raw percent agreement looks high whenever one label dominates.",
+         topic="evaluation", level=2),
+    fill("The course names ____ AI as a monitoring tool for data and concept drift, next to continuous and sliding-window retraining.", "Evidently",
+         "On the production issues slide, drift column.",
+         "Evidently AI compares feature and prediction distributions between a reference window and live data and raises drift reports. Sliding-window retraining then refreshes the model on recent labelled data instead of all history.",
+         topic="challenges", level=2),
+    out("toks = 'not quick refund'.split()\n"
+        "i = toks.index('not')\n"
+        "toks = toks[:i + 1] + ['NOT_' + t for t in toks[i + 1:]]   # negation rule\n"
+        "P = {'Urgent':  (0.4, {'NOT_quick': 0.15, 'NOT_refund': 0.08, 'quick': 0.04}),\n"
+        "     'Routine': (0.6, {'NOT_quick': 0.02, 'NOT_refund': 0.03, 'quick': 0.12})}\n"
+        "for c, (prior, lik) in P.items():\n"
+        "    s = prior\n"
+        "    for t in toks:\n"
+        "        s *= lik.get(t, 1)          # words without a probability are skipped\n"
+        "    print(c, round(s, 5))",
+        ["Urgent 0.0048\nRoutine 0.00036", "Urgent 0.012\nRoutine 0.0006", "Urgent 0.0016\nRoutine 0.0072", "Urgent 0.4\nRoutine 0.6"], 0,
+        "Tokens become not, NOT_quick, NOT_refund; multiply the prior by the two known likelihoods.",
+        "Urgent: 0.4 x 0.15 x 0.08 = 0.0048. Routine: 0.6 x 0.02 x 0.03 = 0.00036, so the ticket is Urgent. These are unnormalised posteriors, as the end-sem asks. Forgetting the negation rule would score 'quick' instead (0.4 x 0.04 vs 0.6 x 0.12) and wrongly favour Routine.",
+        topic="naive-bayes", level=3),
+    mcq("A brand-crisis monitor reads raw tweets full of slang ('this update is mid ngl, battery cooked'). A teammate proposes running grammatical error correction (GEC) on every post before sentiment and aspect extraction. What does the past-paper answer say?",
+        ["Do not: GEC would 'correct' slang and emotional outbursts, distorting the sentiment signal and the aspect targets",
+         "Yes: sentiment models only work on grammatical English",
+         "Yes, but only for the positive posts",
+         "It makes no difference either way"], 0,
+        "What would a grammar fixer do to 'cooked' and 'mid'?",
+        "The 2026 end-sem makeup answer: brand monitoring relies on raw consumer text, slang and passion; GEC would distort aspect-level targets, so it should NOT be used. Preprocessing is not free: every 'clean-up' step can delete signal, like removing 'not' as a stop word.",
+        topic="challenges", level=3),
+    mcq("Scores for three positive posts: 0.9, 0.7, 0.4. Scores for three negative posts: 0.8, 0.3, 0.2. What is the AUC, counted by hand as the share of (positive, negative) pairs ranked correctly?",
+        ["7/9 = 0.78", "6/9 = 0.67", "3/6 = 0.50", "9/9 = 1.00"], 0,
+        "There are 3 x 3 = 9 pairs; count those where the positive scores higher.",
+        "0.9 beats all 3 negatives; 0.7 beats 0.3 and 0.2; 0.4 beats 0.3 and 0.2: 3 + 2 + 2 = 7 of 9. sklearn's roc_auc_score gives the same 0.778. This pair-counting view is the course's 'probability of ranking a positive above a negative'.",
+        diagram="""
+ score: 0.9  0.8  0.7  0.4  0.3  0.2
+ class:  +    -    +    +    -    -
+ + beats -:  3  +  2  +  2  = 7 of 9 pairs
+""", topic="evaluation", level=3),
+    out("posts = [('pos', 200), ('pos', 150), ('pos', 300), ('neg', 12000), ('pos', 250)]\n"
+        "# (sentiment, followers of the author)\n"
+        "share = sum(s == 'pos' for s, _ in posts) / len(posts)\n"
+        "reach = sum(f for s, f in posts if s == 'pos') / sum(f for _, f in posts)\n"
+        "print(round(share, 2), round(reach, 2))",
+        ["0.8 0.07", "0.8 0.8", "0.2 0.93", "0.07 0.8"], 0,
+        "One is counted per post, the other per follower reached.",
+        "80% of posts are positive, but only 7% of the audience saw a positive post: one influencer's negative post dominates. The course's case study found influencer posts (>10k followers) had 3.2x sentiment amplification. A dashboard that counts posts answers 'what do people say', not 'what did people see'; a brand usually needs both.",
+        topic="basics", level=3),
+    mcq("Phrase counts per aspect from an ABSA pipeline: Camera 30 positive / 10 negative, Battery 5 / 5, Price 8 / 24. Using stars = 1 + 4 x pos / (pos + neg), which summary is right?",
+        ["Camera 4.0, Battery 3.0, Price 2.0 stars; Price is the weakest aspect",
+         "Camera 4.0, Battery 3.0, Price 2.0 stars; Battery is the weakest because it has the fewest mentions",
+         "Camera 3.0, Battery 1.0, Price 0.33 stars",
+         "One overall rating of 3.0 stars is enough"], 0,
+        "Work out pos / (pos + neg) for each aspect first.",
+        "Camera 30/40 = 0.75 -> 4.0; Battery 0.5 -> 3.0; Price 8/32 = 0.25 -> 2.0. This is the roll-up step of the course's ABSA architecture ('Price (2/5 stars) 83 reviews'). Show the mention count too: Battery's 3.0 rests on only 10 phrases, so it is the least certain, not the weakest.",
+        topic="absa", level=3),
+    mcq("In the past paper's banking-chatbot architecture, per-turn sentiment feeds several components. Which answer does the marking scheme explicitly call INVALID?",
+        ["Saying coreference resolution is the component that primarily needs the sentiment result",
+         "Saying the NLU module computes sentiment per user turn",
+         "Saying the dialogue state tracker stores current sentiment and sentiment trend",
+         "Saying the dialogue manager changes its decisions based on sentiment"], 0,
+        "Which component resolves 'it' and 'that' rather than deciding what to do?",
+        "The scheme: sentiment is computed in NLU per turn, stored as current value and trend in the DST, and acted on mainly by the dialogue manager / policy (soften, escalate, offer help); the response generator adjusts tone. Coreference resolution links mentions and does not need sentiment, so naming it as the main consumer loses the mark.",
+        topic="levels", level=3),
+    out("import math\n"
+        "lex = {'good': 2, 'terrible': -3}\n"
+        "words = 'the food was good but the service was terrible'.split()\n"
+        "i = words.index('but')\n"
+        "x = sum(lex.get(w, 0) * (0.5 if j < i else 1.5) for j, w in enumerate(words))\n"
+        "print(x, round(x / math.sqrt(x * x + 15), 2))",
+        ["-3.5 -0.67", "-1 -0.25", "-1.0 -0.25", "-3.5 -0.23"], 0,
+        "Before 'but' x 0.5, after 'but' x 1.5, then compound = x / sqrt(x^2 + 15).",
+        "good: 2 x 0.5 = 1.0; terrible: -3 x 1.5 = -4.5; sum -3.5; compound = -3.5 / sqrt(27.25) = -0.67, Negative. A plain sum gives -1 (compound -0.25), much milder. VADER's 'but' rule encodes that the clause after 'but' carries the writer's real view.",
+        topic="lexicon", level=3),
+    out("vocab = set('good bad slow fast refund app crash love hate'.split())\n"
+        "months = {'Jan': 'good app love fast refund',\n"
+        "          'Jun': 'app mid ngl slaps rizz crash'}\n"
+        "for m, t in months.items():\n"
+        "    toks = t.split()\n"
+        "    print(m, round(sum(w not in vocab for w in toks) / len(toks), 2))",
+        ["Jan 0.0\nJun 0.67", "Jan 0.0\nJun 0.33", "Jan 1.0\nJun 0.33", "Jan 0.0\nJun 4"], 0,
+        "Share of tokens the training vocabulary has never seen.",
+        "In June 4 of 6 tokens (mid, ngl, slaps, rizz) are out of vocabulary. A rising OOV rate is a label-free data-drift signal you can alert on before accuracy is measured; it is the kind of distribution check Evidently AI automates. Then label a recent sample and retrain on a sliding window.",
+        topic="challenges", level=3),
+    mcq("A team's few-shot sentiment prompt has 4 positive examples and 1 negative, with the negative first. The LLM labels far more reviews positive than humans do. What is the likely cause and fix?",
+        ["Majority-label and recency bias from the examples; balance the labels across classes and vary or shuffle their order, then re-check against a human-labelled sample",
+         "The model is too small; switch to a bigger one",
+         "Few-shot prompting cannot do sentiment; use zero-shot only",
+         "Temperature is too low; raise it"], 0,
+        "What do the examples themselves teach the model about the label distribution?",
+        "LLMs lean towards labels that are frequent in the prompt and labels near the end (Zhao et al. 2021, 'Calibrate before use'). Balanced, representative examples, plus measuring agreement with humans, fix most of it. Raising temperature only adds randomness.",
+        analogy="Like seeding a test fixture with mostly happy-path cases: the code looks great until real traffic arrives.",
+        topic="genai-agentic", level=3),
+    mcq("A sentiment dataset of tweets is split randomly into train and test. Many tweets are retweets or near-copies of each other. The model scores 95% on test but 81% in production. What went wrong?",
+        ["Near-duplicates leaked across the split, so the test set rewards memorisation; deduplicate first and split by time or by text cluster",
+         "The test set was too small",
+         "95% vs 81% is normal noise",
+         "Retweets carry no sentiment"], 0,
+        "Has the model really never seen the test tweets?",
+        "A random split puts copies of the same tweet on both sides, so test accuracy measures recall of seen text. Deduplicate (normalise and hash), and use a time-based split so test data is genuinely later. It is the ML version of a test that passes because it reads the expected value from the fixture.",
+        topic="evaluation", level=3),
+    mcq("Ticket triage NB: P(Urgent) = 0.2, P(Routine) = 0.8. For the ticket's words, the likelihood products are 0.10 x 0.05 for Urgent and 0.04 x 0.04 for Routine. A student answers 'Urgent, since 0.005 > 0.0016'. What is the correct result?",
+        ["Routine: 0.2 x 0.005 = 0.0010 < 0.8 x 0.0016 = 0.00128; the unequal prior flips the decision",
+         "Urgent: priors cancel out in Naive Bayes",
+         "Urgent: 0.2 x 0.005 = 0.010 > 0.00128",
+         "A tie, because both scores round to 0.001"], 0,
+        "Equal priors cancel; these are not equal.",
+        "With equal priors (as in the Sep 2026 paper) you may compare likelihoods alone, but the Mar 2026 paper gives 0.3 / 0.7, and then the prior must be multiplied in. Here a 2.5x likelihood advantage loses to a 4x prior. Note also the slip in the third option: 0.2 x 0.005 is 0.001, not 0.010.",
+        topic="naive-bayes", level=4),
+    mcq("A complaint detector has AUC 0.96 on a test set that is 95% non-complaints. At the default 0.5 threshold its F1 for 'complaint' is 0.41. The manager asks how both can be true. Best answer?",
+        ["AUC measures ranking over all thresholds and is insensitive to class imbalance; F1 is measured at one threshold on the rare class. Tune the threshold (or report PR-AUC) for the class you act on",
+         "One of the numbers must be miscalculated",
+         "High AUC guarantees high F1 at every threshold",
+         "F1 is meaningless for imbalanced data"], 0,
+        "One metric is threshold-free; the other is not.",
+        "A model can rank complaints above non-complaints very well while 0.5 is the wrong cut-off for a 5% class. Precision-recall curves show the rare class far more honestly than ROC on heavily imbalanced data, and the course's imbalance fix lists 'threshold tuning per class'.",
+        topic="evaluation", level=4),
+    out("tweets, hours, lat = 2_400_000, 72, 0.094   # case study: 2.4M tweets, 94 ms each\n"
+        "rate = tweets / (hours * 3600)               # tweets per second\n"
+        "print(round(rate, 2), round(rate * lat, 2))  # rate, busy fraction of one worker",
+        ["9.26 0.87", "33333.33 3133.33", "9.26 0.09", "0.11 0.01"], 0,
+        "72 hours in seconds is 259,200.",
+        "About 9.3 tweets/s on average keeps one sequential worker 87% busy, with no headroom. Launch traffic is bursty (the case study saw a sentiment spike after a competitor's price drop), so peaks of several times the mean would overflow it. Hence Kafka as a buffer, batching and autoscaling TorchServe on ECS.",
+        topic="challenges", level=4),
+    out("import math\n"
+        "def pol(near_exc, near_poor, hits_exc=2000, hits_poor=1000):\n"
+        "    return round(math.log2(((near_exc + 0.01) * hits_poor) /\n"
+        "                           ((near_poor + 0.01) * hits_exc)), 2)\n"
+        "print(pol(12, 0), pol(0, 0))",
+        ["9.23 -1.0", "9.23 0.0", "ZeroDivisionError", "3.58 -1.0"], 0,
+        "Turney adds 0.01 to the NEAR counts so a zero does not divide by zero.",
+        "The smoothing stops the crash, but a phrase seen 12 times near 'excellent' and never near 'poor' jumps to 9.23, and a phrase never seen at all scores -1.0, because 'excellent' has twice the hits of 'poor'. A no-evidence phrase should be neutral: require a minimum count before trusting a PMI score.",
+        topic="lexicon-induction", level=4),
+    out("n = 1_000_000                   # posts per day\n"
+        "llm, small = 0.0004, 0.00001    # cost per post\n"
+        "low_conf = 0.08                 # share the small model is unsure about\n"
+        "print(round(n * llm), round(n * small + n * low_conf * llm))",
+        ["400 42", "400 10", "400 410", "42 400"], 0,
+        "The cascade pays the small model for all posts and the LLM only for the unsure ones.",
+        "All-LLM costs 400 per day. The cascade costs 10 for the small model plus 0.08 x 1M x 0.0004 = 32 for the LLM: 42, about a tenth. The LLM's strength (hard, sarcastic, code-mixed posts) goes where it is needed. Check that the small model's confidence is calibrated, or the wrong posts get routed.",
+        diagram="""
+ all posts -> small model --confident (92%)--> label
+                    |
+                    +--unsure (8%)--> LLM --> label
+""", topic="genai-agentic", level=4),
+    tf("If a test review has no repeated words, binary Naive Bayes and multinomial Naive Bayes trained on the same corpus must predict the same label.", False,
+       "Binarisation is applied to the training documents too.",
+       "Binary NB clips counts per document during training, so its likelihoods P(w|c) differ from multinomial NB's whenever training reviews repeat words ('great great great'). The test review's lack of repeats does not undo that. Binary NB usually does slightly better on sentiment (Jurafsky & Martin ch. 4).",
+       topic="naive-bayes", level=4),
+    mcq("A Hinglish review lexicon has 'acha' = +2. Real reviews write 'accha', 'achha', 'acchha' and 'acha', and scores look strangely neutral. What is the best diagnosis and fix?",
+        ["Romanised Hindi has no standard spelling, so exact lookup misses variants; normalise spellings (or transliterate to Devanagari) or use a subword multilingual model such as XLM-R",
+         "Hinglish has no sentiment words",
+         "Add every possible spelling by hand and stop there",
+         "Lower-case the text; that will fix it"], 0,
+        "How many ways can people type the same Hindi word in Latin letters?",
+        "Code-mixed text adds spelling variation on top of language switching. Lookup-based methods fail silently (unknown word = 0). Normalisation or transliteration helps lexicons; subword multilingual encoders (mBERT, XLM-RoBERTa, as the course suggests) share pieces across variants. Lower-casing changes none of these spellings.",
+        topic="challenges", level=4),
+    mcq("Frequency-based aspect extraction (keep the most frequent noun phrases) is run on phone reviews. Which opinion will it miss?",
+        ["'It doesn't fit in my pocket' (an implicit aspect, size, with no noun naming it)",
+         "'The battery life is poor'",
+         "'Camera resolution is superb'",
+         "'The price is too high'"], 0,
+        "Which sentence has no aspect noun at all?",
+        "Implicit aspects are expressed without the aspect word: 'fits in my pocket' (size), 'too heavy' (weight), 'dies by noon' (battery). Noun-phrase counting never sees them; you need a learned aspect classifier or mappings from opinion words to aspects, the course's second ABSA approach ('build a classifier').",
+        topic="absa", level=4),
 ]

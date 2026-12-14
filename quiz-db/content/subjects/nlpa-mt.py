@@ -960,4 +960,258 @@ Kannada ---------------0.72-------> Gujarati   (direct)
        "The Google Translate slide's 'Lesson'.",
        "If a model trained on Portuguese-English and English-Spanish can do Portuguese-Spanish, its encoder must map sentences into a space shared across languages. It is 'interlingua-like', not a hand-designed interlingua: it is learnt, not interpretable, and leaky (zero-shot quality trails supervised). The deck's 'Interlingua using neural network' slide makes the same link.",
        topic="rbmt", level=4),
+    # ------------------------------------------------ round-2 deepening (14-Dec-2026)
+    mcq("In phrase-based SMT, what is the phrase table?",
+        ["A list of source-phrase / target-phrase pairs (e.g. 'bruja verde' <-> 'green witch') with translation probabilities, extracted from word-aligned bitext",
+         "A table of grammar rules written by linguists",
+         "The list of sentences in the test set",
+         "A dictionary that maps each single word to exactly one translation"], 0,
+        "Bigger units than words, learnt from data.",
+        "Word alignments from the IBM models are used to cut out consistent phrase pairs, which are counted and turned into probabilities. Phrases capture local reordering and multi-word translations ('dió una bofetada' <-> 'slapped') that word-based models miss. Hand-written rules are RBMT, not SMT.",
+        topic="phrase-decode", level=1),
+    tf("TER (Translation Edit Rate) counts the edits needed to turn the MT output into the reference, so a lower TER is better.", True,
+       "It measures distance, not overlap.",
+       "The course: TER 'measures edits needed to convert MT output to a reference translation'. Insertions, deletions, substitutions (and shifts of whole phrases) are divided by the reference length. BLEU and chrF are higher-is-better; TER is an error rate, so lower-is-better, the same way as WER in speech recognition.",
+       topic="mt-eval", level=1),
+    fill("The 2017 'Attention Is All You Need' architecture that replaced recurrent encoder-decoders for MT is called the ____.", "Transformer",
+         "It is also the T in BERT and GPT.",
+         "The Transformer uses self-attention in the encoder, masked self-attention plus cross-attention in the decoder, and positional encodings instead of recurrence. Google's production MT moved from phrase-based SMT (2006) to GNMT (2016) and then to Transformer models.",
+         topic="nmt", level=1),
+    mcq("The course says METEOR is 'more flexible than BLEU'. What does it match that BLEU doesn't?",
+        ["Stems, synonyms and paraphrases, so 'purchased' can match 'bought' and 'cars' can match 'car'",
+         "Character n-grams across scripts",
+         "The source sentence, through a trained neural network",
+         "Only exact 4-grams, which makes it stricter"], 0,
+        "Think about words that mean the same thing but look different.",
+        "BLEU counts only exact surface n-gram matches, so it 'penalises creative phrasing'. METEOR aligns words in stages (exact, stem, synonym, paraphrase) and weights recall more than precision. Character n-grams are chrF; using the source through a trained network is COMET.",
+        topic="mt-eval", level=2),
+    out('def edits(h, r):\n'
+        '    d = [[i + j if i * j == 0 else 0 for j in range(len(r) + 1)] for i in range(len(h) + 1)]\n'
+        '    for i in range(1, len(h) + 1):\n'
+        '        for j in range(1, len(r) + 1):\n'
+        '            d[i][j] = min(d[i-1][j] + 1, d[i][j-1] + 1, d[i-1][j-1] + (h[i-1] != r[j-1]))\n'
+        '    return d[-1][-1]\n'
+        'hyp = "please close my account today".split()\n'
+        'ref = "please close my bank account".split()\n'
+        'e = edits(hyp, ref)\n'
+        'print(e, round(e / len(ref), 2))',
+        ["2 0.4", "2 0.5", "1 0.2", "3 0.6"], 0,
+        "Word-level edit distance, then divide by the reference length.",
+        "Insert 'bank' and delete 'today': 2 edits. TER = 2 / 5 reference words = 0.4 (this simple version leaves out TER's block shifts). Dividing by the hypothesis length or counting substitutions position by position (3 mismatches) are the usual slips.",
+        topic="mt-eval", level=2),
+    mcq("In the course's direct-transfer example, which step turns 'dar:PAST' (after reordering) into the Spanish word form 'dió'?",
+        ["Morphological generation",
+         "Morphological analysis",
+         "Lexical transfer",
+         "Lexical reordering"], 0,
+        "The last step produces surface word forms.",
+        "Direct transfer runs: morphological analysis (didn't -> DO:PAST not), lexical transfer (English lemmas -> Spanish lemmas with features), lexical reordering (verde bruja -> bruja verde), morphological generation (dar:PAST -> dió). Analysis goes from words to lemma + features; generation goes back from lemma + features to a word.",
+        topic="rbmt", level=2),
+    mcq("What is Bhashini, according to the course's Indic MT slides?",
+        ["India's National Language Translation Mission under MeitY (launched July 2022): translation, ASR and TTS APIs across the 22 scheduled languages, with crowdsourced data via Bhasha Daan",
+         "A private chatbot that answers in Hindi only",
+         "The parallel corpus used to train IndicTrans2",
+         "A BLEU variant for Indian languages"], 0,
+        "A government mission, not a single model.",
+        "Bhashini is national infrastructure: 300+ models behind open APIs, used in public services (eSanjeevani, Ayushman Bharat Digital Mission) and by companies. IndicTrans2 is one of the models that powers it. The training corpus is BPCC (built on Samanantar), not Bhashini.",
+        topic="indic-mt", level=2),
+    tf("A 3-word candidate whose every unigram and bigram appears in a 6-word reference gets BLEU-2 = 1 × e^(1 - 6/3), about 0.37.", True,
+       "p1 = p2 = 1; what does the brevity penalty do?",
+       "With perfect precisions the geometric mean is 1, but c = 3 < r = 6, so BP = e^(1 - r/c) = e^(-1) = 0.368. This is why BLEU needs BP: precision alone would reward a translation that says only the words it is sure of. The past papers ask the same with c = 3, r = 4 (BP = e^(-1/3) = 0.717).",
+       topic="bleu-mt", level=2),
+    mcq("A phrase-based SMT decoder scores a candidate as Σ λ_i h_i(e, f), with features such as log P(f | e), log P(e), a distortion cost and a word count. What is this, and what are the λ_i?",
+        ["A log-linear model; the λ_i are feature weights tuned on a development set (e.g. to maximise BLEU)",
+         "A neural network; the λ_i are its hidden units",
+         "The noisy channel; the λ_i must all equal 1",
+         "Beam search; the λ_i are beam sizes"], 0,
+        "The noisy channel is the special case where both weights are 1.",
+        "Log-linear models generalise the noisy channel: log P(f | e) + log P(e) is the case λ_TM = λ_LM = 1 with no other features. Extra features (reordering, phrase and word penalties, reverse translation probability) and tuned weights let the system trade fidelity, fluency and length. Tuning (MERT) picks the λ that maximise BLEU on held-out data.",
+        topic="phrase-decode", level=2,
+        diagram="""
+score(e) = 1.0 * log P(f|e)     translation model
+         + 1.3 * log P(e)       language model
+         - 0.4 * distortion     reordering cost
+         + 0.2 * |e|            word bonus
+"""),
+    fill("A bank gives its MT vendor a list of approved translations for terms such as 'EMI', 'NEFT' and 'KYC' that every output must follow. This list is called a terminology list or a ____.", "glossary",
+         "A word list that comes with a book or a contract.",
+         "A glossary (terminology list) enforces fixed term translations. NMT cannot simply be edited like a rule table, so teams apply glossaries with constrained decoding, placeholders or post-editing checks. LLM-based MT can take the glossary in the prompt, but outputs still need checking.",
+         topic="mt-risks", level=2,
+         analogy="Like a style guide or lint rule in a codebase: the team agrees once how a name is spelled, and every change is checked against it."),
+    out('lm = {("<s>", "the"): 0.5, ("the", "green"): 0.1, ("green", "witch"): 0.2,\n'
+        '      ("the", "witch"): 0.2, ("witch", "green"): 0.001,\n'
+        '      ("witch", "</s>"): 0.3, ("green", "</s>"): 0.05}\n'
+        'def p_lm(s):\n'
+        '    w = ["<s>"] + s.split() + ["</s>"]\n'
+        '    p = 1.0\n'
+        '    for a, b in zip(w, w[1:]):\n'
+        '        p *= lm[(a, b)]\n'
+        '    return p\n'
+        'tm = 0.02                       # IBM Model 1: same for both orders\n'
+        'cands = ["the green witch", "the witch green"]\n'
+        'best = max(cands, key=lambda e: tm * p_lm(e))\n'
+        'print(best, f"{p_lm(cands[0]):.1e}", f"{p_lm(cands[1]):.1e}")',
+        ["the green witch 3.0e-03 5.0e-06",
+         "the witch green 3.0e-03 5.0e-06",
+         "the green witch 6.0e-05 1.0e-07",
+         "the green witch 3.0e-03 2.0e-04"], 0,
+        "The TM can't tell the orders apart, so only P(e) differs.",
+        "LM: 0.5 × 0.1 × 0.2 × 0.3 = 3.0e-3 for 'the green witch' and 0.5 × 0.2 × 0.001 × 0.05 = 5.0e-6 for 'the witch green'. Model 1 gives both orders the same TM score (it is order-blind), so the language model alone fixes the adjective order for 'la bruja verde'. That is the noisy channel's division of labour: TM for meaning, LM for fluent English. The third option multiplies in the TM, which the printout doesn't.",
+        topic="smt-noisy", level=3),
+    mcq("An English -> Hindi banking bot translates 'Can you share your account number?' with the informal 'tu' / 'tum' form, and customers complain it sounds rude. Which MT difficulty is this?",
+        ["English 'you' carries no formality, but Hindi must choose tu / tum / aap; the information has to be added from context or set as a register (formality) control",
+         "A word-order divergence between SVO and SOV",
+         "An out-of-vocabulary word fixed by BPE",
+         "A brevity-penalty problem in BLEU"], 0,
+        "One English word, three Hindi choices.",
+        "Like rivière / fleuve, this is a distinction the source doesn't make, so the system must invent it; news-heavy training data may not prefer the polite form. Fixes: a formality tag or instruction ('use aap'), fine-tuning on customer-service text, or a glossary rule. BLEU will barely notice, since only one or two words change, which is why register needs its own check.",
+        topic="mt-hard", level=3),
+    out('import re\n'
+        'src = "Your loan of Rs 1,50,000 is due on 05/01/2027."\n'
+        'nums = re.findall(r"\\d[\\d,/]*\\d", src)\n'
+        'masked = src\n'
+        'for i, n in enumerate(nums):\n'
+        '    masked = masked.replace(n, f"<N{i}>", 1)\n'
+        'print(masked)\n'
+        'mt_out = "aapka Rs <N0> ka loan <N1> ko dey hai."   # MT copies tags through\n'
+        'for i, n in enumerate(nums):\n'
+        '    mt_out = mt_out.replace(f"<N{i}>", n)\n'
+        'print(mt_out)',
+        ["Your loan of Rs <N0> is due on <N1>.\naapka Rs 1,50,000 ka loan 05/01/2027 ko dey hai.",
+         "Your loan of Rs <N0> is due on <N1>.\naapka Rs <N0> ka loan <N1> ko dey hai.",
+         "Your loan of Rs <N0>,<N1> is due on <N2>.\naapka Rs 1,50,000 ka loan 05/01/2027 ko dey hai.",
+         "Your loan of Rs 1,50,000 is due on 05/01/2027.\naapka Rs 1,50,000 ka loan 05/01/2027 ko dey hai."], 0,
+        "The regex needs a digit at both ends and may contain commas and slashes in between.",
+        "Two spans are masked, 1,50,000 and 05/01/2027, then copied back after translation. Placeholder masking is the standard guard for the course's 'named entities and numbers must be preserved exactly': the model never sees the digits, so it can't turn 1,50,000 (Indian lakh grouping) into '1.5 million' or swap the day and month.",
+        topic="mt-risks", level=3),
+    mcq("An NMT model trained mostly on news and Samanantar-style web text translates the hospital note 'The patient was discharged on Monday' using the Hindi word for an electrical discharge. What is the cause and the usual fix?",
+        ["Domain mismatch: the training data rarely used 'discharged' in the medical sense; fine-tune on in-domain medical parallel text and add a medical glossary",
+         "A BLEU brevity-penalty error",
+         "Pro-drop: the subject was missing",
+         "The beam was too small, so increase the beam size to 100"], 0,
+        "Where did the model learn which sense of 'discharge' is common?",
+        "The course lists domain mismatch among MT challenges: a model learns the senses and terms of its training domain. In-domain fine-tuning (even a few thousand sentence pairs), back-translated in-domain monolingual text and a terminology list fix it. A bigger beam only searches harder within the same wrong model.",
+        topic="mt-risks", level=3),
+    fill("When training one multilingual MT model, low-resource pairs are often oversampled by drawing each pair with probability proportional to n^(1/T), where n is its data size. This is called ____ sampling.", "temperature",
+         "T > 1 flattens the distribution.",
+         "With T = 1, English-Hindi (millions of pairs) would swamp Odia-English (thousands). Raising T flattens the sampling so small pairs are seen more often, at some cost to the big ones. This is the data-balance side of the course's Method 1 (combine sampled corpora) for multilingual training.",
+         topic="subword-data", level=3),
+    mcq("An NMT system translates a long English instruction into Tamil fluently but silently leaves out one whole clause. An old phrase-based decoder never did this. What is the difference?",
+        ["The SMT decoder tracks which source words are already covered and must translate each exactly once; NMT attention has no such hard coverage constraint, so it can under-translate",
+         "NMT uses BLEU during decoding and SMT doesn't",
+         "SMT models have bigger vocabularies",
+         "NMT cannot translate into Tamil script"], 0,
+        "What bookkeeping does a phrase-based beam search keep for each hypothesis?",
+        "Phrase-based hypotheses carry a coverage vector; a translation is complete only when every source word is covered. NMT just stops when it emits </s>, and attention can skip or repeat source parts (under- and over-translation). Koehn lists this among NMT's weaknesses; fixes include coverage penalties during beam search and QE checks for length ratio.",
+        topic="nmt", level=3,
+        diagram="""
+source:    w1  w2  w3  w4  w5  w6
+SMT cover: [x] [x] [x] [x] [x] [x]  -> must be all x
+NMT attn:  ##  ##  #   .   .   ##   -> w4, w5 never attended
+"""),
+    mcq("A state portal translates Hindi notices to Tamil by pivoting through English. The Hindi 'aap kripya form jama karein' comes out in Tamil with the informal 'nee'. Why is this a pivot problem?",
+        ["English 'you' drops the respect level that Hindi 'aap' marks, so the English -> Tamil leg must guess it; information lost in the pivot can't be recovered",
+         "Tamil has no polite pronoun",
+         "The Hindi -> English model mistranslated 'form'",
+         "Pivoting always doubles BLEU, so the error must be in the reference"], 0,
+        "What does English 'you' tell you about politeness?",
+        "Pivot errors are not only multiplied accuracies: whole categories disappear. Hindi aap / tum and verb gender are lost in English, so the second leg fills them with its default. Direct Indic <-> Indic models (multilingual IndicTrans2-style with shared scripts) or keeping a formality tag through the pivot avoid this.",
+        topic="indic-mt", level=3,
+        diagram="""
+Hindi: aap (polite)  ->  English: you (?)  ->  Tamil: nee (informal)
+                         politeness lost here
+"""),
+    tf("The course's story of 'Out of sight, out of mind' coming back as 'Invisible idiot' after a round trip through Russian shows an idiom translated word by word.", True,
+       "Out of sight = invisible, out of mind = insane.",
+       "Each piece was translated compositionally, and the round trip made the damage visible, as with 'The spirit is willing but the flesh is weak' -> 'The liquor is good but the meat is spoiled'. Idioms have to be translated as whole units (phrase tables, or NMT that has seen the idiom), not word by word.",
+       topic="mt-hard", level=3),
+    out('lex = {"Ravi": "Ravi", "gave": "diya", "a": "ek", "book": "kitaab", "Meena": "Meena"}\n'
+        'subj, verb, obj, iobj = "Ravi", "gave", ["a", "book"], "Meena"\n'
+        '# English: SUBJ V OBJ to IOBJ  =>  Hindi order: SUBJ IOBJ ko OBJ V\n'
+        'hindi = [lex[subj], lex[iobj], "ko"] + [lex[w] for w in obj] + [lex[verb]]\n'
+        'print(" ".join(hindi))',
+        ["Ravi Meena ko ek kitaab diya",
+         "Ravi diya ek kitaab ko Meena",
+         "Ravi ne Meena ko ek kitaab di",
+         "Ravi ek kitaab diya Meena ko"], 0,
+        "Follow the rule's output order exactly.",
+        "The transfer rule gives SOV order with a postposition: 'Ravi Meena ko ek kitaab diya'. Correct Hindi is 'Ravi ne Meena ko ek kitaab di': the ergative 'ne' and the feminine verb form 'di' (agreeing with kitaab) belong to morphological generation, which this snippet skips. Syntactic transfer fixes order; it doesn't fix agreement.",
+        topic="rbmt", level=3),
+    mcq("A noisy-channel system translates the French 'Il ne faut pas arrêter le traitement' ('You must not stop the treatment') as 'You must stop the treatment'. Its IBM-style TM lets 'ne' and 'pas' align to NULL. Why did the language model not save it, and what does that show?",
+        ["The LM only scores English fluency, and the negation-free sentence is just as fluent; with negation absorbed by NULL the TM barely objects, so nothing in the product checks meaning",
+         "The LM should have rejected it because it is ungrammatical",
+         "P(f) was not dropped from the argmax",
+         "The beam was too wide"], 0,
+        "Which factor of P(f | e) P(e) knows what the French said?",
+        "Only the TM connects output to input. If it can explain 'ne ... pas' as NULL-generated words, the shorter, fluent English wins (an LM often prefers shorter sentences). A fluent LM can't fix a missing meaning: the course's negation-loss risk in its SMT form. Fixes: features rewarding coverage of content words, negation-aware test suites, human checks for safety text.",
+        topic="smt-noisy", level=4),
+    out('import math\n'
+        'cands = {"A": (0.05, 1e-6, 6), "B": (0.01, 4e-6, 4)}   # (TM, LM, length)\n'
+        'def score(c, w):\n'
+        '    tm, lm, n = cands[c]\n'
+        '    return w[0] * math.log(tm) + w[1] * math.log(lm) + w[2] * n\n'
+        'weights = [(1, 1, 0), (1, 2, 0), (1, 1, 0.5)]\n'
+        'print(" ".join(max(cands, key=lambda c: score(c, w)) for w in weights))',
+        ["A B A", "A A A", "B B B", "A B B"], 0,
+        "Work in logs: ln 0.05 = -3.00, ln 1e-6 = -13.82, ln 0.01 = -4.61, ln 4e-6 = -12.43.",
+        "Plain noisy channel (1, 1, 0): A = -16.81, B = -17.03, A wins. Doubling the LM weight: A = -30.63, B = -29.46, B wins (more fluent). Adding a word bonus of 0.5: A = -13.81, B = -15.03, A wins again (longer). The weights, not just the models, decide the output, which is why log-linear SMT tunes them on a dev set and why 'the noisy channel always picks X' is only true for weights (1, 1).",
+        topic="smt-noisy", level=4),
+    mcq("A legal firm translates contracts sentence by sentence with NMT. The defined term 'the Supplier' comes out with three different Hindi words in one document, and 'it' switches gender between sentences. A team proposes document-level translation with a large language model. What is the honest trade-off?",
+        ["The LLM sees the whole document, so terms and pronouns stay consistent, but it can hallucinate or drop content, costs more, and still needs a glossary and checks",
+         "LLM MT has no downsides once the whole document fits in context",
+         "Sentence-level NMT is always more consistent, so nothing changes",
+         "Document-level MT only helps BLEU, not readers"], 0,
+        "The course lists both document-level context and hallucination for LLM MT.",
+        "Sentence-level systems can't see earlier sentences, so term choices and pronoun agreement drift; the course lists 'context' as an open MT challenge and 'document-level' as an LLM-MT strength. The same slides warn of hallucination risk, and cost and latency rise with long prompts. In practice: LLM or document-level NMT plus the term glossary in the prompt, and an automated check that each defined term is translated consistently.",
+        topic="nmt", level=4),
+    mcq("Fed a garbled input (an OCR dump of repeated symbols and half-words), an NMT model returns a fluent, confident Hindi paragraph about a bank loan that is not in the input at all. Why does this happen?",
+        ["When the source signal is weak or unusual, the decoder falls back on its target-side language model and generates fluent text from training patterns; nothing forces the output to be grounded in the source",
+         "Beam search always copies training sentences",
+         "The BPE vocabulary has no Hindi subwords",
+         "The encoder translated the symbols correctly, and the reference is wrong"], 0,
+        "Which part of the model is good at producing fluent Hindi on its own?",
+        "The decoder is a conditional language model. With nonsense input, attention carries little usable signal, so the LM part dominates and produces typical training text: a hallucination. Detection: quality estimation (reference-free COMET-style scores), source-output length ratio, low attention coverage; prevention: input validation and refusing to translate garbage.",
+        topic="nmt", level=4,
+        analogy="Like an autocomplete that keeps suggesting plausible code even when the file you opened is binary: fluency is not evidence that it read the input."),
+    mcq("Hindi 'doctor ne kaha ki report kal aayegi' doesn't mark the doctor's gender, and the system outputs 'He said the report will come tomorrow'. What is the most defensible fix for a hospital app?",
+        ["Use context when it exists (a name or earlier sentence); when it doesn't, avoid inventing gender (e.g. 'The doctor said...') or show both gendered options, and test with a gender-bias suite",
+         "Always output 'he' because most training sentences do",
+         "Always output 'she' to balance the corpus",
+         "Remove all pronouns from the training data"], 0,
+        "The source gives no gender. Where should the output's gender come from?",
+        "This is the course's gender-bias risk (nurse -> feminine, doctor -> masculine) in the Hindi -> English direction: here the verb kaha has no gender marking, so the source doesn't say. A rewrite that needs no gender ('The doctor said...'), or both alternatives, is safer than guessing. Flipping the default to 'she' is the same bias pointing the other way. A test suite of minimal pairs measures progress.",
+        topic="mt-risks", level=4),
+    out('from collections import Counter\n'
+        'def p1(h, r):\n'
+        '    h, r = Counter(h), Counter(r)\n'
+        '    return round(sum((h & r).values()) / sum(h.values()), 2)\n'
+        'ref = "I do n\'t have a card .".split()       # reference pre-tokenised\n'
+        'hyp = "I don\'t have a card."\n'
+        'print(p1(hyp.split(), ref),\n'
+        '      p1(hyp.replace("n\'t", " n\'t").replace(".", " .").split(), ref))',
+        ["0.6 1.0", "1.0 1.0", "0.6 0.6", "0.8 1.0"], 0,
+        "Compare the tokens each version of the hypothesis produces.",
+        "Split on spaces, 'don't' and 'card.' match nothing: 3/5 = 0.6. Tokenised like the reference, all 7 tokens match: 1.0. Same translation, very different BLEU. So two vendors' BLEU scores can't be compared unless they use the same tokeniser and references (standardised tools such as sacreBLEU exist for this). For Indic scripts, tokenisation and Unicode normalisation matter even more, another reason to add chrF and COMET.",
+        topic="mt-eval", level=4,
+        analogy="Like comparing two benchmark numbers run on different machines: the gap may be the harness, not the code."),
+    tf("For the gender of a first-person speaker, English -> Hindi is the harder direction: 'I am going' doesn't say the speaker's gender, but Hindi must choose 'jaa rahaa hoon' or 'jaa rahii hoon'.", True,
+       "Which direction has to add information?",
+       "Hindi marks gender on the verb, English 'I am going' doesn't. Hindi -> English can drop the information; English -> Hindi must invent it from context or default to one form (often masculine, a bias). The same holds for the course's vaha example. When information is missing in the source, the target-side choice is where errors and bias enter.",
+       topic="mt-hard", level=4),
+    mcq("Using the Vauquois triangle, why would a direct (word-for-word) system produce 'The liquor is good but the meat is spoiled' from 'The spirit is willing but the flesh is weak' after a round trip, and how high would analysis need to go to avoid it?",
+        ["Direct transfer picks a dictionary sense for each word (spirit -> alcohol, flesh -> meat) with no meaning analysis; you need at least semantic transfer, really an interlingua-level understanding that the phrase is an idiom about human will",
+         "The error is in syntactic reordering, so syntactic transfer fixes it",
+         "Morphological generation chose the wrong tense",
+         "A bigger bilingual dictionary at the direct level fixes it"], 0,
+        "Is the problem word order, word form or word meaning?",
+        "Every word was 'translated', but with the wrong sense, and the idiom's non-literal meaning was lost. Word senses and idioms live at the semantic level, so the triangle says to analyse higher: semantic transfer, or an interlingua that represents 'willing but weak' as a meaning. A bigger dictionary just adds more senses to choose from wrongly. Data-driven systems sidestep this by learning the whole phrase from bitext.",
+        topic="rbmt", level=4,
+        diagram="""
+            interlingua      <- idiom meaning lives here
+           /           \\
+     semantic       semantic
+     syntactic      syntactic
+    /                       \\
+ 'spirit' --direct--> 'alcohol' --direct--> 'liquor'
+"""),
 ]

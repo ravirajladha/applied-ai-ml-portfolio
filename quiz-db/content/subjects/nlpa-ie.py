@@ -931,4 +931,247 @@ O    O O   O   B-NAME I-NAME O  B-DEST I-DEST  ...
          "The 'kind of' words below a category.",
          "Hyponyms are the more specific terms (Gelidium is a hyponym of red algae); hypernyms are the more general ones. Hearst patterns find hyponym-hypernym (IS-A) pairs with high precision.",
          topic="re-patterns", level=1),
+    # ------------------------------------------------ round-2 deepening (14-Dec-2026)
+    tf("In the course's IE pipeline, the reference resolution stage links mentions such as 'the company' or 'it' back to the named entity they refer to.", True,
+       "It sits between NER and relation detection.",
+       "Pipeline: NER and shallow parsing -> reference resolution -> relation detection -> event detection -> template filling. Without reference resolution, 'It acquired Nimbus Retail' gives a relation whose first argument is the pronoun 'It' instead of the company named two sentences earlier.",
+       topic="ie-overview", level=1,
+       analogy="Like resolving a foreign key: 'it' is just an id until you join it back to the row it points at."),
+    fill("Written as Relation(Arg1, Arg2), 'Infosys was founded in Pune' gives Founded-in(Infosys, ____).", "Pune",
+         "The relation name says what the second argument is.",
+         "A relation triple has a relation name and two typed arguments, here ORG and LOC: Founded-in(Infosys, Pune). Exams give half a mark per triple, and swapping the argument order is the usual way to lose it.",
+         topic="re-patterns", level=1),
+    mcq("What does 'zero-shot NER with a large language model' mean in the course?",
+        ["You describe the entity types in an instruction and the model tags the text with no labelled training examples and no retraining",
+         "You fine-tune the model on zero sentences, then on the full CoNLL-2003 corpus",
+         "The model returns zero entities whenever it is unsure",
+         "You train a CRF from scratch with no features"], 0,
+        "Shots are examples given in the prompt.",
+        "Zero-shot: only the instruction ('tag PERSON, ORG, DRUG in this note'). Few-shot: a handful of tagged examples inside the prompt. Both skip retraining, which is the course's main advantage of LLM NER; the course's limits are hallucination, cost and lower consistency than a fine-tuned model.",
+        topic="neural-ner", level=1),
+    out('gold = {"Acquirer": "Kirana Corp", "Acquired": "Nimbus Retail", "Price": "Rs. 900 crore",\n'
+        '        "Date": "3 May 2026", "Place": "Mumbai", "CEO": "Asha Rao"}\n'
+        'system = {"Acquirer": "Kirana Corp", "Acquired": "Nimbus Retail", "Price": "Rs. 900",\n'
+        '          "Date": "3 May 2026", "Place": "Mumbai"}\n'
+        'C = sum(1 for k, v in system.items() if gold.get(k) == v)\n'
+        'R, P = C / len(gold), C / len(system)\n'
+        'print(C, round(R, 3), round(P, 3), round(2 * P * R / (P + R), 3))',
+        ["4 0.667 0.8 0.727", "4 0.8 0.667 0.727", "5 0.833 1.0 0.909", "4 0.667 0.8 0.733"], 0,
+        "The course's slide: R = C/N, P = C/E.",
+        "N = 6 slot/value pairs in the solution template, E = 5 extracted, C = 4 correct (the price 'Rs. 900' is not 'Rs. 900 crore'). R = 4/6 = 0.667, P = 4/5 = 0.8, F1 = 0.727. Swapping P and R is the classic slip: precision divides by what the system extracted, recall by what the template holds.",
+        topic="ie-overview", level=2),
+    mcq("For 'Priya joined Swiggy last month', a system decides Swiggy's type by asking a pretrained masked language model to fill 'Swiggy is a [MASK].' and reading off 'company'. Which kind of weak supervision is this, in the course's list?",
+        ["Weak supervision from a pre-trained language model (direct probing)",
+         "Distant supervision from a knowledge base",
+         "A linguistic pattern such as 'PER join company'",
+         "Fully supervised learning from annotated sentences"], 0,
+        "Where did the label 'company' come from?",
+        "The course lists four weak sources for 'Mark joined Amazon': a KB entry, embedding similarity (company is close to Amazon), PLM probing ('Amazon is a [MASK]' -> company) and a linguistic pattern ('PER join company'). The label here comes from the language model's prediction, with no extra annotation, so it is PLM probing. Like all weak signals, it is cheap but noisy.",
+        topic="re-semi", level=2),
+    fill("Hoffmann et al. (2010) learned over 5,000 relation extractors by matching the fields of Wikipedia ____ (one word, plural) with sentences in the same article.", "infoboxes",
+         "The summary table at the top right of a Wikipedia page.",
+         "Infobox fields such as 'born: Brooklyn' are a free knowledge base. Sentences in the article that mention the same values become (noisy) training examples. This is distant supervision: no human annotation, wide coverage, but not every matching sentence states the fact.",
+         topic="re-semi", level=2),
+    mcq("Given the event 'PersonX pays PersonY's hostel fees', a model predicts 'PersonX wants to help' and 'PersonY feels grateful'. Which course work does this belong to?",
+        ["Predicting event intents and reactions: Event2Mind and its follow-ups ATOMIC and COMET",
+         "Template filling with the Merge-Org schema",
+         "TIMEX3 normalisation",
+         "Distant supervision for relation extraction"], 0,
+        "It reasons about why and how people feel, not who did what.",
+        "Event2Mind (Rashkin et al., 2018) predicts stereotypical intents and reactions for an event. ATOMIC is an atlas of if-then commonsense of this kind, and COMET trains a transformer to generate such edges, i.e. automatic commonsense knowledge-graph construction. Classical event extraction only fills {trigger, arguments}; these models infer what is not stated.",
+        topic="events", level=2),
+    out('from collections import Counter\n'
+        'toks = "Book a table for Kavya Iyer at Udupi Grand Cafe on 3rd May at 8 pm .".split()\n'
+        'slots = {"NAME": (4, 6), "REST": (7, 10), "DATE": (11, 13), "TIME": (14, 16)}\n'
+        'tags = ["O"] * len(toks)\n'
+        'for typ, (s, e) in slots.items():\n'
+        '    tags[s] = "B-" + typ\n'
+        '    for i in range(s + 1, e):\n'
+        '        tags[i] = "I-" + typ\n'
+        'c = Counter(t[0] for t in tags)\n'
+        'print(len(toks), c["B"], c["I"], c["O"])',
+        ["17 4 5 8", "17 4 9 4", "17 9 0 8", "16 4 5 7"], 0,
+        "One B- per slot value; every later token of the value is I-.",
+        "Four slot values give 4 B- tags. The extra tokens are Iyer, Grand, Cafe, May and pm: 5 I- tags. The remaining 8 tokens (including the full stop) are O. This mirrors the midsem's 'show the BIO tag count' slot-filling question: count B per value, I per extra token, O for the rest.",
+        topic="bio-tagging", level=2,
+        diagram="""
+Kavya  Iyer   at  Udupi   Grand  Cafe   on  3rd    May
+B-NAME I-NAME O   B-REST  I-REST I-REST O   B-DATE I-DATE
+"""),
+    tf("A gazetteer lookup alone can't decide whether 'May' in a sentence is a month or a person's name.", True,
+       "A name list says what a string can be, not what it is here.",
+       "'May' is in both a month list and a first-name list. Only context ('in May 2026' vs 'May Thomas said') decides, which is why gazetteer hits work best as one feature in a CRF or neural tagger rather than as the final answer. The course lists May among its type-ambiguity examples.",
+       topic="ner-rules", level=2),
+    fill("In 'The takeover of Nimbus Retail by Kirana Corp was completed on Friday', the event trigger is the noun ____.", "takeover",
+         "Triggers are not always verbs.",
+         "An event trigger is the word that most clearly expresses the event. Here it is the noun 'takeover' ('completed' only says the event finished). Acquirer = Kirana Corp (after 'by'), Acquired = Nimbus Retail, Time = Friday. Looking only for verbs like 'acquired' misses nominal triggers such as takeover, merger and outbreak.",
+         topic="events", level=2),
+    out('# exact match; the third field numbers repeated mentions\n'
+        'gold = {("Sahyadri Milk", "ORG", 1), ("Kolhapur", "LOC", 1), ("Meena Patil", "PER", 1),\n'
+        '        ("12 March 2026", "DATE", 1), ("Rs. 450 crore", "MONEY", 1), ("Maharashtra", "LOC", 1),\n'
+        '        ("Sahyadri Milk", "ORG", 2), ("Warana Dairy", "ORG", 1), ("NABARD", "ORG", 1)}\n'
+        'pred = {("Sahyadri Milk", "ORG", 1), ("Kolhapur", "LOC", 1), ("Meena Patil", "PER", 1),\n'
+        '        ("12 March 2026", "DATE", 1), ("Rs. 450", "MONEY", 1), ("Maharashtra", "LOC", 1),\n'
+        '        ("NABARD", "LOC", 1), ("MD", "PER", 1)}\n'
+        'tp = len(gold & pred); fp = len(pred - gold); fn = len(gold - pred)\n'
+        'p, r = tp / (tp + fp), tp / (tp + fn)\n'
+        'print(tp, fp, fn, round(p, 3), round(r, 3), round(2 * p * r / (p + r), 3))',
+        ["5 3 4 0.625 0.556 0.588",
+         "6 2 3 0.75 0.667 0.706",
+         "5 3 3 0.625 0.625 0.625",
+         "5 2 4 0.714 0.556 0.625"], 0,
+        "Partial span, wrong type and a spurious entity are all FPs; count the FNs from the gold side.",
+        "TP = 5. FP = 3: 'Rs. 450' (partial span), NABARD as LOC (wrong type), 'MD' as PERSON (spurious). FN = 4: 'Rs. 450 crore', the second Sahyadri Milk mention, Warana Dairy and NABARD as ORG. P = 5/8 = 0.625, R = 5/9 = 0.556, F1 = 0.588. The distractors are the exam's planted traps: crediting the partial span (0.706), forgetting the repeated mention (0.625) and dropping the spurious entity.",
+        topic="ner-eval", level=3),
+    mcq("A UPI support bot receives code-mixed chats such as 'kal sharma ji ko paytm pe 500 bheja par refund nahi aaya'. A tagger trained on CoNLL-2003 English news misses almost every entity. Which strong English-news cue has become unreliable?",
+        ["Capitalisation: romanised Hindi-English chat is mostly lowercase, so 'sharma' and 'paytm' look like ordinary words",
+         "Sentence length: chats are too short for any NER model",
+         "Digits: '500' confuses every tagger",
+         "Word order: Hindi has no fixed word order, so NER is impossible"], 0,
+        "What makes 'Sharma' stand out in a newspaper?",
+        "News NER leans heavily on capitalisation and on known English context words. Code-mixed chat drops capitals, spells names many ways (sharma / sharmaa), and surrounds entities with Hindi function words ('ji ko', 'pe') the model never saw. The fix is annotated code-mixed data and a multilingual subword model (e.g. MuRIL or IndicBERT), plus a gazetteer of merchant and app names. 'Impossible' is the wrong conclusion: it is a domain shift problem.",
+        topic="ner-basics", level=3),
+    tf("For a 20-token sentence with 9 BIO tags, Viterbi needs about 20 × 9 × 9 = 1,620 score updates, while scoring every possible tag sequence separately would mean 9^20 (more than 10^19) sequences.", True,
+       "At each position Viterbi only keeps the best path into each tag.",
+       "Viterbi is dynamic programming: for each of T positions and each of K current tags it takes a max over K previous tags, O(T·K²). Brute force enumerates K^T sequences. That gap is why HMM and CRF decoding is practical at all, and why a CRF layer on BERT adds almost no latency.",
+       topic="sequence-models", level=3),
+    mcq("A bank prompts a large language model to return the entities in support transcripts as JSON. Exact-span F1 against the gold annotation is only 0.58, though the outputs look sensible. Two examples: the text says 'hdfc' and the model returns 'HDFC Bank Ltd.'; it also returns a customer name that appears nowhere in the transcript. What is the best fix?",
+        ["Ask for the exact substrings (or character offsets), then verify each returned span occurs in the input and drop or flag any that don't",
+         "Increase the temperature so the model explores more entity names",
+         "Switch the scorer to token-level accuracy, which will be higher",
+         "Ask the model to return more entities so recall goes up"], 0,
+        "Exact-match scoring needs spans that exist in the text.",
+        "The model normalised 'hdfc' to a canonical name (not a span in the text, so FP + FN under exact match) and hallucinated a name (a pure FP). Constraining output to substrings or offsets and checking each one against the input fixes both; canonical names belong in a later entity-linking step. A higher temperature makes outputs less consistent, and changing the metric hides the problem instead of fixing it.",
+        topic="neural-ner", level=3),
+    out('from itertools import combinations\n'
+        'sents = [["Kirana Corp", "Nimbus Retail", "Mumbai", "Asha Rao", "3 May 2026"],\n'
+        '         ["Asha Rao", "Kirana Corp", "2015"],\n'
+        '         ["Nimbus Retail", "Pune", "Vikram Shah", "2019"]]\n'
+        'pairs = sum(len(list(combinations(ents, 2))) for ents in sents)\n'
+        'gold_relations = 5\n'
+        'print(pairs, pairs - gold_relations, round(gold_relations / pairs, 2))',
+        ["19 14 0.26", "12 7 0.42", "38 33 0.13", "66 61 0.08"], 0,
+        "Pairs are formed within each sentence: n(n-1)/2 per sentence.",
+        "C(5,2) + C(3,2) + C(4,2) = 10 + 3 + 6 = 19 candidate pairs, of which only 5 are related: 14 negatives, 26% positives. This is the course's answer to 'why the extra step': a cheap related / not-related filter throws away most pairs, so the relation classifier trains on fewer, more balanced examples and can use its own features. 66 pairs is what you get by pairing across the whole document; 38 counts ordered pairs.",
+        topic="re-supervised", level=3),
+    out('gold = {("acquired", "Kirana Corp", "Nimbus Retail", "Rs. 900 crore"),\n'
+        '        ("hired", "Kirana Corp", "Asha Rao", "2015"),\n'
+        '        ("opened", "Nimbus Retail", "Pune", "2019")}\n'
+        'pred = {("acquired", "Kirana Corp", "Nimbus Retail", "Rs. 900"),\n'
+        '        ("hired", "Kirana Corp", "Asha Rao", "2015"),\n'
+        '        ("opened", "Nimbus Retail", "Pune", "2019"),\n'
+        '        ("said", "Asha Rao", "-", "-")}\n'
+        'tp = len(gold & pred)\n'
+        'p, r = tp / len(pred), tp / len(gold)\n'
+        'print(tp, round(p, 3), round(r, 3), round(2 * p * r / (p + r), 3))',
+        ["2 0.5 0.667 0.571", "3 0.75 1.0 0.857", "2 0.667 0.5 0.571", "3 0.6 1.0 0.75"], 0,
+        "An event tuple counts only if the trigger and every argument match.",
+        "The acquisition has the wrong price ('Rs. 900'), so the whole tuple is an FP and its gold tuple an FN; 'said' is a spurious event. TP = 2, P = 2/4 = 0.5, R = 2/3 = 0.667, F1 = 0.571. The end-sem's 'all arguments exact' rule is strict: crediting events whose trigger matches (0.857) is the common wrong answer.",
+        topic="events", level=3),
+    mcq("In a Snowball run, the pattern '<ORG>'s office in <LOC>' matches 10 tuples. 7 agree with tuples already known, and 3 give an ORG that is already known with a different location. Using Snowball's pattern confidence = positive / (positive + negative), what is the pattern's confidence?",
+        ["0.7", "0.3", "2.33", "0.97"], 0,
+        "Negatives are matches that contradict what you already trust.",
+        "Conf = 7 / (7 + 3) = 0.7, in the same range as the course's slide values (.69, .75). A low-confidence pattern is dropped or down-weighted before its tuples seed the next round, which is how Snowball limits semantic drift. 2.33 divides positives by negatives; 0.3 is the error rate. (The formula is from the Snowball paper; the slides show only the resulting numbers.)",
+        topic="re-semi", level=3),
+    mcq("A financial news article is dated 14 December 2026 and says 'sales fell 8% last quarter'. With calendar quarters, what TIMEX3 value should 'last quarter' get?",
+        ["2026-Q3", "2026-Q4", "2025-Q4", "P3M"], 0,
+        "Which quarter contains the document date, and which one came before it?",
+        "14 December is in Q4 (October-December), so 'last quarter' is the previous one: 2026-Q3. 2026-Q4 is 'this quarter', and P3M is a duration value ('three months'), not a point. An Indian trap: in an annual report using April-March fiscal years, Q3 of FY2026-27 is October-December 2026, so the normaliser needs to know which calendar the document uses.",
+        topic="temporal", level=3),
+    mcq("An IE pipeline loads triples from three articles straight into a graph database: CEO-of(Asha Rao, Kirana Corp), CEO-of(A. Rao, Kirana Corporation Ltd.) and Founded-in(Kirana Corp, 2015). The query 'who leads Kirana Corporation Ltd. and when was it founded?' returns only half the answer. What step is missing?",
+        ["Entity linking / canonicalisation: map every mention to one KB id before inserting, so 'Asha Rao' and 'A. Rao' become one node and the two company names another",
+         "A bigger NER model, because the triples are wrong",
+         "BIOES tagging instead of BIO",
+         "Temporal normalisation of 2015"], 0,
+        "Count the nodes the graph ends up with for one company.",
+        "Each triple is correct, but different surface forms create separate nodes, so facts about one company are split across two. Knowledge-graph construction needs entity linking (match mentions to existing KB entries, or create one canonical node), with coreference inside each document. This is the course's NE variation problem (Manmohan Singh / Dr. Manmohan Singh) again, now at graph level.",
+        topic="ie-overview", level=3,
+        diagram="""
+without linking:              with linking:
+(Asha Rao)-CEO->(Kirana Corp)       (Asha Rao #P17)
+(A. Rao)-CEO->(Kirana Corp. Ltd.)        | CEO-of
+(Kirana Corp)-founded->(2015)     (Kirana Corp #O42)-founded->2015
+""",
+        analogy="Like inserting customer rows without deduplication: 'A. Rao' and 'Asha Rao' become two customers, and every report undercounts. Upsert on a canonical id instead."),
+    out('import re\n'
+        'text = "Startups in cities such as Pune, Indore and Kochi raised funds."\n'
+        'm = re.search(r"(\\w+) such as ((?:[A-Z]\\w+(?:, | and )?)+)", text)\n'
+        'hyper = m.group(1)\n'
+        'hypos = re.split(r", | and ", m.group(2).strip())\n'
+        'print([(h, hyper) for h in hypos])',
+        ["[('Pune', 'cities'), ('Indore', 'cities'), ('Kochi', 'cities')]",
+         "[('Pune', 'cities')]",
+         "[('cities', 'Pune'), ('cities', 'Indore'), ('cities', 'Kochi')]",
+         "[('Pune', 'Startups'), ('Indore', 'Startups'), ('Kochi', 'Startups')]"], 0,
+        "The word just before 'such as' is the category; the list after it holds the members.",
+        "'Y such as X1, X2 and X3' gives IS-A(X1, Y), IS-A(X2, Y), IS-A(X3, Y): each city IS-A 'cities' (lemmatise to 'city' before storing). Splitting the conjunction list multiplies the recall of one Hearst pattern. Reversing the pair order is the usual slip, and 'Startups' is not the hypernym: it is outside the pattern.",
+        topic="re-patterns", level=3),
+    mcq("A payments company wants NER on UPI support chats to pull out UPI IDs, IFSC codes, transaction ids, amounts, dates and merchant names. Which entity-schema plan is soundest?",
+        ["Define a domain schema (UPI_ID, IFSC, TXN_ID, AMOUNT, DATE, MERCHANT) with written annotation guidelines; use regexes for the fixed-format types and a trained tagger for merchants",
+         "Keep CoNLL's PER / ORG / LOC / MISC and put everything else under MISC",
+         "Use a single ENTITY type so annotators never disagree",
+         "Create 200 fine-grained types up front so nothing is ever missing"], 0,
+        "The schema should match what the downstream code needs, and how each type can be found.",
+        "Types must map to the fields the refund workflow uses, and each type should be learnable or rule-checkable. UPI ids (name@bank), IFSC (4 letters, 0, 6 characters) and transaction ids have fixed formats, so rules are precise and auditable; merchant names vary and need a learned model plus a gazetteer. MISC or one ENTITY type loses the distinction the business needs; 200 types gives sparse data and low annotator agreement.",
+        topic="ner-basics", level=4),
+    mcq("A team adds a decode-time mask to a token-softmax BERT tagger (no CRF) that forbids O -> I-X and B-X -> I-Y transitions, and decodes with Viterbi. What does this give them compared with a real CRF layer?",
+        ["Every output is now a valid BIO sequence, but the transition preferences are hard-coded, not learned, and training still uses independent per-token losses",
+         "Exactly the same model as a CRF, because both use Viterbi",
+         "Nothing: masks only matter during training",
+         "Lower precision, because the mask forbids all I- tags"], 0,
+        "What does a CRF learn that a fixed mask can't?",
+        "The mask removes impossible paths, so 'O I-PER' can no longer appear: a cheap, useful fix. A CRF also learns soft transition scores from data (for example that B-ORG I-ORG I-ORG is common) and is trained with a sequence-level loss over all paths, so emissions and transitions are fit together. In practice the masked softmax closes much of the gap but not all of it.",
+        topic="sequence-models", level=4),
+    mcq("Distant supervision labels every sentence that mentions both Kiran Mazumdar-Shaw and Biocon as Founder. A reviewer finds that most such sentences are about share prices, not founding. Which standard refinement keeps the KB labels but weakens the 'every sentence' assumption?",
+        ["Multi-instance learning: group all sentences for an entity pair into a bag, assume at least one of them expresses the relation, and label the bag rather than each sentence",
+         "Delete the knowledge base and annotate by hand",
+         "Treat every sentence that mentions only one of the entities as a positive too",
+         "Train on the share-price sentences with a higher learning rate"], 0,
+        "Make the label belong to the group of sentences, not to each one.",
+        "Mintz et al. (2009) assume every co-mentioning sentence is a positive, which the course calls the main source of noise. The 'at least one' assumption (Riedel et al., 2010, standard follow-up work) labels the bag of sentences and lets the model pick which sentence carries the relation, usually with attention or a max over sentences. It keeps the free labels while cutting the noise.",
+        topic="re-semi", level=4,
+        analogy="Like knowing at least one commit in a merged PR fixed the bug: you label the PR, and blame tooling finds the commit."),
+    out('# sample 100 tuples from each top-N slice, check them by hand\n'
+        'samples = {1000: (92, 100), 10000: (81, 100), 100000: (61, 100)}\n'
+        'est = [int(n * c / s) for n, (c, s) in samples.items()]\n'
+        'print(est, round((est[2] - est[1]) / (100000 - 10000), 3))',
+        ["[920, 8100, 61000] 0.588", "[920, 8100, 61000] 0.61", "[92, 81, 61] 0.588", "[920, 8100, 61000] 0.678"], 0,
+        "Estimated correct = N × sampled precision; then look only at the extra 90,000.",
+        "Precision at top-N gives about 920, 8,100 and 61,000 correct tuples. The extra 90,000 tuples between rank 10,000 and 100,000 are only (61,000 - 8,100) / 90,000 = 0.588 correct, below the overall 0.61. That marginal precision decides where to cut. What you still can't compute is recall: the course stresses there is no gold set for web-scale extraction, so 'more correct tuples' says nothing about how many were missed.",
+        topic="re-semi", level=4),
+    mcq("'Kirana Corp announced the deal on Monday. The Rs. 900 crore takeover of Nimbus Retail will close in March.' A sentence-level event extractor outputs {Trigger: takeover, Acquirer: -, Acquired: Nimbus Retail, Price: Rs. 900 crore, Time: March}. Why is the Acquirer empty, and what fixes it?",
+        ["The acquirer is in the previous sentence; document-level extraction with coreference ('the deal' = 'the takeover') links Kirana Corp to the event",
+         "The text never says who the acquirer is",
+         "NER missed Kirana Corp, so the fix is a bigger NER model",
+         "The Time slot is wrong, so the template is rejected"], 0,
+        "Which sentence contains Kirana Corp?",
+        "Arguments often sit in another sentence, connected by an event coreference ('the deal' ... 'the takeover'). Sentence-level extractors can't see them, which is a pipeline error the course's joint and generative models try to reduce. Document-level EE (or a generative model reading the whole paragraph with the event schema) fills Acquirer = Kirana Corp. NER found Kirana Corp fine; the link is what's missing.",
+        topic="events", level=4,
+        diagram="""
+S1: [Kirana Corp] announced [the deal] on Monday.
+                              |  coreference
+S2: The Rs. 900 crore [takeover] of Nimbus Retail ...
+     Acquirer <- Kirana Corp (via S1)
+"""),
+    mcq("An article dated 20 November 2026 says 'the new plant will open in March'. A normaliser fills the missing year from the document date and outputs 2026-03. What is wrong, and what is the right value?",
+        ["The year is underspecified: future tense and the date order point to the next March, 2027-03; the rule must pick the direction, not just copy the DCT year",
+         "Nothing: 2026-03 is right because the article was written in 2026",
+         "It should be P4M, a duration of four months",
+         "It should be 2026-11, the document month"], 0,
+        "Has March 2026 already happened on 20 November 2026?",
+        "Bare month names are relative to the document creation time: anchoring needs both the DCT and a direction. 'Will open in March' (future) means March 2027; 'opened in March' (past) means March 2026. Copying the DCT year puts a future event eight months in the past, a silent error that breaks every timeline built on it.",
+        topic="temporal", level=4),
+    out('# per-sentence recall of strict patterns = 5%;\n'
+        '# a fact repeated in k independent sentences on the web\n'
+        'r = 0.05\n'
+        'print([round(1 - (1 - r) ** k, 2) for k in [1, 10, 40]])',
+        ["[0.05, 0.4, 0.87]", "[0.05, 0.5, 2.0]", "[0.05, 0.05, 0.05]", "[0.95, 0.6, 0.13]"], 0,
+        "A fact is missed only if every one of its sentences is missed.",
+        "P(found) = 1 - 0.95^k: 0.05 for one mention, 0.40 for ten, 0.87 for forty. This is the course's redundancy argument: on the web, a high-precision, low-recall pattern still finds most popular facts because they are stated many times. The catch: facts stated once (the long tail) stay at 5%, and sentences copied from one source are not independent. Adding k × r (2.0) is the classic probability slip.",
+        topic="re-patterns", level=4,
+        analogy="Like a flaky monitor that catches 5% of failures per check: if an outage lasts 40 checks, you'll almost surely see it, but a one-off blip slips through."),
+    tf("A news NER tagger with 95% token-level accuracy must have an entity-level F1 of at least about 0.9.", False,
+       "What fraction of tokens are O?",
+       "Most tokens in news text are O (roughly 80-85%), so a tagger that outputs O everywhere already scores over 80% token accuracy with entity F1 = 0. One wrong boundary token also kills a whole entity under exact match. That is why the course scores spans, never token accuracy, and why the two numbers can be far apart.",
+       topic="ner-eval", level=4),
 ]
