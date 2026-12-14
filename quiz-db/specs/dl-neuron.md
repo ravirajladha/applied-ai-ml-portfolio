@@ -79,5 +79,11 @@
 - **What does loss.backward() compute for a Linear layer?** dL/dW = dOut^T @ x summed over the batch, dL/db = dOut summed, and dL/dx = dOut @ W to pass back. Shared weights add their gradients.
 - **What is SwiGLU and why do LLMs use it?** out = W2(SiLU(W1 x) * W3 x): a gated MLP with 3 matrices and a smaller hidden width to keep the parameter count. It trains a bit better per parameter than a GELU MLP.
 
+### Round 3 type mix (14-Dec-2026)
+- Added 16 conceptual questions (6 mcq, 4 tf, 6 fill, no new `out`) so code-output questions drop from 41% to about 36%; levels 4 L1 / 5 L2 / 4 L3 / 3 L4.
+- Favoured the topics with the fewest non-`out` questions: softmax (logits naming, why not softmax in hidden layers), layers-mlp (neurons in a Linear layer, "fully connected", why the weight is (out, in)), backprop-neuron (parameters vs architecture, sign of the gradient step).
+- Choosing activations for hidden vs output layers, dying ReLU caused by a big lr step, the merged bias W2 b1 + b2 when layers collapse, same-constant init still symmetric, SiLU = swish.
+- nn.Module structure: super().__init__() first, register_buffer for fixed tensors; universal approximation in plain words (H ReLU units give at most H + 1 linear pieces).
+
 ## Source material
 To be added.

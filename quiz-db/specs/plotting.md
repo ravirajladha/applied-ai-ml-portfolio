@@ -96,5 +96,11 @@
 - **"What can you read from a t-SNE plot of embeddings?"** Local neighbourhoods and label noise, not cluster sizes or distances between clusters. Check claims with distances in the original space or with PCA.
 - **"Your server-side report generator leaks memory. Why?"** pyplot keeps every figure until plt.close(fig). clf() and close() with no argument don't free the right one. Use the Agg backend and matplotlib.figure.Figure directly in services.
 
+### Round 3 type mix (14-Dec-2026)
+- Added 41 conceptual questions (22 mcq, 11 tf, 8 fill, no new `out`) so code-output questions drop from 46% to about 38%; levels 6 L1 / 12 L2 / 13 L3 / 10 L4.
+- Favoured the topics with the fewest non-`out` questions: pandas-plot (x=, ax=, df.hist vs df.plot.hist, unsorted-index zig-zag, pivot long logs), subplots (when to split, sharey for honest comparison, suptitle, layout='constrained', shared tick labels hidden, one colorbar needs one norm), labels-legends (units in labels, loc, direct labels vs 9-entry legends, 'best' is slow), fig-axes (Axes vs Axis, xaxis, ax-injected helpers, transAxes, add_axes insets), heatmaps (when to use one, origin='lower', interpolation='nearest', imshow on unevenly spaced grids vs pcolormesh).
+- Reading and choosing charts: 3D distortion, twin-axis alternatives (stacked sharex or index to 100), cumulative totals hiding slowdowns, what error bars mean, composition questions, mix over time (100% stacked).
+- Scales, colour and ops: exponential growth is straight on log y, PercentFormatter, FixedLocator after set_xticks, negative losses on a log axis, sequential vs diverging vs qualitative, colour-blind redundancy, categorical masks with ListedColormap + BoundaryNorm, Agg can't show, plt.close('all'), ROC AUC 0.95 with ~10% precision at 1% prevalence (simulated), learning curves converged low = underfitting.
+
 ## Source material
 To be added
