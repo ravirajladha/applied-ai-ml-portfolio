@@ -52,12 +52,12 @@ Category `courses` (ladder_level 6), section `llm4genai`, 11 subjects in structu
 | M3 | llmc-architecture | 92 → 138 | done, pushed (top-up 07-Dec) |
 | M4-5 | llmc-inference | 99 → 154 → 188 | done, pushed (top-ups 07-Dec, 08-Dec) |
 | M6 | llmc-finetuning | 96 → 127 | done, pushed (1A top-up 08-Dec) |
-| M6 | llmc-alignment | 91 | done, pushed |
+| M6 | llmc-alignment | 91 → 126 | done, pushed (deepened 14-Dec) |
 | M7 | llmc-prompting | 100 | done, pushed |
 | M8 | llmc-rag | 100 | done, pushed |
 | M9 | llmc-agents | 105 | done, pushed |
-| M10 | llmc-eval | 92 | done, pushed |
-| M11 | llmc-safety | 92 | done, pushed |
+| M10 | llmc-eval | 92 → 128 | done, pushed (deepened 14-Dec) |
+| M11 | llmc-safety | 92 → 127 | done, pushed (deepened 14-Dec) |
 
 All 11 were pushed together in `4a44ea7` (1,061 questions).
 
@@ -87,7 +87,9 @@ Topics the slides barely cover use standard practice, flagged in each spec: diff
 
 **Graded-run top-up, 14-Dec-2026.** llmc-finetuning +39 (127 -> 166) from the learner's graded Assignment 1A full run (A100, 09-Dec) and its gap review. Two new topics: `run-readout` (real numbers: PPL 10.57 -> 6.96, WikiText +10.8%, NF4 0.72 GB, LoRA 1,081,344 with GQA v_proj, ROUGE-L vs unsupported options, the invented `--add-rule`) and `data-quality` (how the 2,000 pairs were built, the B1/B3/A5 fixes: procedure answers, per-guide cap, rubric + command check, replay maths).
 
-**Next (course banks):** top up course banks as new material arrives. LLM sessions 4-8 and Assignments 1A/1B are done. **next:** cloud-native Lecture 7+ decks (S7-15 subjects; not yet in `materials/` as of 08-Dec). After that, the edge Lab 1 Task 2 numbers once the learner fills them in (questions test concepts only), then LLM sessions 9+ (llmc-alignment onward are still old-batch only). Assignment 1A run outputs are done (14-Dec); 1B run outputs could add the same kind of questions once its graded run exists. Edge M1-M8 slides are done (08-Dec). Plus the Known follow-ups below.
+**Round-2 deepening, 14-Dec-2026, pushed `48a407f`.** No new material had arrived, so llmc-alignment, llmc-eval and llmc-safety were taken above the 120 floor from the old-batch slides and the 8 past papers (brief: `C:/dev/quizdb-tools/llm-deepen-brief.md`). +106, mostly L3/L4: Bradley-Terry/DPO/GRPO/KL by hand and RLVR verifier flaws; BLEU/ROUGE-L/pass@k/kappa/A-B sizing by hand and judge-prompt flaws; attack classification, guardrail and agent-permission flaws, ASR and bias by hand. Each spec has a "Round-2 deepening (14-Dec-2026)" section. Slide slips found: "Direct Policy Optimization" (it is Preference), BT "score difference closer to 1" (sigma of it), PPO-KL anchor called the old policy, Big-Bench Hard listed as a live benchmark (it is static). Still below 120 and old-batch only: llmc-prompting 100, llmc-rag 100, llmc-agents 105. Deepen those three the same way if no new material arrives.
+
+**Next (course banks):** top up course banks as new material arrives. LLM sessions 4-8 and Assignments 1A/1B are done. **next:** cloud-native Lecture 7+ decks (S7-15 subjects; not yet in `materials/` as of 08-Dec). After that, the edge Lab 1 Task 2 numbers once the learner fills them in (questions test concepts only), then LLM sessions 9+ (llmc-alignment onward are still old-batch only; if nothing arrives, deepen llmc-prompting/rag/agents to 120+). Assignment 1A run outputs are done (14-Dec); 1B run outputs could add the same kind of questions once its graded run exists. Edge M1-M8 slides are done (08-Dec). Plus the Known follow-ups below.
 
 ## Course banks: NLP Applications (AIMLCZG519), started 16-Nov-2026
 
@@ -247,3 +249,4 @@ Image-only slides (technologies pyramid, DevOps dimensions, DataOps architecture
 | 08-Dec-2026 | No new material, so the four old-batch-only cnas banks were deepened above 120 (+124: ai-services 128, llm-rag 127, containers-k8s 123, iot-analytics 125). 10,923 total. Pushed `c271f4d`, DB reloaded (student row kept). |
 | 14-Dec-2026 | LLM 1A graded-run top-up: llmc-finetuning +39 (166), new topics `run-readout`, `data-quality`. 10,962 total. Pushed `d64a103`, DB reloaded (student row kept). Cloud-native Lecture 7+ still not in materials. |
 | 14-Dec-2026 | NLP & RAG revision-notes top-up: nlpa-rag 125 (+35, new topic `hybrid-search`), nlpa-qa-conv 122 (+32), nlpa-spellgrammar 128 (+28). 11,057 total. Pushed `edeaf11`, DB reloaded (student row kept). |
+| 14-Dec-2026 | LLM M6/M10/M11 round-2 deepening from old-batch slides + past papers: llmc-alignment 126 (+35), llmc-eval 128 (+36), llmc-safety 127 (+35). 11,163 total. Pushed `48a407f`, DB reloaded (student row kept). |
