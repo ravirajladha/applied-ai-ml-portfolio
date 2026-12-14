@@ -230,7 +230,7 @@ Hinton, Vinyals, Dean, NIPS 2014 Deep Learning Workshop · [arXiv 1503.02531](ht
 
 **Problem.** Big models and ensembles are the most accurate but too slow and expensive to deploy to many users. The paper's analogy: insects have a larval form for feeding and an adult form for moving around. Training and deployment have different needs too.
 
-**Core idea.** Train a large **teacher** (or ensemble), then train a small **student** to match the teacher's **soft probabilities**, not just the true labels. The soft outputs carry "dark knowledge": a teacher that says a 2 is 10⁻³ likely to be a 3 and 10⁻⁹ likely to be a 7 is telling the student how classes resemble each other.
+**Core idea.** Train a large **teacher** (or ensemble), then train a small **student** to match the teacher's **soft probabilities**, not just the true labels. The soft outputs carry "dark knowledge": a teacher that says a 2 is 10⁻⁶ likely to be a 3 and 10⁻⁹ likely to be a 7 is telling the student how classes resemble each other.
 
 **How it works.**
 - **Softmax with temperature:** qᵢ = exp(zᵢ/T) / Σⱼ exp(zⱼ/T). T = 1 is the normal softmax. A higher T flattens the distribution and brings out the small probabilities.
