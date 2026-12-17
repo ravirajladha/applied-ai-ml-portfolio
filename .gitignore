@@ -32,3 +32,9 @@ interview-preparation/application-development/*.md
 .DS_Store
 __pycache__/
 .env
+
+# NLP Applications: class transcripts (contain classmates' names) and course docs stay local
+nlp-applications/transcript/
+nlp-applications/materials/**/*.docx
+nlp-applications/materials/**/*.doc
+nlp-applications/materials/**/*.ipynb
