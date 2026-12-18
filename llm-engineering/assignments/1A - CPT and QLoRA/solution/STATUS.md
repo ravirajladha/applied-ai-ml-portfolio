@@ -1,5 +1,51 @@
 # Assignment 1A: where we stopped
 
+## PARKED (19-Dec-2026): submitted on Taxila as Group 102, done
+- **Submitted:** `Group102_LLM_Assignment_1A.zip` (notebook + HTML, report, `instruction_dataset.jsonl` with 195 pairs, `domain_corpus/` with 25 files, `lab_gpu_unavailable/` screenshots).
+  Graded run: Colab T4, PPL 10.57 → 6.95 (−34.2%), WikiText +10.6%, B1 195 pairs, B2 loss 2.266 → 1.877, B3 ROUGE-L 0.092 → 0.162. Estimated 13.5/15.
+- Copy of what was submitted (without dataset and corpus): `solution/runs/submitted/`.
+- **To learn from it later** (Ravi will study it when time allows), read in this order:
+  `../overview.html` (team guide) → `../explainer.html` + `../practice.ipynb` (template with TODOs) → `solution/runs/submitted/*.html` (what we handed in) → `PROCEDURE.md` (every decision and its reason).
+- **Not run yet, kept for a future rerun:** `tools/build_notebook.py` has three fixes that passed debug but never had a GPU run: better cleaning, the 190-pair reviewed B1, and EOS-terminated SFT, which should stop B3's looping answers. Run it in the `full` profile on any 16 GB GPU (about 60 min); steps in `RERUN-COLAB-19DEC.md`.
+- Raw data and checkpoints live only in the local `../workdir/` (git-ignored).
+
+## 19-Dec 05:00: SUBMIT THIS: text-only fix, no rerun (Ravi's choice)
+- Graded run unchanged (Colab T4, outputs byte-identical). Rewritten: Step 1 inference (one answer: the length filter; residual noise as a limitation plus its fix), B1 inference (second read = 6 rows marked, 3%; the 21% template *flagged* as the instructor's rule asks), B3 headings, and a Hardware row in the title (lab GPU unschedulable). Report updated to match.
+- Zip `../submission/Group102_LLM_Assignment_1A.zip` = `Downloads\Group102_LLM_Assignment_1A.zip` (Taxila group 102) (34 files, adds `lab_gpu_unavailable/` with 2 Kubeflow screenshots). Backup of the previous zip is in `workdir/scratch/review4/final/`.
+- NOTE: `tools/build_notebook.py` now also holds **code fixes that were never run** (new cleaning, 190-pair B1, EOS-terminated SFT; debug passed). `solution.ipynb` therefore no longer matches the submitted run. Rerun it before using it as a source for the executed notebook.
+
+## 19-Dec (later): why the estimate is 13.2/15, not 15 (review of the final zip)
+Marks lost are mostly in places where the notebook itself says something is still wrong:
+1. B3: 19/39 adapter answers loop with junk tokens and 2 of the 3 domain prompts are wrong. Cause: `<|im_end|>` is untrained in the base model and q/v-only LoRA can't learn it.
+   Fix: `modules_to_save=['embed_tokens','lm_head']` or end answers with `<|endoftext|>`, then rerun B2/B3.
+2. B1: the dataset ships known-wrong rows (14, 28, 48, 181, 124, 125) and the "difference between" template is at 21%, over the instructor's 20% limit.
+   Fix: drop the rows and cap 4-word openings, then rerun B2/B3. The saved 7B generations are still reused.
+3. Step 1: the inference lists cleaning defects that were not fixed (page counters, TOC pages, about 2,400 hyphen splits) and gives two different answers for the "greatest impact" filter.
+4. Steps 2/3: two justified deviations: 512-token blocks instead of the context window, and fp32 instead of bf16 on the T4.
+**04:50: all fixes are in the builder, debug passed (30/30, 4.7 min). Waiting for Ravi's Colab T4 full run** (`RERUN-COLAB-19DEC.md`, notebook `Downloads\Assignment_1A_CPT_QLoRA.ipynb`).
+- Step 1: page counters, dot leaders, section-number lines and WIP stubs are removed; line-end hyphens are re-joined, checked against the document's own vocabulary. Biggest impact is now one answer, by words (debug: boilerplate/TOC, 31,751 words).
+- Step 3: gradient checkpointing is switched on at load.
+- B1: the saved 7B passages and outputs are reused as saved, because the new cleaning changed the passages. 10 more removals from the second read, plus a 20% cap on the "difference between" template → **190 pairs (75/69/46), 25 docs, 152/38**. The 5 pairs that entered the set were hand-checked: all correct.
+- B2: answers end with `<|endoftext|>` (`<|im_end|>` is untrained in the base model). A CPU test was too slow to finish, so the Colab run shows the effect. `trainable_token_indices` can't be used because the TRL 1.20 fused lm_head breaks it.
+- After the run: rewrite all 8 inferences (Part A numbers change too), `finalize.py` on the downloaded notebook, report (`tools/content.py`), ACCEPTANCE, submission zip.
+
+## 19-Dec: FINAL = Colab T4 run under the BITS account (submit this)
+- Lab GPU queue full, so the graded run is Google Colab T4, BITS Google account (`2025aa05974@wilp...`), notebook in
+  that Drive. Red Hat had changed the PDFs (fresh download 4,909 pages), so the original 8-Dec PDFs were uploaded to
+  the BITS Drive (`llm_assignment_1a/domain_pdfs`, MD5 set checksum fe3f5011...) and the A100 generator outputs to
+  `data/` (+ meta). Run: 30 code cells 1–30 in order, no errors, CPT 35.1 min.
+- Results: PPL 10.57 → 6.95 (−34.2%), WikiText +10.6%; B1 195 pairs all hand-checked (77/70/48, 25 docs, 156/39);
+  B2 2.266 → 1.877; B3 ROUGE-L 0.092 → 0.162, wins 32/39, loops 32 → 19, unsupported 10.8% → 14.1%.
+- Steps 3–5 + B1–B3 inferences and the report rewritten from this run; finalize.py fixed (emoji heading match).
+  Submission rebuilt (`../submission/`, zip 29 files); 15-Dec version backed up in `workdir/scratch/submission_15dec_backup/`.
+- Second independent grader review of the final zip: est. 13.2/15. Verified and fixed in text only (no rerun, dataset
+  left exactly as trained): hand-review claim softened + residual bad rows listed (14, 28, 48, 181, 124, 125, overlaps),
+  21% "difference between" template disclosed, funnel row "+11 re-cap", B3 stop-token diagnosis (`<|im_end|>` untrained
+  in base Qwen2.5: embedding norm 0.301 = padding rows vs 0.461 median), hyphenation splits disclosed (~2,400),
+  unverifiable report claims removed. finalize.py now copies all markdown when code is identical.
+- Final zip: `../submission/LLM_Assignment_1A.zip` = `Downloads\LLM_Assignment_1A.zip` (29 files, hashes match).
+- Left: Ravi uploads on Taxila today (19-Dec); commit on `llm/assignment-1a` (ask before push).
+
 **Updated 09-Dec-2026, about 19:45 · due Sat 19-Dec-2026**
 Resume with the skill **`/llm-assignment-1a`** (it reads this file first).
 
@@ -7,6 +53,32 @@ Resume with the skill **`/llm-assignment-1a`** (it reads this file first).
 **09-Dec 21:15: DONE except submission.** Graded run = v2 (`runs/full/`, A100, 26/26, 28 min); every ✍️ Inference
 written from it and merged (`tools/finalize.py`); group names in the title cell; `ACCEPTANCE.md` all ✅.
 Submission bundle: `Downloads\LLM_Assignment_1A_submission(.zip)`. Left: team review, commit + push (ask Ravi), submit by 19-Dec.
+
+## 18-Dec: review fixes, GPU rerun of Part B needed (submit by 19-Dec)
+Outside review of the 15-Dec submission (6 points). Done in the builder and the report source:
+- **Glued pairs: 9 of 195, not 2.** The fallback regex in `parse_pairs` read an answer up to the next `}`, so an object
+  with a missing `}` swallowed the next pairs. Fixed with a lookahead (the answer ends before `}`, `]`, `{` or the next
+  `"type"`), plus a filter that rejects any pair still containing `"type":`/`"instruction":`/`"response":` (5 caught).
+  Offline replay on the saved A100 generator outputs (`workdir/scratch/glue_fix/replay.py`): 1,046 pairs read (was
+  925), 0 passages lost, **237 pairs (90 fact / 82 proc / 65 comp), 25 of 25 docs, 0 glued**.
+- B1 now **reuses saved generator outputs** when the passages and generator match (`instruction_raw_generations.meta.json`);
+  test profiles write `instruction_raw_generations_<profile>.jsonl`, so debug never overwrites them.
+- "No overfitting" softened to "no sign of overfitting during this one epoch / in these steps" (notebook + report).
+- Not changed: corpus stays a `domain_corpus/` folder (the brief asks for `domain_corpus/*.txt`); model weights are not
+  a deliverable in the brief; junk tokens and wrong command options were already disclosed in B3.
+- **Grader review (separate reviewer, whole files):** est. 12.75/15 before fixes. Verified and fixed in the builder:
+  B1 hand review of all 232 pairs against their passages (26 wrong/non-answer, e.g. `sssdctl`, `selinux=0` for
+  permissive, `ca: ipa`, offline/live migration backwards), listed in a new review cell, caps re-applied → **195 pairs,
+  all read, 25 docs, 156/39, 0 rule violations** (`workdir/scratch/glue_fix/replay2.py`, `final_pairs.json`,
+  `factcheck/verdicts.json`); non-answer filter; `max_colwidth=None`; GEN_PROMPT printed; B3 prints median ROUGE-L,
+  loop count and per-question wins (loops on 15-Dec answers: 34/39 → 11/39); TODO markers stripped; final cells name
+  only submitted files; 2.7× → 3.3×; tokens_seen fixed; 32K and Colab claims removed; Step 1 reports both units and
+  discloses the Ubuntu page counters/TOC/WIP stubs (~4,900 words, 0.45%; Ravi chose not to rerun Part A for it).
+- **After the run, rewrite:** B1 inference (old text still says "2 of 195" and quotes old pairs), B2, B3 (drop the
+  "2,000 pairs" claim; use printed stats only), Step 4/5 if numbers moved, report (`tools/content.py`), ACCEPTANCE N3/N10/B1.
+- **Next:** Ravi runs `RERUN-B1-FIX.md` on the lab GPU (bundle `Downloads\llm1a_rerun_bundle.zip`) → download
+  `final_run.tar.gz` → check Part A numbers match 15-Dec → rewrite B1/B2/B3 inferences + report + ACCEPTANCE N10/B1 rows
+  → finalize.py → new submission zip. Fallback if no GPU: Colab T4 with `GEN_MODEL=Qwen/Qwen2.5-7B-Instruct`.
 
 ## 15-Dec 00:30: FINAL = A100 run (submit this)
 - Prayogshala A100, one clean run, 17.8 min, cells 1–29 in order, no errors. Part A identical to 09-Dec v2 (same PDFs):

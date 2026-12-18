@@ -2,7 +2,7 @@
 
 The GPU run executes solution.ipynb as it was at upload time. The inference text is written afterwards, from that
 run's outputs, in tools/build_notebook.py (and therefore in solution.ipynb). This script copies every
-"#### ✍️ Inference" cell and the title cell from solution.ipynb into the executed notebook, keeps all of the run's
+"#### Inference" cell and the title cell from solution.ipynb into the executed notebook, keeps all of the run's
 code outputs untouched, and writes the HTML export next to it.
 
     python tools/finalize.py                      # runs/full/solution_full.ipynb (default)
@@ -26,8 +26,8 @@ def heading(cell):
     return cell.source.splitlines()[0].strip() if cell.cell_type == 'markdown' and cell.source else ''
 
 
-# inference cells are matched by their heading line, e.g. "#### ✍️ Inference: Step 4"
-written = {heading(c): c.source for c in src.cells if heading(c).startswith('#### ✍️ Inference')}
+# inference cells are matched by their heading line, e.g. "#### Inference: Step 4"
+written = {heading(c): c.source for c in src.cells if heading(c).startswith('#### Inference')}
 replaced = 0
 for c in run.cells:
     h = heading(c)
@@ -37,10 +37,20 @@ for c in run.cells:
 # title cell (group names, model, domain) comes from the source as well
 if run.cells and src.cells and run.cells[0].cell_type == 'markdown':
     run.cells[0].source = src.cells[0].source
+# Every other markdown cell is text written in the builder too. When the run's code is exactly the source's code
+# (same cells, same order), copy all markdown by position so corrections to explanatory cells also reach the run.
+code_of = lambda nb: [c.source for c in nb.cells if c.cell_type == 'code']
+kinds = lambda nb: [c.cell_type for c in nb.cells]
+if kinds(src) == kinds(run) and code_of(src) == code_of(run):
+    for a, b in zip(src.cells, run.cells):
+        if a.cell_type == 'markdown':
+            b.source = a.source
+    print('code identical to the source: all markdown cells copied')
 
 missing = sorted(set(written) - {heading(c) for c in run.cells})
 assert not missing, f'inference cells not found in the executed notebook: {missing}'
-pending = [heading(c) for c in run.cells if heading(c).startswith('#### ✍️') and '_pending run_' in c.source]
+assert replaced == len(written) == 8, f'expected 8 inference cells, replaced {replaced} of {len(written)}'
+pending = [heading(c) for c in run.cells if heading(c).startswith('#### Inference') and '_pending run_' in c.source]
 assert not pending, f'still pending: {pending}'
 
 nbformat.write(run, target)
