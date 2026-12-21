@@ -992,4 +992,316 @@ level 2 (leaf): many small communities ...   100s of calls
         topic="rag-eval", level=4,
         analogy="Like writing unit tests by copying the function's current output: green today, useless as a regression check."),
     # END top-up
+    # ------------------------------------------------ Current-batch top-up (21-Dec-2026)
+    mcq("In class, 'naive RAG' and 'vector RAG' were used as names for what?",
+        ["The same thing: chunk the documents, embed them, and retrieve the top-K most similar chunks for the LLM",
+         "Two different systems: naive RAG has no retrieval step, vector RAG has one",
+         "Naive RAG is keyword search only; vector RAG is graph traversal",
+         "Naive RAG is the free version of a paid product called vector RAG"], 0,
+        "Two names, how many pipelines?",
+        "Naive RAG = vector RAG: the classic load, chunk, embed, index, retrieve top-K, generate pipeline. The word 'naive' only means 'the simple baseline', not 'no retrieval'. In an exam answer you can use either name, and it is the pipeline you should build first.",
+        topic="naive-rag", level=1),
+    mcq("The course calls the LLM in naive RAG an 'English tutor'. What does that say about its job?",
+        ["Your code finds the right facts; the LLM only turns the retrieved facts into a clear, fluent answer",
+         "The LLM teaches the user English grammar before answering",
+         "The LLM decides which data store to search and when to stop",
+         "The LLM corrects spelling mistakes in the documents before they are indexed"], 0,
+        "Who does the finding, and who does the writing?",
+        "In naive (and graph) RAG the developer hard-codes the retrieval logic: which store, top-K, how to build the prompt. The LLM is a passive generator that words the answer from the context it is handed. Deciding which store to search and when to stop is what an agent does: in agentic RAG the LLM is promoted from tutor to decision maker.",
+        topic="rag-basics", level=1,
+        analogy="Like a template engine: your backend fetches the rows, the template only renders them nicely."),
+    fill("Memory trick from class: RAGAS metric names that contain the word ____ (as in ____ recall and ____ precision) grade the retriever, not the generator. (one word)",
+         "context",
+         "It is the name of what the retriever hands to the LLM.",
+         "Context recall and context precision look at the retrieved chunks, so they grade the retrieval stage. Faithfulness and answer relevancy look at the generated answer, so they grade the generation stage. Knowing the stage tells you which part of the pipeline to fix.",
+         topic="rag-eval", level=1),
+    tf("After retrieval, a RAG system pastes the text of the matching chunks into the prompt; the chunk vectors are used only to find those chunks.",
+       True,
+       "What does a prompt consist of?",
+       "The vector store keeps both the vector and the original text of every chunk. Similarity search runs on the vectors, then the matching text goes into the prompt ('Using the following context ... answer ...'). The LLM tokenises that text itself. You never hand your retrieval embeddings to the LLM.",
+       topic="naive-rag", level=1,
+       diagram="""
+query -> embed -> [vector search] -> chunk ids
+                                        |
+                        look up the chunk TEXT
+                                        v
+prompt = "Context: <chunk text> Question: <query>" -> LLM
+"""),
+    out("""claims = {"PNR status is CONFIRMED": True, "Coach B2, berth 41": True,
+          "Train runs on Tuesdays": True, "Tatkal opens at 10 am": False,
+          "Pantry car menu has thali": False, "Platform is 5": True}
+relevant = sum(claims.values())          # True = addresses the question
+print(relevant, len(claims), round(relevant / len(claims), 2))""",
+        ["4 6 0.67", "4 6 0.5", "2 6 0.33", "4 2 2.0"], 0,
+        "Relevant claims over ALL claims in the answer.",
+        "A railway helpdesk bot is asked for a ticket's status and its answer makes 6 claims; 4 address the question. With the claim-counting form used in class, answer relevancy = relevant claims / total claims = 4/6 = 0.67. Dividing by the irrelevant claims (4/2) is the usual slip. Note that the retrieved context plays no part here: this metric compares the answer with the question only.",
+        question="Answer relevancy the way it was worked in class (relevant claims / all claims in the answer). What does this print?",
+        topic="rag-eval", level=2),
+    mcq("A UPI support bot's answer makes 2 claims. Only 1 can be found in the retrieved chunks; the other came from the LLM's own memory. What is the faithfulness, and what does it become if the answer is trimmed to the supported claim only?",
+        ["0.5, then 1.0", "0.5, then 0.5", "1.0, then 0.5", "2.0, then 1.0"], 0,
+        "Supported claims / total claims, before and after.",
+        "Faithfulness = claims supported by the retrieved context / total claims in the answer = 1/2 = 0.5. With only the supported claim left it is 1/1 = 1.0, fully grounded. Hallucination rate is the complement: 0.5, then 0. A client who says 'answer only from my documents' is asking you to maximise this metric. The class also called it groundedness.",
+        topic="rag-eval", level=2),
+    out("""doc_tokens, size, overlap = 1000, 200, 20
+step = size - overlap
+starts = list(range(0, doc_tokens - overlap, step))
+print(step, len(starts), starts[-1])""",
+        ["180 6 900", "200 5 800", "180 5 720", "220 5 880"], 0,
+        "Each new chunk starts (size - overlap) tokens after the previous one.",
+        "With a 20-token overlap each chunk starts 200 - 20 = 180 tokens after the last: 0, 180, 360, 540, 720, 900, so a 1,000-token document gives 6 chunks, not 5. Overlap repeats the tail of one chunk at the head of the next so a sentence cut at the boundary is not lost, but it means more chunks to embed and store. The class demo used a 20-token overlap.",
+        topic="naive-rag", level=2,
+        diagram="""
+tokens 0........200
+            180........380
+                    360........560
+            |--|
+          overlap = 20, step = 180
+"""),
+    mcq("Where does each RAG flavour pay its main cost, as stressed in class?",
+        ["Graph RAG at indexing time (building the graph); agentic RAG at query time (many LLM calls per question); naive RAG is the cheapest and fastest",
+         "Graph RAG at query time; agentic RAG at indexing time; naive RAG is the most expensive",
+         "All three cost the same; only accuracy differs",
+         "Naive RAG at indexing time (it must build communities); graph RAG has no indexing cost"], 0,
+        "When is the graph built? When does the agent think?",
+        "Building a knowledge graph means LLM or NLP extraction over the whole corpus before any question arrives: an indexing-time cost. An agent calls the LLM to route, grade, rewrite and check for every question: a query-time cost, plus latency. Cost and latency are the two deciding factors when you choose, which is why naive RAG is the default starting point.",
+        topic="rag-variants", level=2,
+        analogy="Graph RAG is like building a database index up front; agentic RAG is like running an expensive query planner on every request."),
+    mcq("Which grouping of the RAGAS metrics by pipeline stage is correct?",
+        ["Retrieval stage: context recall and context precision. Generation stage: faithfulness and answer relevancy. Answer correctness: end to end",
+         "Retrieval stage: faithfulness and answer relevancy. Generation stage: context recall and context precision",
+         "Retrieval stage: answer correctness only. Generation stage: all the others",
+         "All five metrics grade the generator; the retriever is graded only by latency"], 0,
+        "Which metrics look at the chunks, and which at the answer?",
+        "Context recall (did we fetch everything needed?) and context precision (is what we fetched mostly useful?) judge the retriever. Faithfulness (is the answer supported by the context?) and answer relevancy (does it address the question?) judge the generator. Answer correctness compares the final answer with a ground truth, so it covers the whole pipeline.",
+        topic="rag-eval", level=2,
+        diagram="""
+docs -> [ RETRIEVER ] -> chunks -> [ GENERATOR ] -> answer
+          context recall             faithfulness
+          context precision          answer relevancy
+        |---------- answer correctness ------------|
+"""),
+    mcq("In the agentic RAG code shown in class, in which order do the agent's steps run for a question that needs the knowledge base?",
+        ["route_question -> retrieve -> grade_chunks -> (rewrite_query and retry if no chunk is good) -> generate -> check_grounded",
+         "retrieve -> generate -> route_question -> grade_chunks -> check_grounded -> rewrite_query",
+         "check_grounded -> route_question -> generate -> retrieve -> grade_chunks",
+         "grade_chunks -> rewrite_query -> route_question -> generate -> retrieve"], 0,
+        "First decide whether to retrieve at all; last verify the answer.",
+        "The agent first asks whether the knowledge base is needed (route_question). If yes it retrieves top-K chunks, has the LLM grade each one, rewrites the query and retries when none is good, generates only from the good chunks, and finally checks that the answer is grounded in them (a faithfulness check). Underneath it is still naive RAG; the agent adds the decisions around it.",
+        topic="agentic-rag", level=2,
+        diagram="""
+route_question --no--> answer directly
+     | yes
+  retrieve -> grade_chunks --none good--> rewrite_query
+                  | good                      |
+               generate <------ retry --------+
+                  |
+            check_grounded -> answer
+"""),
+    out("""import numpy as np
+words = {"upi": [0.9, 0.1, 0.2], "refund": [0.3, 0.7, 0.2],
+         "failed": [0.0, 0.1, 0.8]}
+sent = np.mean([words[w] for w in "upi refund failed".split()], axis=0)
+print(sent.round(2).tolist())""",
+        ["[0.4, 0.3, 0.4]", "[1.2, 0.9, 1.2]", "[0.9, 0.7, 0.8]", "[0.4, 0.4, 0.4]"], 0,
+        "Average each dimension across the three word vectors.",
+        "One simple way to get a sentence vector, mentioned with the six-document comparison demo, is to average its word vectors: dimension 1 = (0.9 + 0.3 + 0.0) / 3 = 0.4, dimension 2 = (0.1 + 0.7 + 0.1) / 3 = 0.3, dimension 3 = (0.2 + 0.2 + 0.8) / 3 = 0.4. [1.2, 0.9, 1.2] is the sum, and [0.9, 0.7, 0.8] is the per-dimension maximum. Averaging loses word order, which is why real systems use a trained sentence encoder.",
+        topic="naive-rag", level=2),
+    fill("The naive RAG demo embedded each 10-sentence chunk with the sentence-transformers model all-mpnet-base-v2, which turns a chunk into a vector of ____ numbers.",
+         "768",
+         "The same width as a BERT-base hidden state.",
+         "all-mpnet-base-v2 outputs 768-dimensional vectors (and reads at most 384 tokens of input; longer text is cut off). The smaller all-MiniLM model used in the agentic demo outputs 384 dimensions. The dimension matters in practice: it sets the storage per chunk and the search cost, and query and document vectors must have the same dimension from the same model.",
+         topic="naive-rag", level=2),
+    tf("A text-only sentence embedding model is enough to let a typed query such as 'dog photo' retrieve the matching images from a store of raw product photos.",
+       False,
+       "Which model was trained on (image, caption) pairs?",
+       "A text embedder cannot embed pixels at all. Multimodal RAG needs a model trained on both modalities, such as CLIP, which places the phrase 'a photo of a dog' and an actual dog photo close together in one shared space, so cosine similarity works across text and images. The class answer for an image-heavy digital-asset manager was the same: CLIP-style image embeddings in a store that supports multimodal vectors.",
+       topic="rag-variants", level=2),
+    fill("In the agentic RAG demo, when no retrieved chunk is graded relevant the agent rewrites the query and retries, up to a maximum of ____ tries. (a number)",
+         "3",
+         "The class said agent loops are typically capped at this or at 5.",
+         "rewrite_query had a hard cap of 3 tries. Without a cap, an agent that never finds a good chunk loops forever, burning LLM calls and money. A loop should stop on a quality threshold OR a maximum iteration count (typically 3 or 5). Designing these stop rules carefully was called loop engineering.",
+         topic="agentic-rag", level=2,
+         analogy="Like a retry policy on an HTTP client: always set max retries, never retry forever."),
+    out("""needs = {"timings", "fees", "doctor", "documents", "parking"}
+chunks = [{"timings"}, {"fees", "doctor"}, set(), {"timings"}, set(), set()]
+covered = set().union(*chunks) & needs
+useful = sum(1 for c in chunks if c & needs)
+print(round(len(covered) / len(needs), 2), round(useful / len(chunks), 2))""",
+        ["0.6 0.5", "0.5 0.6", "0.8 0.5", "0.6 0.67"], 0,
+        "First number: needs covered / needs. Second: useful chunks / chunks retrieved.",
+        "A clinic helpdesk question needs 5 pieces of information; the 6 retrieved chunks cover timings, fees and doctor, so context recall = 3/5 = 0.6 (documents and parking were never fetched). Three of the 6 chunks carry something needed, so context precision = 3/6 = 0.5. The second 'timings' chunk is useful for precision but adds nothing to recall: counting it twice gives the wrong 0.8. Both numbers grade the retriever.",
+        question="Context recall, then context precision, counted the way the class worked the earbud example. What does this print?",
+        topic="rag-eval", level=3),
+    out("""cos = [0.82, 0.61, 0.49, 0.35, 0.55]     # chunk vs query similarity
+labels = [1 if c > 0.5 else 0 for c in cos]
+print(labels, sum(labels) / len(labels), round(sum(cos) / len(cos), 2))""",
+        ["[1, 1, 0, 0, 1] 0.6 0.56", "[1, 1, 0, 0, 1] 0.56 0.6", "[1, 1, 1, 0, 1] 0.8 0.56", "[1, 1, 0, 0, 0] 0.4 0.56"], 0,
+        "Threshold first, then count. The mean similarity is a different number.",
+        "When nobody has labelled the chunks by hand, relevance can come from a similarity score with a threshold (0.5 in class): 0.82, 0.61 and 0.55 pass, 0.49 and 0.35 fail, so context precision = 3/5 = 0.6. The mean similarity 0.56 is not the precision; quoting it is the tempting slip. 0.49 is close but still below the threshold, so it counts as not relevant.",
+        question="Soft relevance labels for context precision: a chunk counts as relevant when its similarity to the query is above 0.5. What does this print?",
+        topic="rag-eval", level=3),
+    out("""ranked = [1, 1, 0, 1, 0, 0, 0, 1, 0, 0]    # 1 = relevant, best first
+total_relevant = 8
+for k in (5, 10):
+    hits = sum(ranked[:k])
+    p, r = hits / k, hits / total_relevant
+    print(k, p, r, round(2 * p * r / (p + r), 3))""",
+        ["5 0.6 0.375 0.462\n10 0.4 0.5 0.444",
+         "5 0.6 0.6 0.6\n10 0.4 0.4 0.4",
+         "5 0.375 0.6 0.462\n10 0.5 0.4 0.444",
+         "5 0.6 0.375 0.488\n10 0.4 0.5 0.45"], 0,
+        "P@k divides by k; R@k divides by the 8 relevant passages that exist. F1 is the harmonic mean.",
+        "Top 5 holds 3 relevant: P@5 = 3/5 = 0.6, R@5 = 3/8 = 0.375, F1 = 2(0.6)(0.375)/0.975 = 0.462. Top 10 holds 4: P@10 = 0.4, R@10 = 0.5, F1 = 0.444. Raising K bought recall and cost precision. 0.488 and 0.45 are the arithmetic means, which is the usual closed-book slip for F1. In a paid-LLM RAG the extra 5 chunks also cost tokens, so a higher K is not free.",
+        topic="rag-eval", level=3),
+    out("""def ap(flags, total_relevant):
+    hits, s = 0, 0.0
+    for i, f in enumerate(flags, start=1):
+        if f:
+            hits += 1
+            s += hits / i
+    return s / total_relevant
+q1 = ap([1, 0, 1, 1, 0], 4)       # 4 relevant exist, 3 retrieved
+q2 = ap([0, 1, 0, 0, 0], 1)
+print(round(q1, 3), round(q2, 3), round((q1 + q2) / 2, 3))""",
+        ["0.604 0.5 0.552", "0.806 0.5 0.653", "0.6 0.2 0.4", "0.604 1.0 0.802"], 0,
+        "Take precision at each rank where a relevant item sits, add them, divide by ALL relevant items.",
+        "Average precision for q1: relevant at ranks 1, 3 and 4 give precisions 1/1, 2/3 and 3/4; the sum 2.417 is divided by the 4 relevant passages that exist (the missed one adds 0), so AP = 0.604. Dividing by the 3 that were found gives the inflated 0.806. q2: one relevant at rank 2 gives 1/2 = 0.5. MAP is the mean over queries: 0.552. 0.6 and 0.2 are plain P@5, which ignores the order inside the top 5.",
+        question="Mean Average Precision (MAP) over two bank-helpdesk queries. What does this print?",
+        topic="rag-eval", level=3),
+    out("""import numpy as np
+docs = {"refund": np.array([1.0, 0.0, 0.0]),
+        "kyc":    np.array([0.0, 1.0, 0.0]),
+        "limits": np.array([0.0, 0.0, 1.0])}
+q_same = np.array([0.9, 0.1, 0.0])      # refund query, same model as docs
+q_other = q_same[[2, 0, 1]]             # same query, another model's axes
+for q in (q_same, q_other):
+    best = max(docs, key=lambda d: float(docs[d] @ q))
+    print(best, round(float(docs[best] @ q), 2))""",
+        ["refund 0.9\nkyc 0.9", "refund 0.9\nrefund 0.9", "refund 0.9\nrefund 0.1", "refund 0.9\nlimits 0.9"], 0,
+        "The second query vector has the same numbers on different axes.",
+        "The 'one important key note' from class: embed the query with the SAME model that embedded the documents. A second model puts meaning on different axes, modelled here by shuffling the dimensions: [0.9, 0.1, 0.0] becomes [0.0, 0.9, 0.1]. The search still returns a confident 0.9, but for the KYC chunk. Nothing crashes, which is why this bug is nasty: the scores look healthy and the answers are wrong. Changing the embedding model means re-embedding the whole store.",
+        topic="naive-rag", level=3,
+        analogy="Like reading a little-endian file as big-endian: the bytes are all there, the values are garbage, and no exception is raised."),
+    out("""k, attempts = 4, 3            # chunks graded per try; tries used
+calls = 1                     # route_question
+calls += attempts * k         # grade_chunks: one LLM call per chunk
+calls += attempts - 1         # rewrite_query between tries
+calls += 1 + 1                # generate + check_grounded
+print(calls, round(calls * 0.4, 1))""",
+        ["17 6.8", "5 2.0", "15 6.0", "18 7.2"], 0,
+        "Count every LLM call: routing, grading each chunk on each try, rewrites, generation, grounding check.",
+        "1 (route) + 3 x 4 (grading 4 chunks on each of 3 tries) + 2 (rewrites between the tries) + 1 (generate) + 1 (check_grounded) = 17 LLM calls, about Rs 6.8 at Rs 0.40 a call, where naive RAG makes 1 call. That is the observation from the class demo: the agent is slow and costly because the LLM is called in almost every function. The cheaper variant replaces some decisions, such as routing, with rules or keyword checks.",
+        question="LLM calls for ONE question in an agent like the class demo, when the first two retrievals fail and the third succeeds (Rs 0.40 per call). What does this print?",
+        topic="agentic-rag", level=3),
+    mcq("In the class comparison demo (the same six short documents indexed three ways), all three systems answered the simple fact question 'Who supervises Ravi Kumar?'. Which one is the right choice for such questions, and why?",
+        ["Naive RAG: the top-1 chunk already contains the answer, so it is the cheapest and fastest; an agent here is overkill",
+         "Agentic RAG: it got the answer too, and it is the most advanced, so use it everywhere",
+         "Graph RAG: any question with a person's name in it needs a graph",
+         "None: a simple fact question should go to the LLM without retrieval"], 0,
+        "If three tools all work, which costs least?",
+        "For a single-fact lookup one retrieved chunk is enough. Graph RAG also answers it by following the 'supervises' edge, and the agent answers it after planning and several LLM calls, but both add cost for no gain. The demo's verdicts: plain lookup -> naive; global 'main themes' and multi-hop questions -> graph; reasoning, external tools or 'not sure which source' -> agentic.",
+        topic="rag-variants", level=3,
+        diagram="""
+question type         naive   graph   agentic   verdict
+simple fact            ok      ok     ok ($$)   naive
+main themes (global)   fails   ok     ok ($$)   graph
+multi-hop path         fails   ok     ok ($$)   graph
+unknown source/tools   fails   fails  ok        agentic
+"""),
+    tf("Recursive chunking keeps related sentences in the same chunk, so the relationships between entities are stored and can be followed at query time, just as in Graph RAG.",
+       False,
+       "What is left of a chunk after it becomes one vector?",
+       "A doubt raised in class. Chunking only decides which text sits together before it is turned into ONE vector. The relationships inside it are not stored as anything you can follow, and each chunk vector is independent of the others. Graph RAG stores entities as nodes and relations as edges, so retrieval can walk from one fact to the next. Better chunking helps naive RAG; it does not turn it into a graph.",
+       topic="graph-rag", level=3),
+    tf("A better order than chunk-then-embed is to embed a whole 1,000-page manual into one vector first, because that single vector preserves the local detail of every section.",
+       False,
+       "How much can one fixed-size vector say about 1,000 pages?",
+       "One vector for a huge document blurs everything into a global average, so a specific question matches it only weakly, and the embedding model has an input limit anyway (384 tokens for the model used in the class demo). The embedding model was pre-trained on a large corpus, so it already brings general language context to each chunk. Chunk first, then embed each chunk; use overlap to protect the boundaries.",
+       topic="naive-rag", level=3),
+    mcq("A client hands over 2,000 policy PDFs for a RAG bot but has no question-answer pairs to test against. Which RAGAS metric can still be computed automatically, and what is its blind spot?",
+        ["Faithfulness: it only needs the answer and the retrieved chunks, but it measures grounding in those chunks, not whether the answer is true or complete",
+         "Context recall: it needs no reference answer, and it proves the answer is correct",
+         "Answer correctness: it compares the answer with the documents, so no ground truth is needed",
+         "None: no RAGAS metric can be computed without a ground-truth answer"], 0,
+        "Which metric compares the answer with what was retrieved, and nothing else?",
+        "Faithfulness checks every claim of the answer against the retrieved context, so it needs no ground truth. Context recall and answer correctness both need a reference answer. The blind spot: if retrieval fetched the wrong chunks, a faithful answer is faithfully wrong, and a true answer from the LLM's memory scores 0. Plan to build a small golden set with the client as well.",
+        topic="rag-eval", level=3),
+    mcq("How does Graph RAG differ from the older knowledge-base question answering (KBQA) that also used knowledge graphs?",
+        ["KBQA returned the answer straight from the graph (for example just a name); Graph RAG uses the retrieved graph facts only as context and lets an LLM write the final answer",
+         "KBQA used vector search and Graph RAG uses keyword search",
+         "Graph RAG has no knowledge graph; it only clusters text chunks",
+         "KBQA needed an LLM for every query, while Graph RAG needs none"], 0,
+        "Same kind of graph; what happens in the last step?",
+        "Both rely on a graph of entities and relations. Pre-LLM KBQA mapped the question to a graph query and returned the matching node, with no fluent sentence. Graph RAG retrieves a subgraph or paths, verbalises them as context and has the LLM generate the answer, so it can combine facts and explain them. The price: the generation step can still hallucinate.",
+        topic="graph-rag", level=3),
+    mcq("An automobile company's RAG bot answers badly from PDF manuals full of specification tables and part numbers such as 'TQ-4471-B'. Which fix follows the advice given in class?",
+        ["Treat tables and charts as images read by a vision-language model to keep the row/column structure, and add sparse (keyword) retrieval for exact numbers and codes: a hybrid",
+         "Extract every table as plain text and rely on dense embeddings alone",
+         "Increase the chunk overlap until each table fits inside one chunk",
+         "Drop the tables, since RAG works only on paragraphs"], 0,
+        "What does flattening a table to text lose? What do embeddings do to part numbers?",
+        "Flattening a table to plain text loses which value belongs to which row and column; reading the table as an image with a vision-language model keeps that structure. Dense vectors turn codes and numbers into fuzzy 'meanings', so near-identical part numbers look alike; an exact keyword match (BM25) handles them. Combining both is the practical answer.",
+        topic="rag-variants", level=3),
+    out("""def simple(flags):
+    return sum(flags) / len(flags)
+def rank_aware(flags):
+    hits, s = 0, 0.0
+    for i, f in enumerate(flags, start=1):
+        if f:
+            hits += 1
+            s += hits / i
+    return s / hits
+a, b = [1, 1, 0, 0], [0, 0, 1, 1]     # 1 = relevant chunk, in rank order
+print(simple(a), simple(b), round(rank_aware(a), 2), round(rank_aware(b), 2))""",
+        ["0.5 0.5 1.0 0.42", "0.5 0.5 0.5 0.5", "0.5 0.5 1.0 0.5", "1.0 0.42 1.0 0.42"], 0,
+        "Rank-aware: average the precision@k values at the ranks where relevant chunks sit.",
+        "Counted the simple way used in class, both retrievers score 2/4 = 0.5. The RAGAS library's context precision also rewards ranking the useful chunks first: it averages precision@k over the relevant positions. Retriever a: (1/1 + 2/2) / 2 = 1.0. Retriever b: (1/3 + 2/4) / 2 = 0.42. Same chunks, different order, different score. In a closed-book exam use relevant / retrieved unless the question gives ranks and asks for the rank-aware form.",
+        question="Two retrievers return the same four chunks in different orders. Simple context precision vs the rank-aware version. What does this print?",
+        topic="rag-eval", level=4),
+    out("""golden = [(1, 2), (9, 10), (3, 6)]     # (supported, total) claims per answer
+macro = sum(s / t for s, t in golden) / len(golden)
+micro = sum(s for s, _ in golden) / sum(t for _, t in golden)
+print(round(macro, 3), round(micro, 3), round(1 - micro, 3))""",
+        ["0.633 0.722 0.278", "0.722 0.633 0.367", "0.633 0.722 0.367", "0.633 0.633 0.367"], 0,
+        "Macro: average the three ratios. Micro: pool all the claims first.",
+        "Per-answer faithfulness is 0.5, 0.9 and 0.5; their mean (macro) is 1.9 / 3 = 0.633. Pooling claims (micro) gives 13 / 18 = 0.722, because the long 10-claim answer dominates, and the pooled hallucination rate is 1 - 0.722 = 0.278. Neither is wrong, but they answer different questions: macro treats every user question equally, micro treats every claim equally. A report must say which one it used, or two teams will quote different numbers for the same run.",
+        question="Faithfulness over a three-question golden set, averaged two ways, then a hallucination rate. What does this print?",
+        topic="rag-eval", level=4),
+    mcq("The RAGAS library scores the factual part of answer correctness as an F1 over claims: TP = claims in both the answer and the ground truth, FP = claims only in the answer, FN = claims only in the ground truth. A loan-helpdesk answer has 4 claims, 3 of which match the 5-claim ground truth. What is this F1?",
+        ["0.667", "0.75", "0.6", "0.675"], 0,
+        "TP = 3, FP = 1, FN = 2. F1 = TP / (TP + 0.5 x (FP + FN)).",
+        "TP = 3, FP = 4 - 3 = 1, FN = 5 - 3 = 2. F1 = 3 / (3 + 0.5 x 3) = 3 / 4.5 = 0.667. 0.75 is the precision (3/4), 0.6 is the recall (3/5), and 0.675 is their arithmetic mean; F1 is the harmonic mean, which is always pulled towards the lower of the two. Class described answer correctness loosely as an end-to-end check; the library defines it against a ground-truth answer, blending this F1 with a semantic-similarity score.",
+        topic="rag-eval", level=4),
+    mcq("A college helpdesk RAG bot is asked 'Who wrote Jana Gana Mana?'. The retriever returns three chunks about hostel mess timings. The LLM ignores them and answers with 3 claims, all true, all from its own memory. What are the faithfulness and hallucination rate, and what should the team debug first?",
+        ["Faithfulness 0 and hallucination rate 100%; debug the retriever (parsing, chunking, embeddings, index coverage), because the answer was right but not grounded",
+         "Faithfulness 1 and hallucination rate 0%, because every claim is true",
+         "Faithfulness 0 and hallucination rate 100%; debug the generator, because the LLM is lying",
+         "Faithfulness cannot be computed, because the context is irrelevant"], 0,
+        "Faithfulness is measured against the retrieved context, not against the truth.",
+        "Supported claims = 0 of 3, so faithfulness = 0 and hallucination rate = 1 - 0 = 100%, even though the answer is true. In RAGAS, 'hallucination' means 'not backed by the retrieved context'. The low score here is a symptom of a broken retriever (context precision is 0 of 3 as well), not of a lying LLM, so tightening the generation prompt would fix nothing. This is the class's 'who invented Python' trap with new names.",
+        topic="rag-eval", level=4,
+        analogy="Like a test that fails because the fixture loaded the wrong data: the function under test was fine, the setup was not."),
+    mcq("A bank's agentic RAG bot has a large monthly LLM bill. Logs show 40% of messages are greetings or thanks, 35% are simple FAQs, and 25% need several sources. Which redesign follows the cost advice given in class?",
+        ["Put a cheap rule or keyword check in front: answer greetings without any retrieval, send FAQs to naive RAG with a cache, and keep the agent, with a capped loop, for the remaining 25%",
+         "Send every message through the full agent, but raise the loop limit so answers improve",
+         "Replace the agent with Graph RAG for all messages, since graph cost is paid only at indexing",
+         "Keep the design and switch to a larger LLM so that fewer retries are needed"], 0,
+        "Which decisions really need an LLM call?",
+        "Almost every agent step is an LLM call, so the saving comes from not invoking the agent when a rule will do: 'hi' should never enter the RAG pipeline, repeated FAQs can be served from a cache or by naive RAG, and routing itself can often be a keyword or classifier check. Start simple and escalate only when needed. A higher loop limit or a larger model raises the bill, and Graph RAG does not help with greetings or FAQs.",
+        topic="agentic-rag", level=4,
+        analogy="Like putting a CDN and a cache in front of an expensive backend: most requests never reach it."),
+    tf("Because the retrieved context reaches the LLM as embedding vectors, the embedding model used for retrieval must be the same model as the LLM's own internal embedding layer.",
+       False,
+       "Two 'same model' rules exist. Which pair of things must actually match?",
+       "The rule is: the QUERY and the DOCUMENTS must be embedded by the same retrieval model. The LLM is separate: it receives the chunk text in the prompt, tokenises it and applies its own internal embeddings, so a 768-dimensional retrieval encoder works with any LLM. A remark in one class discussion suggested the context is appended as vectors; in standard RAG pipelines it is plain text. This is why you can swap the generator LLM without re-indexing, but cannot swap the retrieval encoder without re-embedding everything.",
+       topic="rag-basics", level=4),
+    mcq("Four named agentic RAG patterns were listed in class. A team wants this behaviour: 'a grader scores the retrieved documents, and when confidence is low the system falls back to a web search'. Which pattern is that, and how does Self-RAG differ?",
+        ["Corrective RAG (CRAG); Self-RAG instead has the model emit reflection tokens to decide when to retrieve and whether what it retrieved is useful",
+         "Self-RAG; CRAG instead routes questions by difficulty",
+         "Adaptive RAG; Self-RAG instead uses several specialist agents under a supervisor",
+         "Multi-agent RAG; Self-RAG instead falls back to web search"], 0,
+        "Corrective = it corrects a bad retrieval.",
+        "CRAG: a retrieval grader plus a corrective action (web-search fallback) when the retrieved documents look weak. Self-RAG: the generator itself emits special reflection tokens (retrieve or not, is this passage relevant, is my answer supported). Adaptive RAG routes by question complexity (no retrieval, one step, multi-step). Multi-agent RAG splits the work among specialist agents under a supervisor. Class named these patterns without going deep, so know the one-line meaning of each.",
+        topic="agentic-rag", level=4),
+    # END current-batch top-up
 ]
