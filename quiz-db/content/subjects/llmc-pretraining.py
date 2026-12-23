@@ -1040,4 +1040,141 @@ B  7B      4.2e22         1.4e23                1.8e23
         "At fixed C, D = C / (6N): a smaller N buys more tokens.",
         "The same 6 × 10²³ FLOPs gives 70B on 1.43T (Chinchilla-optimal, 20 tok/param), 30B on 3.33T (111) or 8B on 12.5T (1,562, Llama-3-like). The 70B reaches the lowest loss for this budget; the 8B gives up some loss but is ~9× cheaper per served token. Dividing by 2N instead of 6N gives the last option.",
         topic="scaling-laws", level=4),
+    # ---- Transcript top-up (23-Dec-2026): what the class added to the scaling-law walk-through ----
+    tf("In the course's vocabulary a model's life has three stages: pre-training, fine-tuning and inference. Fine-tuning still runs a forward pass and a backward pass, so it is a form of training.", True,
+       "Which of the three stages update weights?",
+       "Class answer to a doubt: 'we don't have a stage called training in LLMs; we have pre-training and fine-tuning', and both are training (forward + backward pass, weights change). Only inference is forward-only. What differs between the two training stages is the starting point, the data and the objective, not the mechanics.",
+       topic="domain-adaptation", level=1),
+    mcq("A lab trains a SMALL model on FAR MORE tokens than Chinchilla's 20 tokens per parameter. What does the course call this?",
+        ["Over-training the model (small model, big dataset), done on purpose",
+         "Under-training the model",
+         "Catastrophic forgetting",
+         "Weight tying"], 0,
+        "Compare the tokens the model saw with 20 × its parameter count.",
+        "Class wording: 'the dataset is bigger and the model is smaller, that means we are over-training the model'. It is deliberate: the extra training compute packs more capability into a model that is cheap to serve. Under-training is the opposite case (GPT-3 saw only ~1.7 tokens per parameter).",
+        diagram="""
+tokens per parameter (log scale)
+   1.7            20                  1,875
+----+--------------+---------------------+---->
+  GPT-3        Chinchilla           Llama 3 8B
+ (under)       (optimal)             (over)
+""",
+        topic="scaling-laws", level=1),
+    mcq("A student asks: 'The model is already trained, so why does fine-tuning have a forward and a backward pass?' Which reply matches what was said in class?",
+        ["Fine-tuning IS training: it starts from the pre-trained checkpoint instead of random weights and uses a supervised (labelled) dataset; continued pre-training differs again because it stays self-supervised on raw domain text",
+         "Fine-tuning has no backward pass; only the forward pass runs, as in inference",
+         "Fine-tuning restarts from random weights but with a smaller dataset",
+         "Fine-tuning and continued pre-training are the same thing: both need human-written labels"], 0,
+        "Three things can differ between stages: the starting weights, the data, the objective.",
+        "The class answer: any forward + backward loop is training. Pre-training starts random and is self-supervised on huge raw text. CPT keeps the self-supervised next-token objective but on domain text. Fine-tuning starts from the checkpoint and uses examples with labels (instruction-response pairs). The tempting wrong answer mixes up CPT and fine-tuning: CPT needs no labels.",
+        analogy="Pre-training is building the framework, CPT is reading the company wiki, fine-tuning is pairing with a senior on ticket-and-fix examples. All three change what you know; only 'inference' is just doing the job.",
+        topic="domain-adaptation", level=2),
+    fill("A 3B-parameter model is trained on 9 trillion tokens. Chinchilla's rule of thumb asks for 20 × 3B = 60B tokens, so the model saw ____ times the Chinchilla-optimal amount.",
+         "150",
+         "Divide the tokens seen by the tokens the rule asks for, in the same unit.",
+         "9T = 9,000B, and 9,000B / 60B = 150×. The class did the same sum for Llama 3 8B: 20 × 8B = 160B, and 15T / 160B = 93.75×. The usual slip is a unit error (9 / 60 = 0.15), which would wrongly say the model is under-trained.",
+         topic="scaling-laws", level=2),
+    tf("In the scaling-law discussion, saying Llama 3 8B is 'over-trained' means it has overfitted: its training loss keeps falling while its validation loss rises.", False,
+       "Over-trained relative to WHAT?",
+       "Here 'over-trained' only means 'trained on more tokens than the compute-optimal 20 per parameter'. The corpus is trillions of mostly unique tokens seen about once, so the loss on held-out text keeps improving. Overfitting (memorising a small dataset over many epochs) is a different problem. Mixing the two words is a common exam slip.",
+        topic="scaling-laws", level=2),
+    mcq("A chat product offers a 'thinking' mode and a normal mode on the SAME model. In scaling-law terms, what changes when the user switches thinking on?",
+        ["Only the compute spent at inference: the model generates extra reasoning tokens before the answer, so N and D are unchanged but each reply costs more forward passes",
+         "The model's parameter count N grows for that request",
+         "The model is briefly pre-trained on more tokens D",
+         "The Chinchilla ratio changes from 20 to 1,875 tokens per parameter"], 0,
+        "The weights are frozen at inference. What can still be scaled?",
+        "The class called this test-time (inference-time) compute, the newer scaling axis: quality is bought per request with extra generated tokens, not with a bigger N or D. Because every generated token is one forward pass and is billed, thinking mode is slower and costs more.",
+        diagram="""
+            when is compute spent?
+ training time                 test time
+ +----------------+            +---------------------+
+ | C = 6 * N * D  |            | 2N per token         |
+ | (once)         |            | x (thinking+answer)  |
+ +----------------+            +---------------------+
+   Kaplan / Chinchilla           thinking mode
+""",
+        topic="scaling-laws", level=2),
+    out('N = 8e9                      # parameters\n'
+        'answer, thinking = 250, 1750 # generated tokens\n'
+        'plain = 2 * N * answer       # ~2N FLOPs per generated token\n'
+        'think = 2 * N * (thinking + answer)\n'
+        'print(f"{plain:.1e} {think:.1e} {think / plain:.1f}x")',
+        ["4.0e+12 3.2e+13 8.0x",
+         "4.0e+12 2.8e+13 7.0x",
+         "1.2e+13 9.6e+13 8.0x",
+         "4.0e+12 3.2e+13 1.0x"], 0,
+        "Thinking tokens are generated tokens too: add them to the answer.",
+        "Normal mode: 2 × 8e9 × 250 = 4.0e12 FLOPs. Thinking mode generates 1,750 + 250 = 2,000 tokens: 3.2e13 FLOPs, 8× more for the same 250-token answer. Counting only the thinking tokens gives 7×; using 6N (the training figure) gives the third option. This is why the class said thinking mode 'uses your credits faster' when you are billed per token.",
+        topic="scaling-laws", level=3),
+    out('k_model, k_data = 5, 2        # Kaplan: per 10x of compute\n'
+        'steps = 2                     # 100x compute = two 10x steps\n'
+        'print(k_model ** steps, k_data ** steps, (k_model * k_data) ** steps)\n'
+        'print(round(100 ** 0.5, 1), round(100 ** 0.5, 1))   # Chinchilla',
+        ["25 4 100\n10.0 10.0",
+         "50 20 1000\n10.0 10.0",
+         "10 4 40\n50.0 50.0",
+         "25 4 100\n31.6 31.6"], 0,
+        "Growth factors multiply across steps; they do not add.",
+        "Two Kaplan steps: model 5 × 5 = 25×, data 2 × 2 = 4×, and 25 × 4 = 100 matches the budget. Chinchilla splits 100× equally: √100 = 10× each. Multiplying the per-step factors by 10 (50× and 20×) overshoots to 1,000× compute. Check every answer of this kind with 'model factor × data factor = compute factor'.",
+        topic="scaling-laws", level=3),
+    fill("Letting a model spend extra compute while it answers (for example by generating reasoning tokens first) is called inference-time or ____-time compute.",
+         "test",
+         "The opposite of training time.",
+         "Test-time compute is the newer scaling axis the class added after Kaplan and Chinchilla: instead of a bigger model or more training tokens, the same frozen model does more work per request. It shows up on the bill as more generated tokens.",
+         topic="scaling-laws", level=1),
+    out('N, D = 8e9, 15e12\n'
+        'train = 6 * N * D                # one-off training FLOPs\n'
+        'T = train / (2 * N)              # served tokens whose FLOPs equal training\n'
+        'per_day = 2.5e11                 # tokens generated per day\n'
+        'print(f"{train:.1e}", round(T / 1e12), round(T / per_day))',
+        ["7.2e+23 45 180",
+         "7.2e+23 15 60",
+         "2.4e+23 15 60",
+         "7.2e+23 90 360"], 0,
+        "Set 6·N·D equal to 2·N·T and solve for T. What cancels?",
+        "6ND = 2NT gives T = 3D whatever the model size: serving 3 × 15T = 45T tokens costs as much as the whole training run, and at 250B tokens a day that takes 180 days. After that, inference dominates the lifetime bill, which is why the class said labs 'give the extra compute during training' so that a smaller model can be served. T = D (15T, 60 days) forgets that training costs 6N per token and inference 2N.",
+        topic="scaling-laws", level=3),
+    mcq("A recap in class said that during training 'we always pick the highest-probability token as the predicted next token'. What is the precise statement?",
+        ["Training picks no token at all: with teacher forcing the loss at each position is −log of the probability the model gave to the TRUE next token; picking the top token (greedy) only happens at inference",
+         "Training samples a token with top-p and compares it with the true token",
+         "Training picks the top token and feeds it back as the next input",
+         "Training picks the top token and counts the loss as 0 or 1 depending on whether it matches"], 0,
+        "Cross-entropy needs a probability, not a chosen token.",
+        "The loss is L = −mean log P(true token). If the true token got probability 0.2, that position contributes −ln 0.2 ≈ 1.61 even when another token was the argmax. A 0/1 'did the top token match' score has no useful gradient, and feeding predictions back is free-running generation, not teacher forcing. Greedy picking is a decoding choice made after the model, at inference.",
+        analogy="Like a code reviewer who scores how much confidence you put on the right answer, rather than only checking whether your first guess was right.",
+        topic="training-loop", level=3),
+    mcq("GPT-3 used 175B parameters and 300B tokens (C ≈ 3.15 × 10²³ FLOPs). With a 10× budget, a student 'applies Chinchilla' by multiplying both by 3.16: about 553B parameters on about 949B tokens. What is the flaw, and what is the Chinchilla-optimal design for the new budget?",
+        ["Scaling both by √10 keeps GPT-3's ~1.7 tokens per parameter; the optimum needs D = 20N, so N = √(3.15 × 10²⁴ / 120) ≈ 162B parameters on ≈ 3.24T tokens",
+         "No flaw: 553B on 949B tokens is Chinchilla-optimal because both grew equally",
+         "The product is wrong: 3.16 × 3.16 is not 10, so the budget is exceeded",
+         "Chinchilla says grow the model 5× and the data 2×: 875B parameters on 600B tokens"], 0,
+        "Equal scaling preserves the ratio D / N. Was the starting ratio the right one?",
+        "'Scale N and D equally' describes how the OPTIMUM moves as compute grows; it only gives an optimal design if you start from one. GPT-3 started at 1.7 tokens per parameter, and 949B / 553B is still 1.7. From scratch: C = 6·N·20N = 120N², so N ≈ 162B and D = 20N ≈ 3.24T: a model SMALLER than GPT-3, trained on ~11× its data. The last option is Kaplan's split, which the sample answer contrasts with Chinchilla's.",
+        diagram="""
+            N        D       D/N
+GPT-3      175B     300B     1.7
+x3.16 each 553B     949B     1.7   <- same ratio
+optimal    162B    3.24T     20    <- same compute
+""",
+        topic="scaling-laws", level=4),
+    out('A = 2 * 70e9 * 300                 # 70B model answers directly, 300 tokens\n'
+        'B = 2 * 8e9 * (1500 + 300)         # 8B model: 1,500 thinking + 300 answer\n'
+        'even = 300 * 70e9 / 8e9 - 300      # thinking tokens where B costs the same as A\n'
+        'print(f"{A:.2e} {B:.2e}", round(B / A, 2), round(even))',
+        ["4.20e+13 2.88e+13 0.69 2325",
+         "4.20e+13 2.40e+13 0.57 2625",
+         "1.26e+14 8.64e+13 0.69 2325",
+         "4.20e+13 2.88e+13 1.46 2325"], 0,
+        "Inference costs about 2N FLOPs per GENERATED token, and thinking tokens are generated tokens.",
+        "A: 2 × 70e9 × 300 = 4.2e13. B: 2 × 8e9 × 1,800 = 2.88e13, so the small over-trained model with thinking still costs only 0.69 of the big model's reply. They break even at 300 × 70/8 = 2,625 generated tokens, i.e. 2,325 thinking tokens; beyond that the 'cheap' model is the expensive one. This is how the two modern axes trade off: over-training lowers the cost per token, test-time compute raises the tokens per reply. Leaving the answer tokens out of B gives the second option.",
+        topic="scaling-laws", level=4),
+    mcq("A classmate quotes the class remark 'Kaplan and Chinchilla are no more in use' and concludes that scaling laws say nothing about Llama 3 8B (8B parameters, ~15T tokens). Which reply is best?",
+        ["Labs no longer follow the 20-tokens-per-parameter split as a recipe, but the law is still the yardstick: Llama 3 8B's 6 × 8B × 15T ≈ 7.2 × 10²³ FLOPs would be compute-optimal for a ~77B model on ~1.5T tokens, so the lab knowingly traded training efficiency for a model ~10× cheaper to serve",
+         "The classmate is right: C ≈ 6ND and the fitted curves stopped holding after 2022",
+         "Llama 3 8B follows Kaplan instead: 5× more model than data",
+         "Scaling laws apply only to encoder-only models, so they never covered Llama"], 0,
+        "Work out what the same FLOPs would buy under D = 20N.",
+        "C = 6 × 8e9 × 15e12 = 7.2e23. Chinchilla-optimal for that budget: N = √(7.2e23 / 120) ≈ 77B, D ≈ 1.55T. So the remark is true only in the narrow sense that nobody copies the two splits literally. Teams still fit loss-versus-compute curves on small runs, still budget with 6ND, and use the 20× point to see how far they are over-training (here 93.75×) and what it buys at inference. 'Not followed literally' is different from 'not used'.",
+        topic="scaling-laws", level=4),
 ]

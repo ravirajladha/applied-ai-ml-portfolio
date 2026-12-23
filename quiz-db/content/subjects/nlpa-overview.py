@@ -971,4 +971,315 @@ B-ORG  I-ORG I-ORG I-ORG  B-GPE  O
         "What happens to a user who closes the chat in frustration?",
         "A deflection or containment rate counts conversations that did not reach a person, not ones that ended well. EVA's headline figure is a good business number but needs pairing with task-completion and satisfaction metrics, sliced by intent and language, to find where the bot fails quietly.",
         topic="case-studies", level=4),
+    # ------------------------------------------------ current-batch top-up (23-Dec-2026)
+    mcq("A student asked in class: 'We always know we are translating English to French, so why do we need language detection at all?' Which answer matches the one given?",
+        ["Often the input language is not known in advance (people paste unknown text into a translator), and in code-switched text each word's language has to be detected",
+         "Language detection is only needed to count how many users speak each language",
+         "Translation models cannot run unless the text is first converted to English",
+         "Language detection is the hardest NLP application, so it is taught first"], 0,
+        "Think of pasting a message you cannot read into an online translator.",
+        "Language detection is a cheap classification step that sits BEFORE translation and other processing. Two reasons from class: the source language is often unknown, and Indian users code-switch (English + Hindi, English + Malayalam in one sentence), so the language has to be detected per word. It is near the easy end of the difficulty scale, not the hard end.",
+        topic="landscape", level=1,
+        diagram="""
+"mera  refund  kab  aayega"
+  hi     en     hi    hi     <- per-word language ID
+        |
+        v
+ translate / normalise / route
+"""),
+    tf("In an extractive summary, every sentence of the summary is taken from the original text.", True,
+       "Extract = pull out.",
+       "Extractive summarisation copies the most important sentences from the input. Abstractive summarisation rewrites the content in new words (synonyms, shorter phrasing), more like a human, and is harder. The class note: industry often prefers extractive because it is easier, accurate and good enough, although generative models now make abstractive practical. Summarisation itself is out of scope for this course.",
+       topic="difficulty", level=1),
+    fill("Typing Hindi in English letters, such as 'aap kaise ho' instead of Devanagari, is called ____.", "transliteration",
+         "It changes the script, not the language.",
+         "Transliteration writes one language in another language's alphabet. Translation changes the language ('aap kaise ho' -> 'how are you'). It is common in India because keyboards are designed for English and on-screen Indian-language keyboards are clumsy, so support bots must expect romanised Hindi.",
+         topic="ambiguity", level=1),
+    fill("Having a person check the system's output or take over when it fails is called human in the ____ (HITL).", "loop",
+         "The short form is HITL.",
+         "Human in the loop was stressed for every application in class: handing a chat to a live agent, post-editing a machine translation, approving an agent's action. It was called a must for machine translation, because MT quality has not yet reached human level.",
+         topic="approaches", level=1),
+    mcq("A student asked: 'Why are we learning statistical methods when everyone uses generative and agentic AI?' Which reply matches the course's position?",
+        ["Even large companies use a hybrid: agentic AI costs a lot, so teams start with a simple approach (rules, statistics) and move to advanced methods only for the parts that need them",
+         "Statistical methods are more accurate than LLMs on every task",
+         "Agentic AI is not used in industry yet",
+         "The exam only covers statistical methods"], 0,
+        "What are the two factors the class named for every design choice?",
+        "'Hybrid approach' is the theme of the course. Cost and latency drive every design choice, so the cheap method handles what it can and the expensive one handles the rest. Expect exam questions of the form 'which approach suits which part of this application, and why': answer per component, with cost and latency as the reasons.",
+        topic="approaches", level=2,
+        analogy="You do not start a side project on a Kubernetes cluster. A cron job on one server comes first, and you add the heavy machinery only when the load needs it."),
+    out("""hi = {"mera", "ka", "kya", "hai", "kab", "aayega", "nahi", "hua"}
+msg = "mera refund ka status kya hai payment fail hua"
+tags = ["hi" if w in hi else "en" for w in msg.split()]
+print(tags.count("hi"), tags.count("en"), round(tags.count("en") / len(tags), 2))""",
+        ["5 4 0.44", "4 5 0.56", "5 4 0.8", "9 0 0.0"], 0,
+        "Tag each of the 9 words, then count.",
+        "mera, ka, kya, hai, hua are in the Hindi list (5); refund, status, payment, fail are not (4). The English share is 4/9 = 0.44. This is word-level language ID on a code-switched message, the case raised in class. A sentence-level detector would give one label to the whole message and lose the mix. A real system uses a trained tagger, because a word list cannot handle words that exist in both languages.",
+        question="A UPI support bot tags each word of a code-switched message as Hindi or English. What does this print (Hindi words, English words, English share)?",
+        topic="tokenize-split", level=2),
+    mcq("An NER system reads 'The Ratan Tata Foundation funded the clinic.' and returns 'Ratan Tata' as PERSON. What is the error, in the terms used in class?",
+        ["A span error: the right entity is the whole span 'Ratan Tata Foundation', which is an ORGANIZATION",
+         "A tokenization error: 'Ratan' and 'Tata' should be one token",
+         "No error: a person's name inside an organisation name should be returned as PERSON",
+         "A sentiment error: the sentence is positive"], 0,
+        "How many tokens belong to the entity?",
+        "Deciding how many tokens make up the entity is one of the IE challenges discussed in class. The first two tokens alone look like a person, but the full span names an organisation. Under strict entity scoring this prediction is both a false positive (a wrong PERSON) and a false negative (the missed ORG).",
+        topic="pos-ner-parse", level=2,
+        diagram="""
+Ratan   Tata   Foundation
+[--- PERSON --]              <- predicted (wrong span)
+[------ ORGANIZATION -----]  <- correct span and type
+"""),
+    fill("Information extraction is an umbrella over named entity recognition, relation extraction and ____ extraction (things tied to a time, such as 'the class runs from 3:40 to 5:40').", "event",
+         "It has to do with time.",
+         "The class example: 'Bill Gates' is a PERSON and 'Microsoft' an ORG (NER), 'CEO' links the two (relation extraction), and something that happens at a time is an event (event extraction). The extracted entities and relations are what later fill a knowledge graph.",
+         topic="landscape", level=2),
+    tf("Accent marks (diacritics) in French, Spanish or German words are only decoration, so an MT pipeline can safely strip them during preprocessing.", False,
+       "Compare Spanish 'año' and 'ano'.",
+       "The class point was that these marks carry meaning. Spanish 'año' is 'year' and 'ano' is a body part; French 'ou' is 'or' and 'où' is 'where'. A normaliser that removes accents changes the words before the translator sees them. The same goes for vowel signs in Indian scripts.",
+       topic="ambiguity", level=2),
+    out("""lex = {"good": 2, "great": 3, "slow": -2, "bad": -3}
+def score(text, lex):
+    return sum(lex.get(w, 0) for w in text.lower().split())
+t = "great app but payment pending and refund pending"
+print(score(t, lex))
+bank = dict(lex, pending=-2)
+print(score(t, bank))""",
+        ["3\n-1", "3\n1", "3\n3", "-1\n3"], 0,
+        "'pending' appears twice.",
+        "With the stock word list only 'great' scores, so the total is +3 and the ticket looks happy. After adding the domain word 'pending' = -2, the total is 3 - 2 - 2 = -1. This is the point made about VADER in class: it is a rule-based, open-source lexicon, so you can edit its dictionary for your own domain's vocabulary. A bank's 'pending' or a telecom's 'dropped' are not in a general list.",
+        question="A toy lexicon scorer for bank support tickets, before and after a domain word is added. What does this print?",
+        topic="tools", level=2),
+    mcq("Class 1 showed a tool for each of several application areas. Which matching of job to kind of tool is right?",
+        ["Panicked ambulance calls in a noisy place -> a speech-recognition model; 'show last month's sales' typed in English -> a natural-language-to-SQL tool; scanned forms and tables -> an OCR service",
+         "Panicked ambulance calls -> an OCR service; typed English question over tables -> a speech-recognition model; scanned forms -> a natural-language-to-SQL tool",
+         "All three -> a sentiment lexicon",
+         "All three -> a spell checker"], 0,
+        "Match the input type: audio, a typed question over a database, an image.",
+        "The class tour: a speech recogniser transcribed panicked callers well enough to book an ambulance (a dissertation project); natural-language interfaces to databases turn text into an SQL query and give the result back in plain English; OCR services read text and tables from scans. Speech and NL-to-SQL are not taught in this course, but you should recognise them as NLP applications.",
+        topic="tools", level=2,
+        analogy="Like picking a parser by content type: audio, SQL and image inputs each go to a different handler before any shared logic runs."),
+    mcq("A Naive Bayes spam filter is tested on 1,000 emails, 100 of them spam. It flags 95 emails, 90 of which really are spam. What are its precision, recall and accuracy?",
+        ["Precision 0.947, recall 0.90, accuracy 0.985",
+         "Precision 0.90, recall 0.947, accuracy 0.985",
+         "Precision 0.947, recall 0.90, accuracy 0.90",
+         "Precision 0.95, recall 0.95, accuracy 0.95"], 0,
+        "Write TP, FP, FN, TN first.",
+        "TP = 90, FP = 95 - 90 = 5, FN = 100 - 90 = 10, TN = 900 - 5 = 895. Precision = TP/(TP+FP) = 90/95 = 0.947 ('of what I flagged, how much was right'). Recall = TP/(TP+FN) = 90/100 = 0.90 ('of all spam, how much did I find'). Accuracy = (90 + 895)/1000 = 0.985. Swapping the two denominators is the usual slip. Accuracy looks best because 90% of the mail is not spam; that is why the course reports precision and recall as well.",
+        topic="eval-landscape", level=2),
+    tf("The class advice for a simple FAQ bot is to build it on a knowledge graph with a planning agent from day one, so that it is ready for complex questions later.", False,
+       "Match the pipeline to the problem.",
+       "The advice was the opposite: the knowledge graph + agent + LLM setup suits complicated, multi-source questions such as the enterprise 'Ask Me' case. For fixed, repetitive questions a plain FAQ assistant already answers 50-60% of queries cheaply. Choose the pipeline and tech stack for the problem in front of you.",
+       topic="case-studies", level=2),
+    mcq("A Hinglish railway-helpdesk bot scored well in a proof of concept with 200 test chats. At launch, replies take 6 seconds at peak load and the monthly GPU bill is three times the budget. Which of the four release gates was not passed?",
+        ["Operations: latency, cost and load",
+         "Quality: results on representative test data",
+         "Safety: privacy, access and adversarial checks",
+         "Control: human fallback, monitoring and rollback"], 0,
+        "What was not measured in the small demo?",
+        "The four gates are Quality, Safety, Operations and Control, and all four must pass before release. The class warning: something that works in a POC can fail in production on latency, scale and cost, and a cost overrun with no return on investment gets the project cancelled. The fix is to load-test and cost the design at production volume, then fix and retest.",
+        topic="approaches", level=3,
+        diagram="""
+Quality -> Safety -> Operations -> Control -> release
+ test      privacy    latency       fallback
+ data      attacks    cost, load    monitor, rollback
+        any gate fails -> fix and retest
+"""),
+    mcq("A grammar checker changes 'The minister's aide resigned' to 'The minister's aid resigned'. Following the class example, what is the most likely cause and the fix?",
+        ["The model mostly saw the spelling 'aid' in training, so it treats the rarer correct word 'aide' as an error; it needs to use context (a person vs help) and be fine-tuned on text that contains such words",
+         "'aide' is not an English word, so the change is correct",
+         "The tokenizer split 'aide' into two tokens; use a larger vocabulary",
+         "The checker should stop using context and rely on a dictionary lookup only"], 0,
+        "Both words are in the dictionary. Which one is the model more used to?",
+        "aid = help (noun or verb); aide = a person who assists. Both are real words, so a dictionary lookup cannot choose between them: this is a real-word error problem. A model trained mainly on 'aid' will 'correct' a correctly written 'aide'. The class fix is context plus fine-tuning, with the caution that contextual embeddings help but are not foolproof. For the exam: an unneeded correction is a false positive, which is why this application weights precision.",
+        topic="case-studies", level=3),
+    out("""proposed, correct, reference = 20, 18, 36
+p = correct / proposed; r = correct / reference
+f1 = 2 * p * r / (p + r)
+f05 = 1.25 * p * r / (0.25 * p + r)
+print(p, r, round(f1, 3), round(f05, 3))""",
+        ["0.9 0.5 0.643 0.776", "0.9 0.5 0.776 0.643", "0.5 0.9 0.643 0.776", "0.9 0.5 0.643 0.549"], 0,
+        "F0.5 leans towards precision. Which of P and R is higher here?",
+        "P = 18/20 = 0.9 and R = 18/36 = 0.5. F1 = 2(0.45)/1.4 = 0.643. F0.5 = 1.25(0.45)/(0.225 + 0.5) = 0.5625/0.725 = 0.776. F0.5 sits closer to precision than F1 does, because beta = 0.5 counts precision more. 0.549 is F2, which leans to recall. Grammar correction wants this: a wrong 'correction' annoys the writer more than a missed error.",
+        question="A grammar checker proposes 20 edits; 18 are correct, and the reference has 36 edits. What does this print (P, R, F1, F0.5)?",
+        topic="eval-landscape", level=3),
+    mcq("A student asked at the end of class: 'In RAG we split documents into chunks. Won't that break a relation or a sentiment that runs across two chunks?' Which answer matches the one given?",
+        ["Yes, it can. So chunking is a design choice (overlapping, semantic, relation-aware, hierarchical chunks), and graph RAG can avoid chunking by storing the entities and their relations directly",
+         "No: fixed-size chunks of 300-400 tokens never split related sentences",
+         "Yes, and nothing can be done about it, which is why RAG is not used for such documents",
+         "No: the embedding model rejoins the chunks at query time"], 0,
+        "Fixed-size is only one chunking strategy.",
+        "The answer was 'you are absolutely right': fixed-size chunking can cut a relation in two. You pick a chunking strategy to suit the application, and in graph RAG you store named entities and the relations among them without chunking. 'Vectorless' RAG was mentioned as an emerging option. Details belong to the RAG sessions; for this session remember that chunking is a choice with a cost.",
+        topic="pipeline", level=3,
+        diagram="""
+fixed:    [.. Priya leads ][ Project X ..]   relation cut
+overlap:  [.. Priya leads Project ]
+                    [ leads Project X ..]    relation kept
+graph:    (Priya) --LEADS--> (Project X)     no chunks
+"""),
+    out("""from math import sqrt
+def cos(a, b):
+    dot = sum(x * y for x, y in zip(a, b))
+    return dot / (sqrt(sum(x * x for x in a)) * sqrt(sum(y * y for y in b)))
+q = (3, 4, 0)
+docs = {"d1": (4, 3, 0), "d2": (0, 0, 5), "d3": (6, 8, 0)}
+print({k: round(cos(q, v), 2) for k, v in docs.items()})""",
+        ["{'d1': 0.96, 'd2': 0.0, 'd3': 1.0}",
+         "{'d1': 0.96, 'd2': 0.0, 'd3': 2.0}",
+         "{'d1': 24.0, 'd2': 0.0, 'd3': 50.0}",
+         "{'d1': 1.0, 'd2': 0.0, 'd3': 0.96}"], 0,
+        "Each vector's length: sqrt(9 + 16) = 5 for q.",
+        "cos = dot / (|a| |b|). d1: (12 + 12)/(5 x 5) = 0.96. d2: dot = 0, so 0.0 (unrelated). d3 is q doubled: 50/(5 x 10) = 1.0, because cosine ignores length, so a long and a short text on the same topic still match. 24 and 50 are raw dot products, which do grow with length. Dense retrieval, assumed knowledge for this course, ranks chunks by this number.",
+        question="Dense retrieval compares a query vector with document vectors by cosine similarity. What does this print?",
+        topic="approaches", level=3,
+        analogy="Cosine compares the direction of two arrows and ignores how long they are, like comparing the ratio of ingredients in two recipes rather than the batch size."),
+    tf("A static embedding such as word2vec gives 'bank' the same vector in 'river bank' and 'bank loan', while a transformer gives it a different vector in each sentence.", True,
+       "One table row per word, or a vector computed from the sentence?",
+       "A static model stores one fixed vector per word, so the senses are mixed together. A contextual embedding is the token's vector after attention has mixed in the surrounding words, so it changes with the sentence. This is assumed knowledge for the course (it is not re-taught), and it is why contextual models help with word sense disambiguation and real-word spelling errors, though the class called them 'not foolproof'.",
+       topic="ambiguity", level=3),
+    mcq("A clinic helpdesk must (a) label each incoming message with one of 15 intents within 30 ms and (b) write a polite free-text reply for the unusual cases. Which pairing of transformer families fits the course's hybrid approach?",
+        ["A small encoder-only model (BERT-style) for the intent labels, and a decoder-only generative model only for the free-text replies",
+         "A decoder-only generative model for both, because it can do everything",
+         "An encoder-only model for both, because it is cheaper",
+         "An encoder-decoder translation model for the intent labels"], 0,
+        "Understanding (labels) vs generation (new text).",
+        "Encoder-only models read the whole sentence in both directions and are good and cheap at understanding tasks: classification, NER, embeddings. Decoder-only models generate text one token at a time and cost more per request. An encoder cannot write the reply, and using a generator for 15 fixed labels pays generation cost and latency for a classification job. Splitting the work this way is the hybrid design the course keeps returning to.",
+        topic="approaches", level=3,
+        diagram="""
+message --> encoder classifier --> intent (15 labels, fast)
+                 |
+                 | unusual / low confidence
+                 v
+            generative model --> free-text reply
+"""),
+    fill("The 'Ask Me' agent first finds who led the backend of Project X in the knowledge graph, then uses that name to find the documents the person authored. Answering one sub-question and using the result to ask the next is called multi-____ reasoning.", "hop",
+         "Each step along the graph is one of these.",
+         "Hop 1: Project X -> lead (via query_EKG). Hop 2: lead -> AUTHORED -> documents. Then the LLM writes the answer. A graph stores these relations, so chained questions can be answered; plain chunk search would have to find one chunk that happens to hold both facts.",
+         topic="case-studies", level=2,
+         diagram="""
+(Project X) --lead--> (Meera) --AUTHORED--> (design doc)
+     hop 1                  hop 2
+"""),
+    mcq("A clinic-helpdesk NER trained on news text finds PERSON and ORG well but misses drug and disease names. Which two remedies did the class give for domain-specific entity types?",
+        ["Fine-tune the model on labelled domain data, cheaply with a parameter-efficient method such as LoRA, or fetch the domain's entity names at run time with a RAG setup",
+         "Lowercase all text, or remove stopwords",
+         "Use a larger sentence splitter, or a faster tokenizer",
+         "Switch the metric from strict F1 to accuracy, or drop the missed types from the test set"], 0,
+        "Either teach the model the new types, or look them up when needed.",
+        "General models know PERSON, ORG, LOCATION, DATE and MONEY. Drug, disease or stock names are domain types that need labelled data. Parameter-efficient fine-tuning (LoRA freezes the big weights and trains a small add-on, about 1% of the parameters) keeps the cost low; retrieving entity lists at run time avoids retraining when the list changes weekly. Changing the metric hides the problem and fixes nothing.",
+        topic="pos-ner-parse", level=3),
+    out("""vocab = {"un", "happi", "ness", "pay", "ment", "s", "re", "fund", "!"}
+def subwords(word):
+    out, i = [], 0
+    while i < len(word):
+        j = next((j for j in range(len(word), i, -1) if word[i:j] in vocab), i + 1)
+        out.append(word[i:j]); i = j
+    return out
+toks = [t for w in "unhappiness! repayments refund".split() for t in subwords(w)]
+print(len(toks), toks[:4])""",
+        ["10 ['un', 'happi', 'ness', '!']",
+         "3 ['unhappiness!', 'repayments', 'refund']",
+         "4 ['un', 'happi', 'ness', '!']",
+         "9 ['un', 'happi', 'ness', 're']"], 0,
+        "Split each of the 3 words into the longest vocabulary pieces, left to right.",
+        "unhappiness! -> un, happi, ness, ! (4). repayments -> re, pay, ment, s (4). refund -> re, fund (2). Total 10 tokens from 3 words. Sub-word tokenization is assumed knowledge here (how the pieces are learned is covered in other courses): common pieces are reused, so rare words are never 'unknown'. The practical point: model limits and costs are counted in tokens, not words, and romanised Hindi usually splits into more pieces than English.",
+        question="A toy sub-word tokenizer (greedy longest match). What does this print (token count, first four tokens)?",
+        topic="tokenize-split", level=3),
+    out("""from collections import Counter
+src = "nlp applications is interesting with lot of applications".split()
+back = "nlp applications are interesting with many applications".split()
+overlap = sum((Counter(src) & Counter(back)).values())
+print(overlap, len(back), round(overlap / len(back), 2), src == back)""",
+        ["5 7 0.71 False", "5 8 0.62 False", "4 7 0.57 False", "7 7 1.0 True"], 0,
+        "'applications' occurs twice in both, so it counts twice.",
+        "Shared words: nlp (1), applications (2), interesting (1), with (1) = 5 of the 7 words in the round-trip sentence, so unigram precision is 5/7 = 0.71, and the sentences are not equal. This mirrors the class demo: translating a sentence to another language and back gave a slightly different sentence each time. Translation is not exactly reversible, because one meaning has several valid wordings. Counting shared words like this is also the first step of an overlap metric such as BLEU.",
+        question="A sentence is translated to Portuguese and back to English (a toy round trip). What does this print (shared words, length of the round-trip sentence, their ratio, exact match)?",
+        topic="eval-landscape", level=3),
+    mcq("The class noted that industry is moving from very large language models to small, edge and fine-tuned models plus RAG. What reason was given?",
+        ["Return on investment: fewer GPUs, lower latency and cost, and a smaller carbon footprint, with part of the work done on the device instead of the server",
+         "Small models are always more accurate than large ones",
+         "Large models cannot be used with RAG",
+         "Small models need no evaluation or monitoring"], 0,
+        "Which two factors decide every design choice in this course?",
+        "Latency and cost were named as the two key factors, and both come down to compute. A small model fine-tuned for one task, or a general model grounded with RAG, often meets the quality bar at a fraction of the cost. Distillation and quantization are the tools for shrinking models (covered in the scalable NLP module). A small model still needs the same evaluation and monitoring.",
+        topic="landscape", level=3,
+        analogy="Client-server thinking: validate the form in the browser and call the server only for what needs it, instead of a server round trip for every keystroke."),
+    out("""cm = {"pos": [165, 3, 2], "neg": [14, 6, 0], "neu": [8, 0, 2]}
+labels = list(cm)
+total = sum(sum(r) for r in cm.values())
+acc = sum(cm[l][i] for i, l in enumerate(labels)) / total
+rec = [round(cm[l][i] / sum(cm[l]), 2) for i, l in enumerate(labels)]
+print(acc, rec, round(sum(rec) / 3, 2))""",
+        ["0.865 [0.97, 0.3, 0.2] 0.49",
+         "0.865 [0.97, 0.3, 0.2] 0.87",
+         "0.49 [0.97, 0.3, 0.2] 0.865",
+         "0.865 [0.88, 0.67, 0.5] 0.68"], 0,
+        "Recall for a class = its diagonal cell / its ROW total.",
+        "Diagonal = 165 + 6 + 2 = 173 of 200, so accuracy is 0.865. Recall per class: 165/170 = 0.97, 6/20 = 0.3, 2/10 = 0.2; their plain average (macro recall) is 0.49. [0.88, 0.67, 0.5] divides by the COLUMN totals, which is precision. Accuracy looks fine only because 85% of the reviews are positive; the model misses 14 of 20 complaints. On imbalanced data report per-class recall, macro F1 and the confusion matrix. The same trap in a self-check: 95% accuracy on data that is 95% positive tells you nothing.",
+        question="Hinglish app reviews: rows are the true class, columns the predicted class, in the order pos, neg, neu. What does this print (accuracy, per-class recall, macro recall)?",
+        topic="eval-landscape", level=4,
+        diagram="""
+              predicted
+            pos  neg  neu
+true pos    165    3    2    (170)
+true neg     14    6    0    ( 20)
+true neu      8    0    2    ( 10)
+"""),
+    mcq("A news feed sends the all-capitals headline 'TURKEY PRICES RISE BEFORE HOLIDAY' to an English-to-Hindi MT system. Which statement describes the problem and a sound design?",
+        ["In all capitals the capital-letter cue that separates the country from the bird is gone, so the system must decide from context ('prices', 'holiday'), and high-stakes text should also get a human review",
+         "Capital letters never matter in MT, so there is no problem",
+         "The system should lowercase everything, which recovers the lost information",
+         "The system should always translate 'Turkey' as the country, because the country is more important"], 0,
+        "What information does 'Turkey' vs 'turkey' carry, and where did it go?",
+        "The class example: 'Turkey' with a capital is the country and 'turkey' is the bird, but text can be written in full capitals, and then casing tells you nothing. Lowercasing destroys the cue in every other sentence too. What is left is word sense disambiguation from context. A fixed default fails in the other direction (here the food reading is the likely one). Translating a country as a bird in official text is a diplomatic problem, which is why MT keeps a human in the loop.",
+        topic="ambiguity", level=4),
+    mcq("Spot the flaw. 'Our agent scored 99% on our tests, so we gave it write access to the production database with no approval step and no rollback. Fallbacks were for the old rule-based system.'",
+        ["It fails the Control gate: any system given full autonomy, whether rule-based, ML or agentic, can do damage, so destructive actions need limited access, human approval, monitoring and a rollback plan",
+         "Nothing: 99% on tests means a fallback is wasted effort",
+         "The only flaw is that the test score should be 100% first",
+         "Agents cannot connect to databases, so the risk does not arise"], 0,
+        "What happens on the 1%, and who can undo it?",
+        "Quality on test data is only one of four gates. The class cited news reports of agents deleting databases or introducing bugs, with the comment that full autonomy means losing control, and that this is true of rule-based and ML systems as well. A 'plan B' (fallback, monitoring, rollback) is always required, and even the multi-agent 'organisation of assistants' level keeps a human in the loop.",
+        topic="approaches", level=4,
+        analogy="Like a deploy pipeline: passing tests does not remove the need for least-privilege credentials, a manual approval on destructive migrations and a tested rollback."),
+    tf("NLTK and spaCy ship ready-to-use translation models, so either library can serve as the machine translation engine of a product.", False,
+       "What do nltk.translate and a spaCy pipeline actually contain?",
+       "Neither is an MT engine. spaCy pipelines hold a tokenizer, tagger, parser and NER. NLTK's translate module has teaching tools: IBM word-alignment models and metrics such as BLEU, not a trained translator. The class remark that these libraries 'can also be used for machine translation' is best read as 'for preprocessing and evaluation around MT'. A product uses a trained neural MT model (for Indian languages, the open models from Indian research groups) or a translation API.",
+       topic="tools", level=4),
+    out("""keep = ["M.Tech", "AIML", "WILP"]
+mt = {"i": "main", "study": "padhta", "in": "mein", "the": "", "programme": "karyakram"}
+text = "I study M.Tech AIML in the WILP programme"
+slots = {}
+for k, term in enumerate(keep):
+    text = text.replace(term, f"__{k}__"); slots[f"__{k}__"] = term
+out = [slots.get(w, mt.get(w.lower(), w)) for w in text.split()]
+print(" ".join(w for w in out if w))""",
+        ["main padhta M.Tech AIML mein WILP karyakram",
+         "main padhta __0__ __1__ mein __2__ karyakram",
+         "main padhta m.tech aiml mein wilp karyakram",
+         "I study M.Tech AIML in the WILP programme"], 0,
+        "Protected terms become placeholders before the lookup and are put back after it.",
+        "The three protected terms are swapped for placeholders, the word-by-word lookup 'translates' the rest (and drops 'the'), and the placeholders are restored with their original casing. This is the 'keep these words as they are' option raised in class: names, course codes and brand terms should pass through MT unchanged. The lookup here is a toy (real MT also reorders words), but the mask -> translate -> restore pattern is what production systems use, together with a do-not-translate glossary.",
+        question="A do-not-translate step around a toy word-by-word translator. What does this print?",
+        topic="pipeline", level=4,
+        diagram="""
+source --> mask protected terms --> MT --> restore terms
+           M.Tech -> __0__                 __0__ -> M.Tech
+"""),
+    mcq("A team builds text-to-speech for English and for Hindi. Following the class remark on 'but' vs 'put', which design note is right?",
+        ["English spelling does not fix pronunciation, so English needs a pronunciation dictionary or a learned letter-to-sound model; Hindi is written largely as it is spoken, so rules cover most words, with exceptions such as the dropped final vowel in 'kamal'",
+         "Both languages are fully phonetic, so letter-to-sound rules are enough for both",
+         "Hindi needs a pronunciation dictionary for every word; English needs only rules",
+         "Pronunciation is not part of a text-to-speech system"], 0,
+        "'but' and 'put' share their spelling pattern but not their vowel.",
+        "English is not phonetic: the same letters sound different in 'but' and 'put', so a rule table fails and systems rely on a lexicon plus a trained model. Most Indian languages are written close to how they are spoken, which the class gave as the reason speech systems are comparatively easier for them. 'Fully phonetic' is too strong: Hindi drops some inherent vowels (the letters of 'kamal' read literally give 'kamala'), so rules still need exception handling.",
+        topic="ambiguity", level=4),
+    mcq("An LLM extracts {patient, doctor, date, time} as JSON from clinic appointment emails. Strict entity F1 on a test set is 0.90, but 4% of outputs are not valid JSON and some dates do not appear anywhere in the email. Which evaluation plan matches the course's advice for LLM-based extraction?",
+        ["Keep strict span-and-type F1, and add checks on field values, schema validity (is the JSON shape right?) and evidence (is each value found in the source text?)",
+         "Report strict F1 only; 0.90 is high enough",
+         "Replace F1 with BLEU, since the output is generated text",
+         "Report accuracy over all tokens, which will be higher"], 0,
+        "A value that is not in the email came from where?",
+        "Strict F1 scores the entities that could be parsed and compared. It does not show output that breaks the downstream parser (schema validity) or values the model invented (no evidence in the source, i.e. hallucination). For LLM extraction the S1 evaluation slide adds exactly these checks: field values, schema validity and evidence. In a booking system an invented date is worse than a missed one, so the evidence check is the one to gate on.",
+        topic="eval-landscape", level=4),
 ]

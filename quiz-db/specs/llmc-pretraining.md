@@ -98,3 +98,17 @@
   - Kaplan's "5× / 2×" is a rounding of 10^0.73 ≈ 5.4 and 10^0.27 ≈ 1.9 (product still 10).
   - Llama 3 8B: 15T / 160B = 93.75× (sample answer ≈ 93.75×, notes ≈ 94×) and 15T / 8B = 1,875 tokens/param (notes say ≈ 1,900): consistent after rounding.
   - CS-8 Q3(e) has a typo "sear" for "search"; the notes' summary table lost its column alignment in text extraction (no factual error).
+
+### Transcript top-up (23-Dec-2026)
+14 questions appended (`scaling-laws` 11, `domain-adaptation` 2, `training-loop` 1), drawn from the Session-8 class transcript (the Kaplan vs Chinchilla walk-through of Sample QA Q3) and the pre-training remarks in the Session-4 and Session-6 transcripts:
+- **What the class stressed:** the 10× answer is "Kaplan ~5× model / ~2× data, Chinchilla both about equally"; 20 tokens per parameter applied to 8B gives 160B; Llama 3 8B saw 15T, i.e. 93.75× (checked: 15,000B / 160B = 93.75). "Dataset bigger, model smaller" is what over-training means, and it is done so that a small model is cheap to serve.
+- **Test-time compute as said in class:** thinking mode vs normal mode on the same model; thinking tokens need more compute and, when billed per token, use credits faster. New questions compute this (2N per generated token, 8× for 1,750 thinking + 250 answer tokens) and the break-even between a small over-trained model that thinks and a large model that answers directly.
+- **Exam hints:** the mid-sem is about six focused questions with sub-parts, numerical and reasoning mixed, topics weighted about equally, in the style of the Sample QA; "use the correct technical jargon" in explain-why answers.
+- **Doubt answered in class (Session 4):** "training is already done, why a forward and backward pass in fine-tuning?" → fine-tuning is training; the stages are pre-training, fine-tuning and inference; CPT stays self-supervised, fine-tuning uses a supervised dataset and starts from the checkpoint.
+- **What the new questions add:** over-training vs overfitting; 100× compute under Kaplan (25× / 4×); the over-training factor with new numbers (3B on 9T = 150×); served tokens that equal training compute (T = 3D); the "scale GPT-3 by 3.16× each" flaw (ratio stays 1.7; optimum is ~162B on ~3.24T); reading Llama 3 8B's 7.2 × 10²³ FLOPs as a ~77B / 1.55T Chinchilla budget.
+- **Slips / contradictions found in the class material:**
+  - Chinchilla's equal factor was again quoted as "3.1×"; √10 = 3.16.
+  - "Kaplan and Chinchilla are no more in use" is too strong: the 20× split is not followed as a recipe, but C ≈ 6ND and fitted scaling curves are still the planning tools. One L4 question tests the careful reading.
+  - The Session-6 recap said that in training "we always pick the highest-probability token as the predicted next token". Training picks no token: the loss is −log P(true token) under teacher forcing. One L3 question tests this.
+  - "Over-training" was used without separating it from overfitting; the bank now has a question on the difference.
+  - The GPT-3 line ("300 billion, two times") is garbled in the captions; the figures used are 175B parameters and 300B tokens (~1.7 tokens per parameter), as in the deck.

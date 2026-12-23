@@ -997,4 +997,131 @@ row 6 -> predicts token 7  <-- inference uses this row
         "A [1 × d] × [d × |V|] matmul costs 2·d·|V| FLOPs.",
         "The head alone costs ≈ 1.05 GFLOPs per generated token, ~6.6% of the ≈ 16 GFLOPs an 8B model spends per token. Tied or not, this cost is the same. Forgetting the factor 2 (multiply + add) gives the second option.",
         topic="pipeline", level=4),
+    # ---- Transcript top-up (23-Dec-2026): what the class added on the LM head, lookup and context ----
+    mcq("A prompt of 10 tokens enters a decoder with d = 4,096 and 32 layers. What is the shape of the hidden states coming out of layer 1, layer 17 and layer 32?",
+        ["[10 × 4,096] every time: each layer and sub-layer takes N × d in and gives N × d out",
+         "[10 × 4,096], then [5 × 4,096], then [1 × 4,096]: the sequence shrinks with depth",
+         "[10 × 4,096], then [10 × 8,192], then [10 × 16,384]: the width doubles",
+         "[10 × 32] every time: one number per layer"], 0,
+        "The class gave one rule to remember for every shape question.",
+        "The rule repeated in the revision class: 'input is N by d, output is N by d, for every layer and every sub-layer'. Inside a layer the shapes change (heads, the wider FFN), but projection matrices bring it back to N × d so the residual add works. Only the LM head leaves this shape, going to |V| columns.",
+        diagram="""
+tokens -> [N x d] -> layer 1 -> [N x d] -> ... -> layer L
+                                                    |
+                                                 [N x d]
+                                           last row [1 x d]
+                                                    |
+                                       LM head -> [1 x |V|]
+""",
+        topic="pipeline", level=1),
+    tf("With a 50,000-token vocabulary, one next-token step gives 50,000 different probability distributions, one per vocabulary token.", False,
+       "Count distributions, then count the numbers inside one.",
+       "It gives ONE distribution for the next position, made of 50,000 probabilities that sum to 1. The phrase '50,000 different probability distributions' came up in a quick recap, but the accurate wording is one distribution over 50,000 tokens. (During training there is one such distribution per position, N of them, still not one per vocabulary token.)",
+       topic="pipeline", level=1),
+    mcq("A class remark said the language-modelling head 'always picks the highest-probability token'. Where does the LM head's job really end?",
+        ["At the probabilities: unembedding gives logits and softmax gives a distribution; choosing a token (greedy, top-k, top-p) is a separate decoding step added after the head",
+         "At the chosen token: the head contains an argmax, so sampling is impossible without retraining",
+         "At the hidden state: the head only normalises h, and the tokenizer produces the logits",
+         "At the detokenised text: the head also converts token IDs back to strings"], 0,
+        "Which part has learned weights, and which part is a policy you can change per request?",
+        "LM head = h · Eᵀ → logits → softmax → probabilities. Nothing in it chooses. Picking the top token is greedy decoding, one of several decoding algorithms that sit after the head and need no weights, which is why the same model can run greedy for one request and top-p for the next. The class made the same point later: decoding is what is 'appended at the end of the language-modelling head'.",
+        analogy="The head is a search service returning scored results; the decoding algorithm is the client deciding whether to take the top hit or pick among the top few.",
+        topic="pipeline", level=2),
+    out('import numpy as np\n'
+        'E = np.arange(12).reshape(4, 3)        # |V| = 4 tokens, d = 3\n'
+        'token_id = 3\n'
+        'one_hot = np.eye(4, dtype=int)[token_id]\n'
+        'print(E[token_id].tolist(), (one_hot @ E).tolist())',
+        ["[9, 10, 11] [9, 10, 11]",
+         "[6, 7, 8] [6, 7, 8]",
+         "[9, 10, 11] [6, 7, 8]",
+         "[2, 5, 8, 11] [2, 5, 8, 11]"], 0,
+        "Token IDs start at 0. Which row has index 3?",
+        "one-hot × E and E[token_id] are the same lookup, and with 0-based IDs token 3 is the FOURTH row: [9, 10, 11]. In class the example was spoken as 'token ID 3, pick up the third row' with IDs '1 to 50,000'; real tokenizers number tokens 0 to |V| − 1, so an off-by-one here returns a different token's vector ([6, 7, 8]). The last option indexes a column, which would give |V| numbers, not d.",
+        topic="embeddings", level=2),
+    tf("A model whose context window is a few thousand to a million tokens is very different from one trained on trillions of tokens: 'trillions' describes the training corpus, not what fits in one call.", True,
+       "Two token counts: per request and per training run.",
+       "The context window is the per-call limit (2K for GPT-3, 128K and more today); the training set D is what runs to trillions (about 15T for Llama 3). A slip of the tongue in class said a model 'can process 1 trillion tokens' of context and was corrected in a later session. Keep the two scales apart: a trillion-token window would need attention over a trillion positions.",
+       topic="context-window", level=2),
+    fill("The LM head's up-projection matrix of shape [d × |V|], which maps the final hidden state to one logit per vocabulary token, is called the ____ matrix.",
+         "unembedding",
+         "It undoes what the input table does.",
+         "The embedding matrix E [|V| × d] turns a token ID into a vector; the unembedding matrix [d × |V|] turns a vector back into a score for every token. With weight tying it is simply Eᵀ, which is where the name comes from: 1 × d times d × |V| gives 1 × |V|.",
+         topic="pipeline", level=2),
+    mcq("The class described an LLM as three decoupled parts: the input layer (token + position embeddings), the stack of Transformer layers, and the LM head. A team wants to reuse a decoder with d = 2,048 and |V| = 32,000 to classify support tickets into 12 classes. What is the smallest change?",
+        ["Swap the LM head for a classification head: a [2,048 × 12] matrix on the final hidden state; the input layer and the stack stay as they are",
+         "Shrink the embedding table to 12 rows so the vocabulary matches the classes",
+         "Change every layer's hidden size from 2,048 to 12",
+         "Nothing can be reused: a new head needs a new tokenizer and a new stack"], 0,
+        "Which of the three parts decides the SIZE of the output?",
+        "Because every layer keeps N × d, only the head fixes the output width: d × |V| for next-token prediction, d × 12 for 12 classes. That is the point of the remark 'you can replace the language-modelling head by anything else', and GPT-1's figure already shows a text-prediction head beside a task-classifier head on one stack. The embedding table still needs all 32,000 rows, because the tickets are still read as tokens.",
+        diagram="""
+            input layer  ->  layer stack  ->  head
+LM          [|V| x d]        N x d            [d x |V|]
+classifier  [|V| x d]        N x d            [d x 12]
+            (same)           (same)           (swapped)
+""",
+        topic="pipeline", level=2),
+    mcq("At inference the last position's final-layer vector goes to the LM head. What about the final-layer vectors of positions 1..N−1?",
+        ["They are computed but not used for the next-token choice; there is no recurrent connection carrying them forward. They matter where every position is scored: the training loss, and a target model verifying draft tokens in speculative decoding",
+         "They are fed back into layer 1 at the next step, as in an RNN",
+         "They are averaged with the last vector before the LM head",
+         "They are never computed: a causal decoder only runs the last position through the layers"], 0,
+        "The context reaches the last position through attention inside the layers, not through the final outputs.",
+        "This was a question put to the class, and the answer given was 'this is not like an RNN; they are discarded'. Earlier tokens influence the prediction through attention at each layer, not by passing their final outputs along. The same vectors are useful whenever all positions are checked at once: training gives a loss at every position, and in speculative decoding the target model reads the positions of the drafted tokens to accept or reject them in one pass.",
+        topic="pipeline", level=3),
+    out('B, N, V = 4, 1024, 50_000\n'
+        'train = B * N * V * 4                  # float32 logits at every position\n'
+        'infer = 1 * 1 * V * 4                  # one request, last position only\n'
+        'print((B, N, V), round(train / 2**20, 1), round(infer / 2**10, 1))',
+        ["(4, 1024, 50000) 781.2 195.3",
+         "(4, 1024, 50000) 195.3 195.3",
+         "(4, 50000, 1024) 781.2 195.3",
+         "(4, 1024, 50000) 781.2 800000.0"], 0,
+        "Logits are [batch × positions × |V|]; float32 is 4 bytes.",
+        "Training scores every position: 4 × 1,024 × 50,000 × 4 bytes ≈ 781 MiB for the logits of one small batch, before the softmax and gradients. Inference keeps one row: 50,000 × 4 bytes ≈ 195 KiB. Same head, same N × d → N × |V| rule, very different memory. This is why a large vocabulary hurts training memory more than people expect. Forgetting the N positions gives the second option.",
+        topic="pipeline", level=3),
+    mcq("A RAG chat call on a model with an 8,192-token context window contains: system prompt 350, chat-template special tokens 30, six retrieved chunks of 900 tokens each, chat history 1,200, user message 120. max_new_tokens is 1,500. How many tokens can be generated, and which limit binds?",
+        ["1,092 tokens; the context window binds, because the input already uses 7,100 of the 8,192 tokens",
+         "1,500 tokens; max_new_tokens binds, since it is the smaller setting",
+         "2,792 tokens; the system prompt and template tokens do not count against the window",
+         "0 tokens; the retrieved chunks alone overflow the window"], 0,
+        "Add up EVERYTHING that is sent, then take the smaller of the two rooms.",
+        "350 + 30 + 5,400 + 1,200 + 120 = 7,100 input tokens, leaving 8,192 − 7,100 = 1,092. The answer is min(1,500, 1,092) = 1,092, so the window is the binding limit and the reply may be cut short. The class rule: 'tokens in the context window are the model's only input', which includes the system prompt, the template's special tokens and every retrieved chunk. max_new_tokens is a cap, not a promise. Fix: send five chunks instead of six, or trim the history.",
+        diagram="""
+|<------------------ 8,192 ------------------>|
+| sys+tmpl | 6 chunks | history | user | room |
+|   380    |  5,400   |  1,200  | 120  | 1,092|
+            max_new_tokens = 1,500 > room
+""",
+        topic="context-window", level=3),
+    out('import torch, torch.nn as nn\n'
+        'V, d = 10, 4\n'
+        'emb = nn.Embedding(V, d)\n'
+        'tied = nn.Linear(d, V, bias=False); tied.weight = emb.weight\n'
+        'copied = nn.Linear(d, V, bias=False); copied.weight.data = emb.weight.data.clone()\n'
+        'count = lambda *ms: sum(p.numel() for p in {id(p): p for m in ms for p in m.parameters()}.values())\n'
+        'print(tuple(tied.weight.shape), count(emb, tied), count(emb, copied))',
+        ["(10, 4) 40 80",
+         "(4, 10) 40 80",
+         "(10, 4) 40 40",
+         "(10, 4) 80 80"], 0,
+        "Tying shares one parameter object. Copying values at start-up does not.",
+        "True tying assigns the SAME tensor, so embedding + head hold |V|·d = 40 unique parameters and every update moves both uses. Cloning the values gives two matrices that are equal only at step 0: 80 parameters, and they drift apart after the first optimiser step, so none of the saving or the shared 'read and write' space survives. The shape is a second trap: the maths writes the head as Eᵀ [d × |V|], but nn.Linear stores its weight as [out × in] = [|V| × d] and applies the transpose itself, which is why E can be assigned directly.",
+        analogy="Tying is two variables pointing at one object; cloning is a deep copy that happens to start out equal.",
+        topic="embeddings", level=4),
+    out('import numpy as np\n'
+        'rng = np.random.default_rng(0)\n'
+        'E = rng.normal(size=(6, 8))\n'
+        'E = E / np.linalg.norm(E, axis=1, keepdims=True)   # unit-length rows\n'
+        'H = E[[4, 0, 2]]            # pretend the layers did nothing: h = E[x]\n'
+        'U = H @ E.T                 # tied LM head\n'
+        'print(U.shape, U.argmax(axis=1).tolist())',
+        ["(3, 6) [4, 0, 2]",
+         "(3, 6) [5, 1, 3]",
+         "(3, 8) [4, 0, 2]",
+         "(6, 3) [4, 0, 2]"], 0,
+        "With tied weights, logit j is the dot product of h with token j's own embedding.",
+        "U is [3 × |V|] = [3 × 6]. Each row of H is a unit-length embedding, and a unit vector's dot product is largest (exactly 1) with itself, so the head 'predicts' the token it just read: 4, 0, 2. That is what 'the same semantic space for reading and writing' means in practice, and it shows what the Transformer layers are for: they must move h from 'the token I read' towards 'the token that comes next'. (Without the normalisation a row with a large norm could win instead, so this is a tendency, not a law.)",
+        topic="pipeline", level=4),
 ]
