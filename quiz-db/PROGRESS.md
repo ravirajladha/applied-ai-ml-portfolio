@@ -47,10 +47,10 @@ Category `courses` (ladder_level 6), section `llm4genai`, 11 subjects in structu
 
 | Module | Subject | Count | Status |
 |--------|---------|-------|--------|
-| M1 | llmc-foundations | 96 → 116 → 128 | done, pushed (top-up 07-Dec, transcripts 23-Dec) |
+| M1 | llmc-foundations | 96 → 116 → 128 → 132 | done, pushed (top-up 07-Dec, transcripts + re-issued decks 23-Dec) |
 | M2 | llmc-pretraining | 98 → 123 → 137 | done, pushed (top-up 07-Dec, transcripts 23-Dec) |
-| M3 | llmc-architecture | 92 → 138 → 172 | done, pushed (top-up 07-Dec, transcripts 23-Dec) |
-| M4-5 | llmc-inference | 99 → 154 → 188 → 254 | done, pushed (top-ups 07-Dec, 08-Dec, transcripts 23-Dec) |
+| M3 | llmc-architecture | 92 → 138 → 172 → 178 | done, pushed (top-up 07-Dec, transcripts + re-issued decks 23-Dec) |
+| M4-5 | llmc-inference | 99 → 154 → 188 → 254 → 263 | done, pushed (top-ups 07-Dec, 08-Dec, transcripts + re-issued decks 23-Dec) |
 | M6 | llmc-finetuning | 96 → 127 → 166 → 184 | done, pushed (1A top-up 08-Dec, graded run 14-Dec, transcripts 23-Dec) |
 | M6 | llmc-alignment | 91 → 126 | done, pushed (deepened 14-Dec) |
 | M7 | llmc-prompting | 100 → 132 | done, pushed (deepened 14-Dec) |
@@ -103,7 +103,9 @@ Topics the slides barely cover use standard practice, flagged in each spec: diff
   - **Captions:** "fill in the code" in s08 is a mis-hearing of "prefill and decode"; there is no fill-in-the-code question.
 - **Type mix:** the second inference writer's batch is 35% `out` (target 22%); the bank as a whole is fine.
 
-**Next (course banks):** top up course banks as new material arrives. NLP classes 1-7 and the LLM session 4-8 transcripts are done (23-Dec), and so is nlpa-overview from class 1. **next:** check `materials/` and the `transcript/` folders of all four courses for anything newer than 23-Dec (LLM session 9+, NLP class 8+ and the mid-sem revision notes in `nlp-applications/notes/Midsem *.md`, which are still unused). If nothing new: cloud-native Lecture 7+ decks (S7-15 subjects; not yet in `materials/` as of 08-Dec). After that, the edge Lab 1 Task 2 numbers once the learner fills them in (questions test concepts only), then LLM sessions 9+ (llmc-alignment onward are still old-batch only, but every llmc bank is now above 115; with no new material, the type-mix follow-up was done 14-Dec; dl-neuron and plotting type mix done too. **Next fallback:** NLP banks done 14-Dec (`c8f92e2`); every course bank is now ≥ 116. Next fallback is round 3 type mix for the ~45-47% out banks: np-arrays, np-operations, dl-training, then py-conditions, py-dicts, pd-cleaning). Assignment 1A run outputs are done (14-Dec); 1B run outputs could add the same kind of questions once its graded run exists. Edge M1-M8 slides are done (08-Dec). Plus the Known follow-ups below.
+**Re-issued decks, 23-Dec-2026, pushed `70f73e6`.** Source: the 20-Dec deck re-issue (`llm-engineering/materials/lecture-slides/latest-2026-12-20`; extracts in `C:/dev/quizdb-tools/llm-src/decks3/`). +19: llmc-inference +9 (stop criteria and which limit binds, template tokens in the window, the "The cat" KV toy), llmc-architecture +6 (SwiGLU counts, activation slopes), llmc-foundations +4 (weight-tying trade-off). The re-issue adds little: Sample QA v1's Q7/Q8 were already in the first extract (only the LM-head and weight-tying slides are new), the CS-6 text is unchanged, the new 4-slide KV deck is the same toy as the Session 8 walk-through, and the "annotated in class" CS-7 has no text changes. Slips: v1 contradicts itself on weight tying (new slide: "almost always worse training performance"; Q1(d) answer: "typically improves generalization" and convergence), so the questions treat the parameter saving as certain and the loss effect as empirical; the KV deck's "constant compute per token" holds only for the projections. Unused, and derived from the 8 past papers already mined: the learner's `Midsem-Past-Papers-Solved.md`, `99-Revision-Pack.md`, `PYQ-index` and `Quick-Sheets-Midsem.md`.
+
+**Next (course banks):** top up course banks as new material arrives. Done as of 23-Dec: NLP classes 1-8 and the mid-sem notes, the LLM session 4-8 transcripts and the 20-Dec deck re-issue. **next:** check `materials/`, `lecture-slides/` and the `transcript/` folders of all four courses for anything newer than 23-Dec (LLM session 9+ / post-mid-sem distillation, NLP class 9+ which starts privacy/ethics and MT). Use targeted `ls`, not `find` over the course folders (the Assignment 1A workdir makes it take minutes). If nothing new: cloud-native Lecture 7+ decks (S7-15 subjects; not yet in `materials/` as of 08-Dec). After that, the edge Lab 1 Task 2 numbers once the learner fills them in (questions test concepts only), then LLM sessions 9+ (llmc-alignment onward are still old-batch only, but every llmc bank is now above 115; with no new material, the type-mix follow-up was done 14-Dec; dl-neuron and plotting type mix done too. **Next fallback:** NLP banks done 14-Dec (`c8f92e2`); every course bank is now ≥ 116. Next fallback is round 3 type mix for the ~45-47% out banks: np-arrays, np-operations, dl-training, then py-conditions, py-dicts, pd-cleaning). Assignment 1A run outputs are done (14-Dec); 1B run outputs could add the same kind of questions once its graded run exists. Edge M1-M8 slides are done (08-Dec). Plus the Known follow-ups below.
 
 ## Course banks: NLP Applications (AIMLCZG519), started 16-Nov-2026
 
@@ -111,11 +113,11 @@ Section `nlpapps` under `courses`, with 9 subjects in structure.py, all marked `
 
 | Sessions | Subject | Count | Status |
 |----------|---------|-------|--------|
-| S1 | nlpa-overview | 87 → 121 → 153 | done, pushed (deepened 14-Dec, class top-up 23-Dec) |
-| S2 | nlpa-spellgrammar | 100 → 128 → 148 | done, pushed (class top-up 21-Dec) |
-| S3-4 | nlpa-rag | 90 → 125 → 158 | done, pushed (class top-up 21-Dec) |
-| S5-6 | nlpa-qa-conv | 90 → 122 → 158 | done, pushed (class top-up 21-Dec) |
-| S7 | nlpa-sentiment | 100 → 128 → 158 | done, pushed (deepened 14-Dec, class top-up 21-Dec) |
+| S1 | nlpa-overview | 87 → 121 → 153 → 156 | done, pushed (deepened 14-Dec, class top-up + mid-sem revision 23-Dec) |
+| S2 | nlpa-spellgrammar | 100 → 128 → 148 → 166 | done, pushed (class top-up 21-Dec, mid-sem revision 23-Dec) |
+| S3-4 | nlpa-rag | 90 → 125 → 158 → 175 | done, pushed (class top-up 21-Dec, mid-sem revision 23-Dec) |
+| S5-6 | nlpa-qa-conv | 90 → 122 → 158 → 175 | done, pushed (class top-up 21-Dec, mid-sem revision 23-Dec) |
+| S7 | nlpa-sentiment | 100 → 128 → 158 → 171 | done, pushed (deepened 14-Dec, class top-up 21-Dec, mid-sem revision 23-Dec) |
 | S8 | nlpa-ethics | 93 → 125 | done, pushed (deepened 14-Dec) |
 | S10-12 | nlpa-mt | 100 → 127 | done, pushed (deepened 14-Dec) |
 | S13-14 | nlpa-ie | 100 → 128 | done, pushed (deepened 14-Dec) |
@@ -139,6 +141,13 @@ All 9 were pushed together in `64243d4` (848 questions). The writers found these
 
 **nlpa-overview top-up, 23-Dec-2026, pushed `32174ed`.** Sources: the Session 01 notes, the class 1 transcript (read in full) and the Prerequisites note. +32 (121 → 153), no new topics, 8 by-hand computations (precision / recall / F1 / F0.5, macro recall, cosine, token counts). Covers the hybrid-approach theme, cost and latency as the deciding factors, POC vs production and the four release gates, human in the loop for MT, why language detection is needed, and the assumed prerequisites (static vs contextual embeddings, encoder-only vs decoder-only). From the Prerequisites note, softmax, perplexity, the attention example and decoding were left out (no matching topic; the llmc banks cover them).
 - **Source slips:** NLTK and spaCy were said to do machine translation (neither ships a translation model); GIZA and Moses were named as speech-recognition tools (they are statistical MT tools); keeping a term untranslated was called "transliteration"; the notes list a PDF text-extraction library as OCR.
+
+**Mid-sem revision top-up, 23-Dec-2026, pushed `70f73e6`** (brief: `C:/dev/quizdb-tools/nlp-midsem-brief.md`). Sources: the class 8 transcript (19-Dec mid-sem revision, read in full by both writers) and the learner's four mid-sem notes (recap and exam plan, sample papers, solved past papers, quick sheets); text in `C:/dev/quizdb-tools/nlp-src/midsem/`. +68: nlpa-spellgrammar +18, nlpa-rag +17, nlpa-qa-conv +17, nlpa-sentiment +13, nlpa-overview +3; no new topics; 34 by-hand computations. Each spec has a "Mid-sem revision top-up (23-Dec-2026)" section.
+- **Exam pattern (in the specs):** 30 marks at about 4 minutes per mark, split 5 spell check / 4 grammar check / 6 RAG (case study + RAGAS numerical with weakest metric and one fix) / 5 QA / 5 conversational AI (architecture + slot error rate) / 5 sentiment (rule-based score, Naive Bayes, ABSA, evaluation measures). Not in the mid-sem: MT, IE, code, tool names, research papers, GLEU, ROUGE / BLEU / BERTScore calculations, named agentic patterns.
+- **Class 8 slips** (each explanation states the correct fact): faithfulness described as "is the retrieved chunk used in the answer" (it is supported answer claims / answer claims); context precision phrased over relevant chunks; MRR motivated as "all top chunks relevant" (first relevant hit only); slot error rate called "related to answer relevancy"; exact match as "how many words match"; MAP as "precision@k across queries"; spoken TN / FN definitions jumbled; "rank ascending and take the highest"; F0.5 called "the harmonic mean" (weighted); GLEU called "like a human evaluation"; the prior's denominator given as unique words (it is total tokens); a lexicon said to be needed for "all the advanced methods".
+- **Notes slip:** the recap and quick sheets put P = 8/10 and R = 14/20 into one F0.5 = 0.778; the two come from different examples and cannot be one run (a single run with 20 real errors gives R = 0.40, F0.5 = 0.667). Worth fixing in `Midsem Quick Sheets`.
+- **Key conventions kept in view:** one official key scores an out-of-lexicon phrase as -2 without saying so (the bank scores it 0 unless an assumption is stated); average precision is divided by retrieved relevant items in the class example and by all relevant items in the standard definition.
+- **Thin spots:** class 8 gave sentiment four minutes and the introduction two, so those questions lean on the sample papers and quick sheets.
 
 Thin-slide topics use the textbook (J&M) and say so in each spec: Graph RAG internals, dialogue state tracking, HMM/CRF, DP/model cards, S15 compression.
 
@@ -281,3 +290,4 @@ Image-only slides (technologies pyramid, DevOps dimensions, DataOps architecture
 | 14-Dec-2026 | NLP course round-2 deepening: nlpa-overview 121 (+34), nlpa-efficient 122 (+34), nlpa-ethics 125 (+32), nlpa-sentiment 128 (+28), nlpa-ie 128 (+28), nlpa-mt 127 (+27). 11,566 total. Pushed `c8f92e2`, DB reloaded (student row kept). |
 | 21-Dec-2026 | NLP current-batch top-up (class 1-7 transcripts, Session 01-06 notes): nlpa-rag 158 (+33), nlpa-qa-conv 158 (+36), nlpa-sentiment 158 (+30), nlpa-spellgrammar 148 (+20); 55 by-hand evaluation numericals. 11,685 total. Pushed `f93bcf5`, DB reloaded (student row kept). |
 | 23-Dec-2026 | LLM session 4-8 transcript top-up (+144: llmc-inference 254, llmc-architecture 172, llmc-finetuning 184, llmc-pretraining 137, llmc-foundations 128) and nlpa-overview 153 (+32, class 1 + Session 01 notes). 11,861 total. Pushed `32174ed`, DB reloaded (student row kept). |
+| 23-Dec-2026 | NLP mid-sem revision top-up (class 8 + mid-sem notes): nlpa-spellgrammar 166, nlpa-rag 175, nlpa-qa-conv 175, nlpa-sentiment 171, nlpa-overview 156 (+68). LLM 20-Dec deck re-issue: llmc-inference 263, llmc-architecture 178, llmc-foundations 132 (+19). 11,948 total. Pushed `70f73e6`, DB reloaded (student row kept). |
