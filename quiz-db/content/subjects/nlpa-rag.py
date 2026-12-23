@@ -1304,4 +1304,176 @@ print(round(macro, 3), round(micro, 3), round(1 - micro, 3))""",
         "CRAG: a retrieval grader plus a corrective action (web-search fallback) when the retrieved documents look weak. Self-RAG: the generator itself emits special reflection tokens (retrieve or not, is this passage relevant, is my answer supported). Adaptive RAG routes by question complexity (no retrieval, one step, multi-step). Multi-agent RAG splits the work among specialist agents under a supervisor. Class named these patterns without going deep, so know the one-line meaning of each.",
         topic="agentic-rag", level=4),
     # END current-batch top-up
+    # Mid-sem revision top-up (23-Dec-2026)
+    tf("A RAG system can only be built over PDF files; data that sits in CSV or Excel sheets or in an ERP database cannot be used as the knowledge source.",
+       False,
+       "Think of what a company's own data actually looks like.",
+       "The revision made this point directly: the source can be structured or unstructured. CSV files, Excel sheets and ERP or other databases are all valid sources next to PDFs and documents. What matters is that the content can be turned into retrievable pieces (embedded chunks, rows turned into text, or a structured query). Limiting RAG to PDFs would leave out most enterprise data, which lives in tables.",
+       topic="rag-basics", level=1),
+    mcq("A college helpdesk bot answers questions about fees. The fee circular is revised every few weeks. Why is RAG usually preferred over fine-tuning the LLM for this bot?",
+        ["With RAG you replace the document in the store and the next answer uses it; fine-tuning would mean retraining the model after every revision",
+         "RAG makes the LLM itself larger, so it memorises the circular better",
+         "Fine-tuning cannot be done on text about fees",
+         "RAG removes the need for any LLM, so there is nothing to keep up to date"], 0,
+        "What do you have to change when the circular changes: the documents or the model?",
+        "RAG keeps the knowledge outside the model. When the circular changes you re-index one document, which costs almost nothing, and the answers are grounded in the new text. Fine-tuning bakes the knowledge into the weights, so every revision needs a new training run, and the model can still mix old and new figures. Both are used in industry, but RAG is the cheaper one to keep current. The LLM is still needed in RAG: it writes the answer from the retrieved text.",
+        topic="rag-basics", level=1,
+        analogy="Like changing a row in a config table instead of rebuilding and redeploying the whole application."),
+    mcq("The revision slide matched each RAG flavour to the job it suits best. Which matching is the one from class?",
+        ["Plain question answering -> naive RAG; domain work with many related entities (medical, legal) -> Graph RAG; code generation and multi-step, multi-source tasks -> agentic RAG",
+         "Plain question answering -> agentic RAG; code generation -> naive RAG; medical and legal -> no RAG at all",
+         "Plain question answering -> Graph RAG; medical and legal -> naive RAG; code generation -> Graph RAG",
+         "All three jobs -> agentic RAG, because it is the most accurate"], 0,
+        "Go up the ladder only when the job needs it.",
+        "Simple question answering needs one similarity lookup, so naive (vector) RAG is enough. Biomedical, legal and finance data is full of entities that relate to each other, so people prefer Graph RAG there. Code generation and tasks that need several steps, tools or sources suit agentic RAG, because an agent can plan, call tools and retry. 'Agentic for everything' ignores what was said next: the advanced facilities come with advanced cost and advanced latency.",
+        topic="rag-variants", level=2),
+    mcq("In a Graph RAG store such as Neo4j, how can the nodes and edges be stored so that they can be searched?",
+        ["As strings (for exact or keyword matching, e.g. BM25), as embeddings (for meaning search), or as both at once",
+         "Only as embeddings; a graph store cannot hold text",
+         "Only as strings; embeddings belong to naive RAG alone",
+         "As images of the graph, read back with OCR at query time"], 0,
+        "A person's name is best matched exactly; a paraphrase is best matched by meaning.",
+        "Each node and edge can be kept as a string literal such as 'Michelle Obama' (good for exact, keyword-style lookup with BM25-like matching) and also as an embedding vector (good for semantic search). The graph database holds both, so Graph RAG retrieval can combine graph traversal with vector matching. Saying that embeddings belong only to naive RAG is the common wrong picture: Graph RAG adds relations on top, it does not give up vectors.",
+        topic="graph-rag", level=2),
+    tf("In agentic RAG the agent always runs a retrieval first and then answers from whatever comes back, exactly as naive RAG does.",
+       False,
+       "What is the agent's first decision?",
+       "Three decisions were listed for the agent: (1) is retrieval needed at all, or can the question be answered directly; (2) which source or tool should be used; (3) is the retrieved context sufficient, or must it retrieve again. Naive RAG has none of these decisions: it retrieves once, every time, and uses whatever it gets. Each decision is an LLM call, which is where the extra cost and latency come from, and decision (3) is a loop, so it must have a cap.",
+       topic="agentic-rag", level=2,
+       diagram="""
+query -> [ need retrieval? ] --no--> answer directly
+               | yes
+               v
+         [ which source / tool? ] -> retrieve
+               ^                        |
+               |                        v
+               +---no--- [ context sufficient? ] --yes--> answer
+              (retry, at most N times)
+"""),
+    out("""first_rel = [1, 4, None, 2, 6]     # rank of first relevant chunk per query
+n = len(first_rel)
+for k in (1, 3, 5):
+    print(k, sum(r is not None and r <= k for r in first_rel) / n)
+print(round(sum(1 / r for r in first_rel if r) / n, 3))""",
+        ["1 0.2\n3 0.4\n5 0.6\n0.383",
+         "1 0.2\n3 0.4\n5 0.6\n0.479",
+         "1 0.2\n3 0.6\n5 0.8\n0.383",
+         "1 0.25\n3 0.5\n5 0.75\n0.479"], 0,
+        "Hits@k counts queries, not chunks. A query with no relevant chunk still counts in every denominator.",
+        "Hits@k = queries whose first relevant chunk is within rank k / all queries. Ranks 1, 4, none, 2, 6 over 5 queries: Hits@1 = 1/5 = 0.2, Hits@3 = 2/5 = 0.4 (ranks 1 and 2), Hits@5 = 3/5 = 0.6 (rank 6 is outside). MRR = (1 + 1/4 + 0 + 1/2 + 1/6) / 5 = 1.917 / 5 = 0.383. The 0.479 options divide by the 4 queries that found something, which hides the failed query. If the LLM gets only the top 3 chunks, Hits@3 = 0.4 says that 3 of 5 questions reach the generator with nothing useful in hand.",
+        question="Five test queries for a RAG retriever. Hits@1, Hits@3, Hits@5, then MRR. What does this print?",
+        topic="rag-eval", level=2),
+    fill("A RAG answer contains 8 claims and its faithfulness is 0.75. The number of claims that the retrieved chunks do NOT support is ____.",
+         "2",
+         "Faithfulness = supported claims / all claims in the answer. Find the supported count first.",
+         "Supported = 0.75 x 8 = 6, so unsupported = 8 - 6 = 2. The same 2 gives the hallucination rate: 2 / 8 = 0.25 = 1 - faithfulness. In a closed-book paper, write the formula, then the substitution, then the number; marks are given for each step.",
+         topic="rag-eval", level=2),
+    out("""retrieved, relevant = 2, 2        # chunks
+gt_facts, found = 5, 2            # facts in the reference answer
+cp, cr = relevant / retrieved, found / gt_facts
+fix = "reranker, lower k" if cp < cr else "larger k, query rewriting"
+print(cp, cr, fix)""",
+        ["1.0 0.4 larger k, query rewriting",
+         "1.0 0.4 reranker, lower k",
+         "0.4 1.0 reranker, lower k",
+         "1.0 1.0 larger k, query rewriting"], 0,
+        "Everything fetched is useful, but was enough fetched?",
+        "Context precision = relevant chunks / retrieved chunks = 2/2 = 1.0. Context recall = reference facts found in the chunks / reference facts = 2/5 = 0.4. The retriever brings no noise, but it misses 3 of the 5 facts the answer needs, so the weak metric is context recall. The fix is on the retriever side and it must bring in MORE material: a larger k, query rewriting or hybrid search. A reranker or a lower k only cleans up what was already fetched; here that would change nothing, or make recall worse.",
+        question="A retriever is set to k = 2 for a hostel-rules bot. Context precision, context recall, and the fix the numbers point to. What does this print?",
+        topic="rag-eval", level=3),
+    mcq("A retriever returns 5 chunks. The answer uses only 1 of them and makes 3 claims, all of which are stated in that one chunk. A student writes: 'faithfulness = chunks used / chunks retrieved = 1/5 = 0.2'. What is the correct faithfulness, and what does 1/5 really describe?",
+        ["1.0, because all 3 answer claims are supported by the retrieved context; 1/5 is closer to context precision, a retriever metric (if only that one chunk was relevant)",
+         "0.2, because faithfulness measures how much of the retrieved context was used in the answer",
+         "0.33, because only 1 chunk supports 3 claims",
+         "0.6, because 3 claims were checked against 5 chunks"], 0,
+        "Faithfulness starts from the ANSWER's claims and looks back at the context, not the other way round.",
+        "Faithfulness = answer claims supported by the retrieved context / all answer claims = 3/3 = 1.0. It does not ask how much of the context was used. An answer that draws on one good chunk and ignores four noisy ones is fully faithful, and ignoring noise is what you want. In the revision the metric was described loosely as 'is the retrieved chunk used in the final answer'; the formula shown in the same class (supported claims / total claims) is the one to compute. The four unused chunks are a retrieval problem and show up as low context precision (1/5 = 0.2 if only one chunk was relevant).",
+        topic="rag-eval", level=3,
+        analogy="Like a code review that checks whether every line in the pull request is justified by the ticket, not whether the pull request used every sentence of the ticket."),
+    out("""m = {"context_precision": 4 / 5, "context_recall": 3 / 6,
+     "faithfulness": 9 / 10, "hallucination_rate": 1 / 10}
+lowest = min(m, key=m.get)
+quality = {k: (1 - v if k == "hallucination_rate" else v) for k, v in m.items()}
+weakest = min(quality, key=quality.get)
+print(lowest, m[lowest])
+print(weakest, m[weakest])""",
+        ["hallucination_rate 0.1\ncontext_recall 0.5",
+         "hallucination_rate 0.1\nhallucination_rate 0.1",
+         "context_recall 0.5\ncontext_recall 0.5",
+         "hallucination_rate 0.1\ncontext_precision 0.8"], 0,
+        "For three of these metrics higher is better. For one of them lower is better.",
+        "The smallest number in the table is the hallucination rate, 0.1, but that is the bot's best result: only 1 claim in 10 is unsupported, and it is just 1 - faithfulness. To find the weakest link, put every metric on the same 'higher is better' scale first (use 1 - hallucination rate = 0.9). Then the lowest is context recall, 3/6 = 0.5: half the facts the reference answer needs never reached the LLM. The fix is on the retriever: a larger k, hybrid search or query rewriting. Naming the hallucination rate as the weakest metric because it has the smallest value is the slip to avoid in a 'weakest metric and one fix' question.",
+        question="A scorecard for a pension-helpdesk RAG bot. The first line picks the smallest number; the second picks the weakest link. What does this print?",
+        topic="rag-eval", level=3),
+    mcq("A law firm builds an assistant over its statute books, a database of judgments and client billing records. Three questions: (1) 'What is the limitation period for filing a consumer complaint?' (2) 'Which judgments rely on a case that was itself later overruled?' (3) 'My client filed 40 days late and has paid half the fee. Can we still appeal, and what is the balance due?' Which RAG approach suits each, in order?",
+        ["Naive, Graph, Agentic: (1) is one lookup in one passage; (2) follows a chain of 'cites' and 'overruled by' relations; (3) must be split up, uses two sources and needs a calculation",
+         "Graph, Naive, Agentic: (1) needs relations between sections; (2) is a plain lookup",
+         "Agentic for all three, because legal answers must be accurate",
+         "Naive for all three with k raised to 50, so that every needed passage is in the prompt"], 0,
+        "One hop, a chain of relations, or several sources plus reasoning?",
+        "(1) The answer sits in one passage of a statute, so one similarity search finds it at the lowest cost: naive RAG. (2) The answer is a path, judgment -> cites -> case -> overruled by -> later case. A knowledge graph stores those links and can follow them and show the path: Graph RAG. (3) The question has parts, needs the statute and the billing records, and a subtraction: an agent plans, picks the source for each part, uses a calculator tool and checks the result. Agentic for everything pays the highest cost and latency on the easy question, and a large k does not create the missing links between judgments. In the exam, add the trade-off line: cost and latency rise from naive to graph to agentic, so start with naive.",
+        topic="case-studies", level=3),
+    out("""need = {"f1", "f2", "f3", "f4"}
+chunks = [{"f1"}, set(), set(), {"f2"}, set(), {"f3", "f4"}, set(), set()]
+score = [0.9, 0.2, 0.1, 0.8, 0.3, 0.95, 0.1, 0.2]     # reranker scores
+def cp_cr(ctx):
+    cp = sum(1 for c in ctx if c & need) / len(ctx)
+    return round(cp, 2), len(set().union(*ctx) & need) / len(need)
+reranked = [c for _, c in sorted(zip(score, chunks), key=lambda t: -t[0])]
+print(cp_cr(chunks), cp_cr(chunks[:3]), cp_cr(reranked[:3]))""",
+        ["(0.38, 1.0) (0.33, 0.25) (1.0, 1.0)",
+         "(0.38, 1.0) (1.0, 1.0) (1.0, 1.0)",
+         "(0.38, 1.0) (0.33, 0.25) (0.33, 0.25)",
+         "(0.5, 1.0) (0.33, 0.5) (1.0, 0.75)"], 0,
+        "Cutting k keeps the FIRST three chunks, whatever they are. A reranker changes which three come first.",
+        "All 8 chunks: 3 hold a needed fact, so context precision = 3/8 = 0.38, and all 4 facts are covered, so context recall = 1.0. Lowering k to 3 without reranking keeps {f1}, empty, empty: precision 1/3 = 0.33 and recall 1/4 = 0.25, so both got worse. Reranking first puts the three useful chunks (scores 0.95, 0.9, 0.8) on top; cutting to 3 then gives precision 3/3 = 1.0 and recall still 1.0. So 'lower k' is a safe fix for low context precision only when the useful chunks are already at the top. That is why the fix usually quoted is 'add a reranker and keep the top few'.",
+        question="Low context precision has two quoted fixes: lower k, or rerank and then keep the top few. (context precision, context recall) for all 8 chunks, for the first 3, and for the top 3 after reranking. What does this print?",
+        topic="rag-eval", level=4,
+        diagram="""
+retrieval order:  f1   -   -   f2   -   f3,f4   -   -
+                  |<- top 3 ->|        (- = noise chunk)
+after reranking:  f3,f4   f1   f2   -   -   -   -   -
+                  |<--- top 3 --->|
+"""),
+    fill("For one question the reference answer has 5 facts and context recall is 0.6. The team adds hybrid search, and the retrieved chunks now also contain one of the missing facts. The new context recall is ____.",
+         "0.8",
+         "How many of the 5 facts were found before the change?",
+         "Context recall = reference facts found in the retrieved chunks / reference facts. Before: 0.6 x 5 = 3 facts found. After: 4 found, so 4/5 = 0.8. The denominator is the reference answer's fact count and it does not change when you retrieve more; only the numerator can grow. This is also why context recall cannot be computed without a ground-truth answer.",
+         topic="rag-eval", level=3),
+    mcq("An evaluator keeps a RAG bot's question and generated answer fixed, but by mistake swaps the retrieved chunks for chunks from a different question before scoring. Which RAGAS score does NOT change, and what does that say about the metric?",
+        ["Answer relevancy: it compares the answer with the question only and never reads the chunks, so on its own it cannot tell whether retrieval worked",
+         "Faithfulness: it compares the answer with the question only",
+         "Context precision: it depends only on how many chunks were retrieved",
+         "Context recall: it compares the chunks with the generated answer, which did not change"], 0,
+        "Which metric's formula has no 'context' in it at all?",
+        "Answer relevancy asks one thing: does the answer address the question that was asked? The retrieved context is not part of the comparison, so swapping the chunks leaves the score as it was. Faithfulness would collapse (the answer's claims are no longer found in the context), context precision would collapse (the chunks are irrelevant to the question) and context recall would collapse (the reference facts are not in the chunks). This is the point made in the revision: if you scored only answer relevancy you would not be evaluating the retrieval at all, so the two context metrics and faithfulness are needed beside it. Context recall compares the chunks with the reference answer, not with the generated one.",
+        topic="rag-eval", level=4),
+    mcq("A support bot has context precision 0.40 and faithfulness 0.60. The team adds a cross-encoder reranker and passes only the top 3 chunks to the LLM. Nothing in the prompt or the LLM changes, yet faithfulness rises to 0.80. What is the most reasonable explanation?",
+        ["With fewer off-topic chunks in the prompt, the LLM builds fewer claims out of loosely related text or its own memory, so a larger share of its claims can be traced to the context",
+         "Faithfulness is a retrieval metric, so any retriever change moves it directly",
+         "The reranker rewrote the answer after generation",
+         "Faithfulness is computed against the ground-truth answer, and the reranker changed the ground truth"], 0,
+        "The generator is the same; what it was given to read is not.",
+        "Faithfulness grades the generator (supported claims / claims), but the generator works from what the retriever hands it. With 3 of 5 chunks being noise, the model has to guess which text matters, blends in near-miss details, and fills gaps from memory; those claims fail the support check. A cleaner, shorter context makes it easier to stay grounded. So a retriever-side fix for the weakest metric (context precision) often lifts a generator metric as a side effect. It is still a generation metric: it is never computed from the chunks alone, and it uses no ground-truth answer. If faithfulness stayed low with clean context, the next fix would be a stricter 'answer only from the context' prompt and a lower temperature.",
+        topic="rag-eval", level=4),
+    tf("If a RAG bot scores high on both faithfulness and answer relevancy, its retriever must be working well, so the two context metrics need not be computed.",
+       False,
+       "An answer can be on-topic and fully supported, and still leave out half of what the user needed.",
+       "Both scores describe the generated answer. High faithfulness says every claim made is backed by the chunks; high answer relevancy says the answer addresses the question. Neither says the chunks contained everything needed. If the retriever found 2 of 5 required facts, the LLM can write a short, relevant, fully supported answer that is incomplete: context recall is 0.4 and the user is misled by omission. The retriever could also be returning mostly noise that the LLM happens to ignore (low context precision), which wastes tokens and will hurt on harder questions. Generation metrics and retrieval metrics answer different questions, so compute both sets.",
+       topic="rag-eval", level=4,
+       analogy="Like an API that returns HTTP 200 with a well-formed body: the response format is fine, but that does not prove the database query behind it fetched all the rows."),
+    mcq("Many production systems store the same documents twice: as chunks in a vector store and as entities and relations in a graph store. What happens at query time in this hybrid vector + graph design?",
+        ["Context is pulled from both stores (similar chunks and the connected facts around the question's entities), combined, appended to the prompt, and the LLM generates one answer",
+         "The graph store answers alone, and the vector store is only a backup copy",
+         "Two LLMs answer separately and the user picks one of the two answers",
+         "The graph is converted back into chunks before every query, so only vector search runs"], 0,
+        "Each store finds something the other misses.",
+        "Vector search finds passages that are similar in meaning to the question; graph traversal brings the facts connected to the entities named in the question, including ones that share no words with it. In the hybrid design both contexts are combined (and often ranked) and sent to the LLM with the user's prompt. The user only types a question; the two retrievals are back-end work. The price is two indexes to build and keep in sync, so it is worth it when relationship questions are common.",
+        topic="graph-rag", level=3,
+        diagram="""
+            +-> vector store -> similar chunks ----+
+question ---+                                      +-> prompt -> LLM -> answer
+            +-> graph store -> connected facts ----+
+                (entities, then hops)
+"""),
 ]

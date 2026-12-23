@@ -1356,4 +1356,174 @@ user -> small router model
         "Recall@k = relevant in the top k / total relevant in the corpus. Precision@k needs labels only for the k chunks you fetched. Recall needs you to know every relevant chunk among 2 million, which nobody has labelled. If the denominator counts only the relevant chunks the system happened to find, the missed ones are invisible and recall is inflated. This is the point made in class: recall matters but is hard to compute, so research papers lean on P@k, MAP and nDCG. To estimate recall honestly, label a random sample of queries exhaustively or pool the results of several different retrievers.",
         topic="qa-eval", level=4),
     # END current-batch top-up
+    # Mid-sem revision top-up (23-Dec-2026)
+    mcq("In class it was said that about 80% of the questions in industry QA applications are of one type. Which type, and what follows from that?",
+        ["Factoid (fact-based) questions; a simple QA system is enough for them, and agentic systems are kept for the complex ones (finance, medical)",
+         "Complex narrative questions; so every QA system should be agentic",
+         "Opinion questions; so sentiment analysis must run first",
+         "Unanswerable questions; so most QA systems should refuse"], 0,
+        "'Where is the head office?', 'What is the last date to apply?'",
+        "Most real questions are factoid: the answer is a short fact (a name, a date, a place, a number). IR-based QA, knowledge-based QA or naive RAG handles these cheaply. Complex questions, common in finance or medicine, may need reasoning over several sources, and only there is an agentic system worth its cost. Building an agent for an FAQ-type workload is the over-engineering the course keeps warning against.",
+        topic="qa-basics", level=1),
+    mcq("The RAGAS-style measures (faithfulness, answer relevancy and so on) are used for both QA and conversational AI. Which measure was named in the revision as extra for conversational AI, because QA evaluation does not have it?",
+        ["Slot error rate",
+         "Exact match",
+         "Mean reciprocal rank",
+         "Precision@k"], 0,
+        "A task bot first has to pick the details (city, date, time) out of the user's sentence.",
+        "A task-oriented bot fills slots such as city, date and time from what the user says. Slot error rate = (inserted + deleted + substituted slots) / reference slots, and it measures that understanding step. A QA system has no slots to fill, so the measure does not appear there. Exact match, MRR and Precision@k are QA and retrieval measures. For the mid-sem, the conversational AI numerical to expect is slot error rate.",
+        topic="dialogue-eval", level=1),
+    mcq("Which order matches the journey of QA approaches as it was recapped before the mid-sem?",
+        ["Rule-based -> IR-based -> knowledge-based -> hybrid (IBM Watson) -> deep learning (extractive) -> generative -> RAG -> agentic",
+         "Generative -> RAG -> IR-based -> rule-based -> knowledge-based -> agentic -> hybrid",
+         "IR-based -> agentic -> deep learning -> rule-based -> RAG -> hybrid -> generative",
+         "Knowledge-based -> rule-based -> RAG -> IR-based -> deep learning -> hybrid -> agentic"], 0,
+        "Each step fixes a limit of the one before it, and costs more.",
+        "Rules came first, then keyword retrieval (TF-IDF, BM25), then structured knowledge bases. Watson combined IR with knowledge (hybrid). Deep learning models (LSTM, BERT) did extractive QA: the answer must already be inside the passage. Generative LLMs write free-form answers but hallucinate, so RAG grounds them in retrieved text, and agentic systems add planning and tools. Cost is highest at the agentic end, so there must be a return on it. Useful links made in class: IR-based QA looks like today's naive vector RAG, and knowledge-based QA has largely been replaced by Graph RAG.",
+        topic="neural-qa", level=2,
+        diagram="""
+rules -> IR -> knowledge -> hybrid -> deep learning -> generative -> RAG -> agentic
+               base        (Watson)   (extractive)     (free-form)
+cheap, predictable  ------------------------------------>  flexible, costly
+"""),
+    mcq("A bank is building a conversational assistant and wants to keep the LLM bill low. Following the advice given in the revision, which split of work is right?",
+        ["Greetings such as 'hi' and 'thanks' by simple rules; a language model (a small one where possible) mainly for generating fluent replies; understanding and dialogue management by cheaper techniques where they do the job",
+         "Send every turn, greetings included, to the largest LLM so that behaviour is uniform",
+         "Use rules for generating all replies and an LLM only to detect greetings",
+         "Drop NLU and dialogue management; one LLM call per turn replaces all three components"], 0,
+        "Where does fluent natural language matter most?",
+        "The three components are NLU, dialogue management and NLG. An LLM can do each of them, but every call costs money. A greeting needs no model at all. Generation is where a language model earns its cost, because it writes fluent, natural replies, and often a small language model is enough. Intent detection, slot filling and state tracking can frequently be done with rules or small classifiers. Not asking an LLM to decide what kind of input every single turn is keeps the cost down; real systems are hybrid for this reason.",
+        topic="genai-conv", level=2),
+    fill("In DCG the grade at rank i is divided by log2(i + 1). The divisors for ranks 1, 2 and 3 are 1, 1.585 and 2. The divisor for rank 4 is ____ (3 decimal places).",
+         "2.322",
+         "It is log2(5), a little more than 2 because 2 squared is 4.",
+         "Rank 4 gives log2(4 + 1) = log2(5) = 2.322. The five values worth memorising for a closed-book nDCG question are 1, 1.585, 2, 2.322 and 2.585 for ranks 1 to 5. A paper may print them, but do not count on it. A grade of 3 at rank 4 therefore adds 3 / 2.322 = 1.292 to the DCG, against 3.0 at rank 1.",
+         topic="qa-eval", level=2),
+    out("""slots = ["PNR", "TRAIN_NO", "DATE", "CLASS", "QUOTA"]
+tags = ["O"] + [p + s for s in slots for p in ("B-", "I-")]
+print(len(tags), tags[:3])""",
+        ["11 ['O', 'B-PNR', 'I-PNR']",
+         "10 ['O', 'B-PNR', 'I-PNR']",
+         "6 ['O', 'B-PNR', 'I-PNR']",
+         "15 ['O', 'B-PNR', 'I-PNR']"], 0,
+        "Each slot type needs a 'begins here' tag and a 'continues' tag. One more tag covers everything else.",
+        "With BIO tagging, a slot type needs two tags: B- for the first token of the slot and I- for the later tokens. All tokens outside any slot share one O tag. So n slot types need 2n + 1 distinct tags: 2 x 5 + 1 = 11. Past-paper keys read 'the IOB / BIO tag count' as this number of distinct tags, not as the number of tagged words in the sentence. 10 forgets the O tag; 6 gives one tag per slot plus O, which cannot mark where a multi-word value such as '15 June 2025' starts and ends.",
+        question="A railway enquiry bot tags slots with the BIO scheme. How many distinct tags does the tagger need for 5 slot types? What does this print?",
+        topic="task-oriented", level=2),
+    mcq("In the course's comparison of QA approaches (IR-based, plain generative, RAG, agentic), which pair of statements is right?",
+        ["Hallucination risk is lowest for IR-based QA and highest for plain generative QA; cost is lowest for IR-based and highest for agentic",
+         "Hallucination risk is highest for IR-based QA; cost is highest for IR-based",
+         "RAG has the highest hallucination risk because it reads documents; agentic is the cheapest",
+         "Plain generative QA has the lowest hallucination risk because it uses no documents; RAG is the costliest"], 0,
+        "Which one only returns text that already exists? Which one makes the most LLM and tool calls?",
+        "IR-based QA returns snippets that already exist in the documents: nothing is generated, so there is little to hallucinate, and it runs without a GPU. A plain generative LLM answers from memory, so it can state confident wrong facts. RAG lowers that risk by grounding the answer in retrieved text, at a medium cost. An agentic system plans, calls tools and may loop, so it is the most accurate on complex questions and the most expensive and slowest. In a 'which approach and why' answer, give the reason in terms of cost, speed and how predictable the answer must be.",
+        topic="neural-qa", level=2),
+    tf("The understanding (NLU) step of a conversational system needs intent classification, named-entity recognition and coreference resolution, and each of these can be built with rules or handed to an LLM, the LLM being the easier but costlier route.",
+       True,
+       "'Send her a reminder': who is 'her'?",
+       "NLU works out what the user wants (intent), picks out the details (entities that fill the slots) and resolves references such as 'her' or 'it' to something said earlier (coreference). All three can be done with rule-based or classic ML techniques, or by prompting an LLM. The LLM is quick to set up and handles messy wording, but it costs per call and is less predictable. That is why the components are worth knowing separately: you can then choose the cheapest technique that works for each one.",
+       topic="task-oriented", level=2),
+    mcq("A user opens a chat with: 'I'd like to change the delivery address for my order.' The sentence is grammatically a statement about what the user wants. Which dialogue act is it, and why?",
+        ["Directive: its function is to get the listener to do something (start the address change), even though it is not phrased as a question or a command",
+         "Constative: it states a fact about the user's wishes, and form decides the act",
+         "Commissive: the user commits to changing the address",
+         "Acknowledgment: it opens the conversation, like a greeting"], 0,
+        "Ask what the speaker wants the LISTENER to do after hearing it.",
+        "Dialogue acts are labelled by function, not grammar. 'I'd like to change...' is an indirect request: the user wants the system to act, so it is a directive, the same as 'Please change my delivery address'. A past-paper key labels 'I'd like to make a reservation for tonight' as a directive for this reason. A constative only gives information ('The new address is 12 MG Road'). A commissive commits the SPEAKER to a future action ('I will send the new address by evening'). An acknowledgment is a greeting, thanks or apology.",
+        topic="dialogue-basics", level=3,
+        analogy="Like an HTTP request: 'I'd like the invoice' is a GET in polite wording. The wording differs, but the server is still being asked to do something."),
+    out("""utts = [(4, 1), (2, 1), (6, 1)]          # (reference slots, slot errors)
+done = [True, False, True, True, False]  # 5 dialogues: goal completed?
+macro = sum(e / r for r, e in utts) / len(utts)
+micro = sum(e for _, e in utts) / sum(r for r, _ in utts)
+print(round(macro, 3), round(micro, 3), sum(done) / len(done))""",
+        ["0.306 0.25 0.6",
+         "0.25 0.306 0.6",
+         "0.306 0.25 0.4",
+         "0.25 0.25 0.6"], 0,
+        "One error in a 2-slot utterance is a 50% error rate; one error in a 6-slot utterance is under 17%.",
+        "Per-utterance slot error rates: 1/4 = 0.25, 1/2 = 0.5, 1/6 = 0.167. Their mean (the usual per-sentence way) is 0.917 / 3 = 0.306. Pooling all slots gives 3 errors / 12 reference slots = 0.25. The two differ because short utterances weigh more in the per-utterance mean; say which one you used. Task success rate is a different unit altogether: 3 of 5 whole dialogues reached the user's goal, 0.6. Slot error rate looks at the understanding of one utterance; task success looks at the end result of the conversation, so report both.",
+        question="A cab-booking bot is tested on three utterances and five dialogues. Mean per-utterance slot error rate, pooled slot error rate, then task success rate. What does this print?",
+        topic="dialogue-eval", level=3),
+    mcq("In the revision, slot error rate was described as 'very much related to answer relevancy'. Which statement keeps the two measures apart correctly?",
+        ["Slot error rate grades understanding: the slots the system extracted from the user's utterance against the reference slots, lower is better. Answer relevancy grades the generated reply against the question, higher is better",
+         "They are the same number; slot error rate is just 1 minus answer relevancy",
+         "Slot error rate grades the retrieved chunks; answer relevancy grades the slots",
+         "Both grade the final reply, but slot error rate is used only when the reply is spoken aloud"], 0,
+        "Which component produces the thing being graded: NLU, or NLG?",
+        "The two share one idea, 'did the system pick up what the user asked for', which is why they were linked in class. But they grade different outputs. Slot error rate = (inserted + deleted + substituted slots) / reference slots is computed on the NLU output, before any reply is written; 0 is perfect and it can even exceed 1 when many slots are inserted. Answer relevancy is computed on the generated reply and compares it with the question; 1 is the ideal. A bot can extract every slot correctly (slot error rate 0) and still write a reply that wanders off the question, or the other way round. There is no formula linking the two, so do not convert one into the other in an exam.",
+        topic="dialogue-eval", level=3),
+    fill("Question: 'Who is called the Iron Man of India?' Gold answer: 'Sardar Patel'. Predicted answer: 'it was Sardar Vallabhbhai Patel'. Splitting on spaces, the token-level F1 is ____ (2 decimal places).",
+         "0.57",
+         "Count the shared tokens, then divide once by the predicted length and once by the gold length.",
+         "Shared tokens: Sardar, Patel = 2. Precision = 2 / 5 predicted tokens = 0.4. Recall = 2 / 2 gold tokens = 1.0. F1 = 2 x 0.4 x 1.0 / (0.4 + 1.0) = 0.8 / 1.4 = 0.57. Exact match is 0 because the strings differ, yet the prediction contains the whole gold answer; token F1 gives the part marks that exact match cannot. The extra words ('it was', the middle name) cost precision, not recall.",
+         topic="qa-eval", level=3),
+    mcq("A metro rail company wants one chatbot that (1) replies to 'hi' and 'thanks', (2) answers common questions on fares and timings, (3) explains why a commuter's smart-card deduction was high this month, using that commuter's trip records, and (4) blocks a lost smart card. Which approach fits each job, and why not use an agent for all four?",
+        ["(1) rules, (2) retrieval or a cache of FAQ answers, (3) LLM + RAG over the trip records, (4) an agent with a tool that calls the card system; agents are the costliest and slowest tier, so they are kept for jobs that must take an action",
+         "(1) an agent, (2) an agent, (3) an agent, (4) an agent; one architecture is simpler and cost does not depend on the tier",
+         "(1) LLM + RAG, (2) an agent, (3) rules, (4) retrieval of an FAQ answer about lost cards",
+         "(1) rules, (2) rules, (3) rules, (4) rules; hand-written rules scale to any question a commuter may ask"], 0,
+        "Use the cheapest tier that can do each job.",
+        "Greetings have fixed replies, so rules handle them at no cost. Fare and timing answers already exist, so retrieval or a cache returns them quickly. Explaining one commuter's bill needs reasoning over that person's records and a readable, grounded explanation: LLM + RAG. Blocking a card changes something in a back-end system, so it needs a tool call, which is the agent tier (with confirmation and guardrails). An agent for everything would spend the highest cost and latency on millions of greetings and FAQs and add hallucination risk where a fixed reply is safer. Retrieving an FAQ about lost cards (option 3) tells the user what to do but does not block the card.",
+        topic="genai-conv", level=3,
+        diagram="""
+user turn -> [ router ]
+               |-- greeting ---------> rules            (cheapest)
+               |-- common FAQ -------> retrieval / cache
+               |-- needs reasoning --> LLM + RAG
+               |-- needs an action --> agent + tools    (costliest)
+"""),
+    out("""def score(ranks, k=3):          # rank of the one gold answer in each top-3 list
+    n = len(ranks)
+    tp = n                      # every list contains its gold answer
+    fp = n * k - tp             # all the other returned answers
+    p, r = tp / (tp + fp), tp / tp
+    mrr = sum(1 / x for x in ranks) / n
+    return round(p, 3), r, round(2 * p * r / (p + r), 3), round(mrr, 3)
+print("A", score([1, 1, 2, 1]))
+print("B", score([3, 2, 3, 2]))""",
+        ["A (0.333, 1.0, 0.5, 0.875)\nB (0.333, 1.0, 0.5, 0.417)",
+         "A (0.75, 1.0, 0.857, 0.875)\nB (0.0, 1.0, 0.0, 0.417)",
+         "A (0.333, 1.0, 0.5, 0.8)\nB (0.333, 1.0, 0.5, 0.4)",
+         "A (0.333, 1.0, 0.667, 0.875)\nB (0.333, 1.0, 0.667, 0.417)"], 0,
+        "In this marking scheme every answer in the list is one prediction, wherever it sits.",
+        "Past-paper keys compute F1 over ranked lists this way: each returned answer is a prediction. A gold answer anywhere in the list is a true positive, every other returned answer is a false positive, and a gold answer missing from the list is a false negative. Four questions x 3 answers = 12 predictions; TP = 4, FP = 8, FN = 0, so precision = 4/12 = 0.333, recall = 1.0, F1 = 0.667 / 1.333 = 0.5, the same for both systems. MRR does see the order: A = (1 + 1 + 0.5 + 1) / 4 = 0.875, B = (1/3 + 1/2 + 1/3 + 1/2) / 4 = 0.417. So F1 ties and the ranking metric decides: recommend A, which puts the right answer first three times out of four. The 0.75 option is Hits@1 used as precision, a different convention; state which one you use.",
+        question="Two QA systems return a top-3 list for each of four questions; every question has one gold answer and it is always somewhere in the list. (precision, recall, F1, MRR) with every returned answer counted as a prediction. What does this print?",
+        topic="qa-eval", level=4),
+    out("""ref = {"DOCTOR": "Dr. Rao", "DATE": "15 June", "TIME": "2:00 pm", "SYMPTOM": "severe cough"}
+hyp = {"DOCTOR": "Dr. Rao", "DATE": "15 June", "TIME": "14:00", "SYMPTOM": "cough"}
+same_time = {"14:00": "2:00 pm"}
+def ser(norm):
+    errs = sum(norm(hyp[k]) != v for k, v in ref.items())
+    return errs / len(ref)
+print(ser(lambda v: v), ser(lambda v: same_time.get(v, v)))""",
+        ["0.5 0.25",
+         "0.25 0.25",
+         "0.5 0.5",
+         "0.5 0.0"], 0,
+        "Is '14:00' a wrong value for '2:00 pm', or the same value written differently? The answer changes one count.",
+        "No slot is missing or extra, so only substitutions matter. Strict string matching: TIME ('14:00' is not the string '2:00 pm') and SYMPTOM ('cough' drops 'severe') are both substituted, so slot error rate = 2/4 = 0.5. If times are normalised to one format first, '14:00' equals '2:00 pm' and only SYMPTOM is wrong: 1/4 = 0.25. A past paper has exactly this ambiguity; the safe exam answer states the assumption in one line ('treating 14:00 as not matching the reference span') and then computes. In a real bot you would normalise values before comparing, because the booking API receives the same time either way; the incomplete symptom is a real loss of information under both readings.",
+        question="A clinic bot's slots for 'Book Dr. Rao on 15 June at 2:00 pm for severe cough'. Slot error rate under strict string matching, then with times normalised. What does this print?",
+        topic="dialogue-eval", level=4,
+        diagram="""
+slot      reference      system     strict    normalised
+DOCTOR    Dr. Rao        Dr. Rao    ok        ok
+DATE      15 June        15 June    ok        ok
+TIME      2:00 pm        14:00      ?         ?
+SYMPTOM   severe cough   cough      ?         ?
+"""),
+    tf("A QA system returns a top-3 list for every question, and each question has exactly one gold answer. If every returned answer is counted as a prediction, the system's precision can never be higher than 1/3, however good it is.",
+       True,
+       "How many of the three returned answers can be the gold one?",
+       "With one gold answer and three returned answers per question, at most 1 of every 3 predictions is a true positive, so precision is at most 1/3. With recall at its best (1.0), F1 tops out at 2 x (1/3) x 1 / (4/3) = 0.5. A perfect system that always ranks the gold answer first and a weak one that always ranks it third both get 0.5. That is why past-paper questions of this kind end in a tie on F1 and the recommendation rests on MRR or Hits@1, which reward putting the right answer first. A list-level F1 of 0.5 here is the ceiling, not a mediocre score.",
+       topic="qa-eval", level=4,
+       analogy="Like a test suite that can only report 'at least one of three retries passed': it cannot tell a service that passes first time from one that passes on the third attempt."),
+    mcq("An airline bot answers correctly in turn 2 of this chat. Turn 1: 'What is the cabin baggage limit on domestic flights?' Turn 2: 'And for international?' Reply: 'International economy passengers may carry one cabin bag of up to 7 kg.' The evaluation script scores answer relevancy by comparing each reply with the raw text of the user's last turn, and marks this reply low. What is wrong, and what is the fix?",
+        ["The last turn is not a complete question on its own; rewrite it into a standalone question using the history ('What is the cabin baggage limit on international flights?') and evaluate, and retrieve, against that",
+         "Nothing is wrong: a low score proves the reply is off-topic",
+         "Answer relevancy cannot be used for conversational AI at all; only slot error rate applies",
+         "The reply should repeat the words 'And for international?' so that the texts overlap more"], 0,
+        "QA is stateless, a conversation is not. What does 'And for international?' mean without turn 1?",
+        "The RAGAS measures carry over to conversational AI, but a conversation is stateful: a follow-up turn depends on earlier turns (ellipsis and coreference). 'And for international?' alone does not mention baggage, so comparing the reply with it gives a low relevancy score for a reply that is exactly right. The standard fix is to resolve the turn against the dialogue history into a standalone question first, then use that question for retrieval and for the evaluation. The same step helps the retriever, which would otherwise search for 'international' with no topic. Stuffing the user's words into the reply games the metric and makes the bot worse.",
+        topic="genai-conv", level=4),
 ]

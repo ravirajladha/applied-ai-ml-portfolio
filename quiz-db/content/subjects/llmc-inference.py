@@ -2070,4 +2070,119 @@ read back:                      6.0      (error 3.0)
         "Does the first token alone already reach the top-p threshold?",
         "On a sharp distribution top-p is the more restrictive one: the first token alone covers 0.85 ≥ 0.80, so the nucleus has one token and sampling has nothing to choose from. Top-k = 3 always offers three. On a flat distribution it reverses: top-k still keeps 3 while top-p = 0.80 keeps many, so for diversity there you pick top-p. The class advice was to look at the shape of the distribution and the kind of output the application needs before choosing. In practice top-p's behaviour on a sharp step is often what you want (the model is sure), and temperature is the other knob.",
         topic="sampling", level=3),
+    tf("The special tokens a chat template adds (role markers, end-of-turn tokens, the opening of the reply turn) take up room in the context window just like the words of the messages.",
+       True,
+       "Step 1 of the loop: the prompt is tokenized WITH the chat-template formatting applied.",
+       "The model only ever sees one flat list of tokens. The Sample QA's Step 1 says the prompt is tokenized with the chat template applied and then loaded into the context window, so every marker such as <|im_start|> or <|im_end|> is one more token in that list. The 'input prompt = 2,400 tokens' in the exam problem is the count after templating. In a project, count tokens on the rendered prompt, not on the raw message text.",
+       topic="chat-templates", level=1,
+       analogy="An HTTP request has a size limit that counts the headers too, not just the body. Template tokens are the headers."),
+    out('for window, prompt, max_new, eos_at in [(4096, 3000, 500, 320), (4096, 3900, 500, 320), (4096, 1000, 256, 320)]:\n'
+        '    limits = {"eos": eos_at, "max_new": max_new, "context": window - prompt}\n'
+        '    reason = min(limits, key=limits.get)\n'
+        '    print(reason, limits[reason])',
+        ["eos 320\ncontext 196\nmax_new 256",
+         "eos 320\neos 320\nmax_new 256",
+         "max_new 500\ncontext 196\nmax_new 256",
+         "eos 320\ncontext 196\neos 320"], 0,
+        "Three limits race; the smallest one stops the loop.",
+        "The Sample QA names three stop criteria: the stop token, max_new_tokens and the context window. If the model would choose its end token as its 320th new token, the reply length is min(320, max_new_tokens, window - prompt). Request 1: min(320, 500, 1,096) = 320, a natural stop. Request 2: the room left is only 4,096 - 3,900 = 196, so the reply is cut mid-sentence. Request 3: max_new_tokens = 256 cuts it before the end token arrives. Only the first is a finished answer; the other two are truncations that the caller should detect from the finish reason.",
+        question="Three requests to the same model. In each, the model would pick its end-of-turn token as its 320th generated token if nothing stopped it earlier. Which stop rule fires, and after how many new tokens? What does this print?",
+        topic="autoregressive-loop", level=2),
+    fill("A model has an 8,192-token context window. A service wants every reply to be able to use its full max_new_tokens = 1,024. The largest prompt (after the chat template is applied) it may send is ____ tokens (digits only).",
+         "7168",
+         "Turn the Sample QA formula around: room left = window - prompt must be at least max_new_tokens.",
+         "Max generated = min(max_new_tokens, window - prompt). For max_new_tokens to be the binding limit, window - prompt ≥ 1,024, so prompt ≤ 8,192 - 1,024 = 7,168. A longer prompt still works, but the context window then cuts the reply short. This is how an application sets its prompt budget (history + retrieved text + template tokens).",
+         topic="autoregressive-loop", level=2),
+    out('window, max_new = 4096, 512\n'
+        'system, user, reply = 200, 150, 350      # tokens; a full reply needs 350\n'
+        'history = system\n'
+        'for turn in range(1, 20):\n'
+        '    prompt = history + user\n'
+        '    out = min(reply, max_new, window - prompt)\n'
+        '    if out < reply:\n'
+        '        print(turn, prompt, out); break\n'
+        '    history = prompt + out               # the reply becomes part of the next prompt',
+        ["8 3850 246", "8 3850 350", "7 3350 512", "9 4200 246"], 0,
+        "Each turn adds 150 + 350 tokens to the next prompt. Find the first turn where window - prompt < 350.",
+        "The prompt at turn t is 200 + 150t + 350(t - 1) = 500t - 150. Turn 7: 3,350 tokens, room 746, the 350-token reply fits. Turn 8: 3,850 tokens, room 4,096 - 3,850 = 246, so min(350, 512, 246) = 246 and the reply is cut by the context window even though max_new_tokens = 512 was never reached. For seven turns neither limit mattered; the binding limit changes as the chat grows, and nothing in the loop trims old turns. The next call would not even fit a prompt, so the application must drop or summarise history before that.",
+        question="A multi-turn chat resends the whole history every turn (template tokens ignored). In which turn is the reply first cut short, how long is that prompt, and how many tokens come out? What does this print?",
+        topic="chat-templates", level=3,
+        diagram="""
+turn   prompt   room left   reply
+  1      350      3746       350
+  2      850      3246       350
+ ...
+  7     3350       746       350
+  8     3850       ???       ???
+"""),
+    out('window, max_new = 2048, 600\n'
+        'content = [150, 400, 260, 620]     # system, user, assistant, user: message text only\n'
+        'per_msg, gen_prompt = 5, 3         # template tokens around each message; opening of the reply turn\n'
+        'naive = window - sum(content)\n'
+        'real = window - (sum(content) + per_msg * len(content) + gen_prompt)\n'
+        'for name, room in [("naive", naive), ("real", real)]:\n'
+        '    print(name, min(max_new, room), "max_new_tokens" if max_new <= room else "context window")',
+        ["naive 600 max_new_tokens\nreal 595 context window",
+         "naive 600 max_new_tokens\nreal 600 max_new_tokens",
+         "naive 618 context window\nreal 595 context window",
+         "naive 600 max_new_tokens\nreal 598 context window"], 0,
+        "Four messages each carry template tokens, and the prompt ends with the opening of the assistant turn.",
+        "Message text alone is 1,430 tokens, which leaves 618 ≥ 600, so a budget computed on raw text says max_new_tokens binds. The rendered prompt is 1,430 + 4 × 5 + 3 = 1,453 tokens, which leaves 595 < 600: the context window binds and a reply that needed all 600 tokens loses its last 5. The 23 template tokens are small, but they flip which limit is binding. The 598 answer forgets the per-message markers and counts only the reply opener. Always measure the prompt after apply_chat_template, the same '2,400 tokens' the Sample QA problem starts from.",
+        question="A token budget computed on the raw message text vs on the rendered chat prompt (ChatML-like: 5 template tokens per message, 3 for the reply opener). Maximum new tokens and the binding limit in each case. What does this print?",
+        topic="chat-templates", level=4),
+    out('import numpy as np\n'
+        'W_K = np.array([[1.0, 1.0], [0.0, 1.0]]); W_V = np.array([[2.0, 0.0], [1.0, 1.0]])\n'
+        'X = np.array([[1.0, 0.0], [0.0, 1.0]])      # "The", "cat"\n'
+        'K_cache, V_cache = X @ W_K, X @ W_V         # prefill: stored for later steps\n'
+        'q2 = X[1]                                   # W_Q is the identity\n'
+        's = q2 @ K_cache.T\n'
+        'w = np.exp(s) / np.exp(s).sum()\n'
+        'print(s.tolist(), w.tolist(), (w @ V_cache).tolist())',
+        ["[1.0, 1.0] [0.5, 0.5] [1.5, 0.5]",
+         "[0.0, 1.0] [0.27, 0.73] [1.27, 0.73]",
+         "[1.0] [1.0] [1.0, 1.0]",
+         "[1.0, 1.0] [0.5, 0.5] [3.0, 1.0]"], 0,
+        "k1 = [1, 1], k2 = [0, 1]. Dot each with q2 = [0, 1].",
+        "The numerical-example deck stops its prefill at 'using q2 against all cached keys the model predicts sat' without showing the numbers. They are: scores q2·k1 = 1 and q2·k2 = 1, so the softmax is an even 0.5 / 0.5 and the output is 0.5·[2, 0] + 0.5·[1, 1] = [1.5, 0.5]. The last prompt token attends to itself and to everything before it, in the same pass that fills the cache. The [0.0, 1.0] answer scores q2 against the raw embeddings, not the keys; the single-score answer lets 'cat' see only itself; [3.0, 1.0] adds the values without the weights.",
+        question="The 'The cat' toy model (one head, d = 2, no √d_k scaling): the attention output of the LAST prompt token during prefill, the step that predicts the first new token. What does this print?",
+        topic="kv-cache", level=3),
+    fill("Toy model with one layer, one head and d = 2. The prompt 'The cat' is prefilled, then two decode steps run (inputs 'sat', then 'on'). The K-cache and the V-cache together now hold ____ numbers.",
+         "16",
+         "Rows = tokens that have gone in as input. Each row has d numbers, and there are two caches.",
+         "Four tokens have been fed in (The, cat, sat, on), so each cache has 4 rows of d = 2 numbers: 4 × 2 = 8 per cache, 16 in total. It is the course formula in miniature: batch × seq_len × 2 × layers × kv_heads × head_dim = 1 × 4 × 2 × 1 × 1 × 2 = 16 values. Swap in 32 layers, 32 heads, 128 dims and 4,096 tokens and the same product is the ~2 GB of a Llama 2 7B.",
+         topic="kv-cache", level=2),
+    out('import numpy as np\n'
+        'W_K = np.array([[1.0, 1.0], [0.0, 1.0]]); W_V = np.array([[2.0, 0.0], [1.0, 1.0]])   # W_Q = identity\n'
+        'X = np.array([[1.0, 0.0], [0.0, 1.0], [1.0, 1.0]])      # The, cat, sat\n'
+        'def layer(X, causal):\n'
+        '    S = X @ (X @ W_K).T\n'
+        '    if causal: S = np.where(np.tril(np.ones_like(S)) == 1, S, -np.inf)\n'
+        '    A = np.exp(S); A = A / A.sum(axis=1, keepdims=True)\n'
+        '    return A @ (X @ W_V)\n'
+        'for causal in (True, False):\n'
+        '    before, after = layer(X[:2], causal), layer(X, causal)\n'
+        '    print(causal, bool(np.allclose(before, after[:2])), np.round(after[2], 2).tolist())',
+        ["True True [2.58, 0.76]\nFalse False [2.58, 0.76]",
+         "True True [2.58, 0.76]\nFalse True [2.58, 0.76]",
+         "True False [2.58, 0.76]\nFalse False [2.58, 0.76]",
+         "True True [2.58, 0.76]\nFalse False [2.27, 0.58]"], 0,
+        "With a causal mask, can 'The' and 'cat' see 'sat'? And what does the last token see in each case?",
+        "With the causal mask the outputs of 'The' and 'cat' are the same before and after 'sat' arrives, so nothing about them has to be redone; only the new row [2.58, 0.76] is new work (the deck's decode-step answer). Without a mask the old rows change, because every token now also attends to 'sat'. The deck says 'due to causal masking, k1 and v1 never change'. To be exact: in the FIRST layer k1 = x1·W_K depends only on x1, mask or no mask. The mask matters from layer 2 on, where the keys and values are computed from the previous layer's outputs, and those stay fixed only if earlier tokens cannot see later ones. That is why a KV cache works for a decoder-only model and not for a bidirectional encoder. The last row is the same in both runs because the last token sees everything either way.",
+        question="Why the KV cache is valid: one attention layer of the 'The cat' toy model on 2 tokens and then on 3, with and without the causal mask. Each line prints: causal?, 'are the first two output rows unchanged?', the third row. What does this print?",
+        topic="kv-cache", level=4,
+        analogy="An append-only log: old entries never change when a new one is written, so anything derived from them can be cached. Without the mask it is a table where every insert rewrites every row."),
+    mcq("The numerical-example deck's table says that with a KV cache the compute per generated token is 'constant (1 × d projection + dot products)', and without it 'grows linearly with sequence length'. Which statement is exact for the decode step at position t?",
+        ["Only the projection work is constant (one token through W_Q, W_K, W_V). The new query is still scored against all t cached keys, so the attention work and the cache bytes read grow linearly with t; without a cache the step reprojects t tokens and rebuilds a t × t score matrix",
+         "Exactly constant: with a cache the step at position 10,000 costs the same as the step at position 10",
+         "Nothing is saved in compute: the cache only moves the same work from the GPU cores to GPU memory",
+         "Constant at batch 1, but quadratic in t as soon as requests are batched"], 0,
+        "The deck's own decode step computed three scores, 2, 1 and 3. How many would there be at position 1,000?",
+        "In the toy decode step the model projected one token (constant) and then took one dot product per cached row: 3 scores at t = 3, 1,000 at t = 1,000. So per-step work with a cache is O(t), a single 1 × t row, against a t × t matrix plus t re-projections without it. Over N tokens: N projections (not about N²/2), and about N²/2 score entries (not about N³/3). 'Constant' in the table is right for the projections and loose for the dot products. The linear part is mostly reading cached K and V from VRAM, which is why the same table lists the bottleneck with a cache as memory-bandwidth-bound, and why long contexts still decode more slowly.",
+        topic="kv-cache", level=4,
+        diagram="""
+step at position t      no cache            with cache
+K/V projections         t tokens            1 token
+score entries           t x t               1 x t
+reads from VRAM         weights             weights + t cached rows
+"""),
 ]

@@ -104,3 +104,10 @@
   - "50,000 different probability distributions" (Session-6 recap): it is one distribution of 50,000 probabilities per position.
   - "Today's LLM can process 1 trillion tokens" of context (Session 5), corrected in Session 7 to "a few thousand tokens", which under-states it: windows today run from thousands to about a million tokens; trillions is the training-corpus scale.
   - "Most models implement weight tying, very few keep a separate matrix": true for GPT-2, Gemma and small Llama 3.2 models, but Llama 3 8B / 70B and many other large models keep an untied head. The bank's existing tying question keeps the accurate picture.
+
+### Re-issued decks (23-Dec-2026)
+4 questions added (132 total), no new topics. Source: `llm-src\decks3\CS-8 Sample QA v1.txt`, diffed against the earlier version.
+- New slides: "Language Model Head" (a textbook figure, no text beyond the title; the head, unembedding, logits and softmax were already covered) and "Weight Tying", with a quoted remark that tying reduces parameters but "almost always" gives higher training and validation losses.
+- Q1-Q6 answers are unchanged in content (only line breaks, numbering and titles; Q5 now says "Explain" where it said "Define").
+- Contradiction inside the deck: the new slide's quote (tying usually hurts loss) vs the Q1(d) model answer (tying "typically improves generalization" and gives "faster training / convergence"). The questions treat the |V| × d saving as the certain benefit and the effect on loss as empirical.
+- Added: the free-win true/false, how to word the exam answer, the symmetric logit table E·Eᵀ as an intuition for the constraint, and a tied (124M) vs untied (163M) comparison that confounds the constraint with 38.6M extra parameters.

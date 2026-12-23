@@ -1317,4 +1317,76 @@ pair i = (a_i, b_i)  --rotate by-->  m * theta_i
         "A student asked whether multiplying by the probability has any point with top-1 routing. It depends on which probability. Softmax over all experts gives 0.652, so the output is scaled to 3.261 and the router receives a gradient through that factor. If the softmax is taken after keeping only the top expert, the gate is exactly 1: the output is 5.0 unchanged and no gradient reaches the router from this path, so a top-1 router of that kind has to learn from something else (for example the pre-selection probability or the balancing loss). With k of 2 or more the renormalised gates do depend on the logits again.",
         question="Top-1 routing with two ways of computing the gate. What does this print?",
         topic="moe-routing", level=4),
+    fill("A classic ReLU FFN has d = 1,536 and d_ff = 4d = 6,144 (two matrices, no biases). A SwiGLU FFN has three matrices. The SwiGLU hidden size that gives exactly the same number of weights is ____ (digits only).",
+         "4096",
+         "Set 3·d·h equal to 2·d·4d and solve for h.",
+         "Classic: 2 × d × 4d = 8d². SwiGLU: gate, up and down matrices, 3 × d × h. Equal when h = 8d/3 = (2/3) × 4d = (2/3) × 6,144 = 4,096. Check: 3 × 1,536 × 4,096 = 18,874,368 = 2 × 1,536 × 6,144. The 2/3 rule is only bookkeeping: a third matrix is paid for by making all three narrower.",
+         topic="activations", level=2),
+    mcq("By hand: a SwiGLU FFN with d = 1,024 and hidden size h = 2,730, with a bias on each of its linear layers. How many parameters does it have?",
+        ["8,393,044: three matrices (3 × 1,024 × 2,730 = 8,386,560) plus biases 2,730 + 2,730 + 1,024 = 6,484",
+         "5,594,794: two matrices (2 × 1,024 × 2,730) plus biases 2,730 + 1,024",
+         "8,386,560: the biases are shared with the classic FFN and are not counted",
+         "8,394,750: three matrices plus three biases of size 2,730"], 0,
+        "FFN(x) = W2(Swish(Wa x) ⊙ Wb x). Wa and Wb map d → h; W2 maps h → d. A bias has the size of its layer's OUTPUT.",
+        "The Sample QA writes the gate as Swish(Wa x) ⊙ Wb x, which shows two matrices; the FFN then needs a third, W2, to project the h-wide result back to d. Weights: 3 × 1,024 × 2,730 = 8,386,560. Biases: h for Wa, h for Wb, d for W2 = 6,484. Total 8,393,044, within 0.01% of the classic 4d FFN with biases (2 × 1,024 × 4,096 + 4,096 + 1,024 = 8,393,728), because 2,730 ≈ (2/3) × 4,096. The 5.59M answer counts a two-matrix FFN at the narrower width. Most modern LLMs drop these biases, so in practice the count is the 3·d·h term.",
+        topic="activations", level=3,
+        diagram="""
+x [d] --Wa [d x h]--> Swish --\\
+                               (*) --W2 [h x d]--> out [d]
+x [d] --Wb [d x h]------------/
+"""),
+    out('import math\n'
+        'def round_up(x, multiple=256):\n'
+        '    return multiple * math.ceil(x / multiple)\n'
+        'for d in (2048, 4096, 5120):\n'
+        '    h = round_up(8 * d / 3)\n'
+        '    extra = 100 * (3 * d * h / (2 * d * 4 * d) - 1)\n'
+        '    print(d, h, round(extra, 2))',
+        ["2048 5632 3.12\n4096 11008 0.78\n5120 13824 1.25",
+         "2048 5461 0.0\n4096 10922 0.0\n5120 13653 0.0",
+         "2048 5632 3.12\n4096 11008 0.78\n5120 13568 -0.63",
+         "2048 8192 50.0\n4096 16384 50.0\n5120 20480 50.0"], 0,
+        "8d/3 is usually not a whole number. The code rounds it UP to the next multiple of 256.",
+        "8d/3 gives 5,461.3, 10,922.7 and 13,653.3, which are not usable layer widths, so implementations round up to a hardware-friendly multiple (256 here, as in the Llama code). That is where Llama 2 7B's 11,008 and 13B's 13,824 come from. The price is a SwiGLU FFN slightly larger than the classic one: +3.12%, +0.78%, +1.25%. So '2/3 of 4d' means 'about equal', not 'exactly equal'. The 50% row is what keeping h = 4d would cost. In an exam, show 8d/3 first, then say that real models round it.",
+        question="The 2/3 convention in practice: SwiGLU hidden size rounded up to a multiple of 256, and the FFN's extra parameters (%) over the classic 4d ReLU FFN. What does this print?",
+        topic="activations", level=3),
+    out('import math\n'
+        'sig = lambda x: 1 / (1 + math.exp(-x))\n'
+        'd_relu = lambda x: 1.0 if x > 0 else 0.0\n'
+        'd_silu = lambda x: sig(x) * (1 + x * (1 - sig(x)))\n'
+        'd_gelu = lambda x: 0.5 * (1 + math.erf(x / math.sqrt(2))) + x * math.exp(-x * x / 2) / math.sqrt(2 * math.pi)\n'
+        'for x in (-1.0, -0.1, 0.1):\n'
+        '    print(x, d_relu(x), round(d_silu(x), 3), round(d_gelu(x), 3))',
+        ["-1.0 0.0 0.072 -0.083\n-0.1 0.0 0.45 0.42\n0.1 1.0 0.55 0.58",
+         "-1.0 0.0 0.0 0.0\n-0.1 0.0 0.0 0.0\n0.1 1.0 1.0 1.0",
+         "-1.0 0.0 0.072 -0.083\n-0.1 0.0 0.0 0.0\n0.1 1.0 1.0 1.0",
+         "-1.0 0.0 0.269 0.159\n-0.1 0.0 0.475 0.46\n0.1 1.0 0.525 0.54"], 0,
+        "These are slopes (gradients), not activation values. ReLU's slope is a step; the smooth ones change gradually through 0.",
+        "The Sample QA answer lists 'gradient smoothness' as a reason for GELU and SwiGLU. Here it is in numbers. ReLU's slope jumps from 0 to 1 at x = 0, and every negative input gets a slope of exactly 0, so a unit stuck on the negative side gets no update (a dead unit). SiLU and GELU pass through 0 with slopes near 0.5 on both sides (0.45 → 0.55, 0.42 → 0.58), and a negative input still gets a small non-zero gradient (0.072, -0.083), so it can recover. The last option prints σ(x) and Φ(x), which are parts of the slope, not the whole of it.",
+        question="'Gradient smoothness' in numbers: the slope of ReLU, SiLU (Swish) and GELU at x = -1, -0.1 and 0.1. What does this print?",
+        topic="activations", level=3),
+    out('import math\n'
+        'sig = lambda g: 1 / (1 + math.exp(-g))\n'
+        'value = 2.0                              # what the value branch (Wb x) carries\n'
+        'for g in (-4.0, 0.0, 4.0):               # the gate branch (Wa x) before its activation\n'
+        '    glu = sig(g) * value                 # original GLU: sigmoid gate\n'
+        '    swiglu = g * sig(g) * value          # SwiGLU: Swish gate\n'
+        '    print(g, round(glu, 3), round(swiglu, 3))',
+        ["-4.0 0.036 -0.144\n0.0 1.0 0.0\n4.0 1.964 7.856",
+         "-4.0 0.036 0.036\n0.0 1.0 1.0\n4.0 1.964 1.964",
+         "-4.0 0.0 0.0\n0.0 0.0 0.0\n4.0 2.0 8.0",
+         "-4.0 0.036 -0.144\n0.0 1.0 2.0\n4.0 1.964 2.0"], 0,
+        "A sigmoid stays between 0 and 1. Swish(g) = g·σ(g) does not.",
+        "The 'smart valve' picture fits the original sigmoid GLU exactly: the gate is a number between 0 and 1, so the value 2.0 comes out as 0.036, 1.0 or 1.964, never more than itself. In SwiGLU the gate is Swish(g) = g·σ(g): about -0.07 at g = -4, exactly 0 at g = 0 and 3.93 at g = 4. So it can shut the signal at 0, flip its sign slightly, or amplify it almost four times. SwiGLU is a product of two learned features more than a 0-to-1 valve, and that multiplication is where the extra 'nonlinear representation capacity' in the model answer comes from. For the exam the valve line is the expected intuition; knowing where it stops being exact is what stops you from assuming the gate output is bounded (it matters for quantizing FFN activations, for example).",
+        question="How far does the 'smart valve' picture go? A value of 2.0 through a sigmoid gate (original GLU) and through a Swish gate (SwiGLU), for three gate pre-activations. What does this print?",
+        topic="activations", level=4,
+        analogy="A sigmoid gate is a dimmer that goes from off to full brightness. A Swish gate is a dimmer wired to an amplifier: it can also push the lamp past its rated brightness."),
+    mcq("A team has a 24-layer model with d = 2,048 and a ReLU FFN (d_ff = 8,192). They swap in SwiGLU, keep d_ff = 8,192, retrain, see a lower validation loss and report: 'SwiGLU is the better activation.' What is the flaw, with numbers?",
+        ["The comparison is not parameter-matched: each FFN grew from 2 × 2,048 × 8,192 ≈ 33.6M to 3 × 2,048 × 8,192 ≈ 50.3M, about 403M extra over 24 layers, so the gain may come from size alone; the fair test uses h ≈ 8d/3 ≈ 5,461",
+         "No flaw: the hidden size was kept the same, so the two models have the same number of parameters",
+         "SwiGLU halves the FFN parameters at the same width, so the new model is smaller and the comparison is unfair to ReLU",
+         "The flaw is the depth: SwiGLU only works when the number of layers is a multiple of 3"], 0,
+        "Count the weight matrices in each FFN at the same hidden width.",
+        "Same width does not mean same size. A SwiGLU FFN has three d × h matrices against two, so at h = 4d it is 50% larger: 16,777,216 more weights per layer, 402,653,184 over 24 layers. A model with about 0.4B more parameters is expected to reach a lower loss whatever the activation. To credit the activation, hold the budget fixed: h = 8d/3 ≈ 5,461 gives 3 × 2,048 × 5,461 ≈ 33.55M, the same as before. This is the reason for the 2/3 convention, and a common hole in ablation tables.",
+        topic="activations", level=4),
 ]

@@ -108,3 +108,10 @@
   - GPT-OSS 120B was said to fit "into 180 GB GPU" in the recording; the deck (and the bank) say one 80 GB GPU.
   - "In exam, can we expect numericals on these topics?" got "No" followed by a pointer to the sample papers, while the Session 8 sample QA and the closing remarks say numericals will be there. Treat shapes and counts as examinable.
 
+### Re-issued decks (23-Dec-2026)
+6 questions added (178 total), all in `activations`, no new topics. Source: `llm-src\decks3\CS-8 Sample QA v1.txt`, Question 8, diffed against the earlier version.
+- Question 8 (why GELU / SwiGLU over ReLU) is unchanged in wording; its model answer (FFN(x) = W2 g(W1 x), SwiGLU(x) = Swish(Wa x) ⊙ Wb x, switch vs smart valve, capacity + gradient smoothness + gating) was already tested, so the new questions are by-hand counts and numbers behind it.
+- Added: solving 3dh = 8d² for h (4,096 at d = 1,536); a three-matrix count with biases (8,393,044); 8d/3 rounded up to a multiple of 256 (5,632 / 11,008 / 13,824, +3.12% / +0.78% / +1.25%); slopes of ReLU, SiLU and GELU around 0; an ablation that swaps in SwiGLU at the same width and gains 50% FFN parameters (about 403M over 24 layers).
+- Loose points in the deck answer (explanations say so): the SwiGLU formula shows only Wa and Wb, the third (down-projection) matrix is implied; the "smart valve" picture is exact for a sigmoid gate (0 to 1), while a Swish gate can exceed 1 and go slightly negative.
+- The closing slide says questions from the session slides and notebooks are also in scope.
+

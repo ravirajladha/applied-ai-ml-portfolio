@@ -1124,4 +1124,37 @@ classifier  [|V| x d]        N x d            [d x 12]
         "With tied weights, logit j is the dot product of h with token j's own embedding.",
         "U is [3 × |V|] = [3 × 6]. Each row of H is a unit-length embedding, and a unit vector's dot product is largest (exactly 1) with itself, so the head 'predicts' the token it just read: 4, 0, 2. That is what 'the same semantic space for reading and writing' means in practice, and it shows what the Transformer layers are for: they must move h from 'the token I read' towards 'the token that comes next'. (Without the normalisation a row with a large norm could win instead, so this is a tendency, not a law.)",
         topic="pipeline", level=4),
+    tf("Weight tying is a free win: it removes |V| × d parameters and also reliably lowers the training and validation loss.",
+       False,
+       "One half of the sentence is arithmetic; the other half is an empirical claim.",
+       "The parameter saving is certain: one |V| × d matrix is stored where there were two. The effect on quality is not. The re-issued Sample QA deck quotes a practitioner's remark that tying 'almost always results in worse training performance', seen as higher training and validation losses, because one matrix has to do two jobs. Treat tying as a trade: memory saved against a possible loss in quality. That trade is why small models tend to tie and many large ones do not.",
+       topic="pipeline", level=2,
+       analogy="One database table serving both the write path and the reporting path: you save storage, but you can no longer tune the schema for each job."),
+    mcq("The re-issued Sample QA deck contains two statements. Its weight-tying slide quotes: tying reduces parameters 'but it almost always results in worse training performance' (higher training and validation losses). Its model answer to Q1(d) lists as benefits 'typically improves generalization' and 'faster training / convergence'. How should an exam answer on the benefit of weight tying be written?",
+        ["Lead with the benefit that is certain: |V| × d fewer parameters (about 205M for |V| = 50,000, d = 4,096), so less memory and storage. Present the shared read / write space as the idea behind tying, and note that its effect on loss is empirical and can go either way",
+         "State that tying always lowers the loss, since the model answer says it improves generalization",
+         "State that tying has no benefit, since the quoted remark says the losses are higher",
+         "State that tying makes the logits cheaper to compute, since one matrix is multiplied in place of two"], 0,
+        "Which of the claims follows from counting alone, and which need an experiment?",
+        "The two statements pull in opposite directions, and both come from real observations. Tying acts as a regulariser and helped older and smaller language models; in other training runs an untied head reaches a lower loss because the output matrix is free to specialise. What never changes is the count: one matrix where there were two. The question asks for ONE practical benefit, so give the parameter saving with its number; the other points are safest when worded as 'can'. Cheaper logits is wrong in every case: h · Eᵀ costs the same FLOPs tied or untied.",
+        topic="pipeline", level=3),
+    out('import numpy as np\n'
+        'rng = np.random.default_rng(0)\n'
+        'E = rng.normal(size=(5, 3))            # |V| = 5, d = 3\n'
+        'W = rng.normal(size=(3, 5))            # a separate (untied) LM head\n'
+        'U_tied, U_untied = E @ E.T, E @ W      # row i: logits when h is the embedding of token i\n'
+        'print(U_tied.shape, bool(np.allclose(U_tied, U_tied.T)), bool(np.allclose(U_untied, U_untied.T)))',
+        ["(5, 5) True False", "(5, 5) True True", "(5, 5) False False", "(3, 3) True False"], 0,
+        "Entry (i, j) of E·Eᵀ is the dot product of embeddings i and j. What about entry (j, i)?",
+        "Pretend the layers pass the embedding through unchanged. With a tied head the logit of token j after token i is e_i · e_j, the same number as the logit of token i after token j: the 5 × 5 table is symmetric. Language is not: 'New' is often followed by 'York', 'York' is rarely followed by 'New'. An untied head W has no such restriction. In a real model the Transformer layers must spend capacity moving h away from this symmetric starting point, which is one intuition for the deck's quoted remark that tying can leave the loss a little higher. It saves |V| × d parameters by adding a constraint.",
+        question="One way to see what weight tying costs. Logits for every (current token, next token) pair when the hidden state is just the token's embedding: tied head vs separate head. Each boolean answers 'is the logit table symmetric?'. What does this print?",
+        topic="pipeline", level=4),
+    mcq("A team trains two GPT-2-small-shaped models (|V| = 50,257, d = 768): one tied (about 124M parameters), one untied (about 163M). The untied one ends with a slightly lower validation loss, and they conclude: 'the tying constraint hurts quality'. What is the subtle flaw?",
+        ["Two things changed at once: the untied model drops the constraint AND has 50,257 × 768 ≈ 38.6M (about 31%) more parameters. To blame the constraint, compare at an equal parameter budget, for example by giving the tied model the saved 38.6M back as extra layers or width",
+         "No flaw: the vocabulary and d are the same, so the two models are the same size",
+         "The untied model is the smaller one, so its lower loss proves that tying wastes parameters",
+         "Validation loss cannot be compared between two models that share a tokenizer"], 0,
+        "How many parameters does the second vocabulary-sized matrix add at this scale?",
+        "At GPT-2-small scale one |V| × d matrix is 38,597,376 weights, about 31% of the tied model. An untied run therefore differs in two ways: a freer output layer and a much larger model. A lower loss could come from either. The deck's quoted remark (tying gives higher training and validation losses) describes exactly this kind of side-by-side run, so read it as 'the smaller, constrained model scores a bit worse', not as proof that the constraint alone is harmful. The design question in a project is what else the 38.6M could buy: under a fixed memory budget, tying plus about 5 more layers of this size (roughly 7M each) may beat an untied head.",
+        topic="embeddings", level=4),
 ]
