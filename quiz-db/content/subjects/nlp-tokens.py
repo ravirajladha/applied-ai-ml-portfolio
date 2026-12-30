@@ -1,4 +1,4 @@
-from helpers import mcq, tf, out, fill
+from helpers import mcq, tf, out, fill, lesson
 
 SUBJECT = "nlp-tokens"
 
@@ -18,6 +18,339 @@ TOPICS = [
     ("context-budget", "Context budgets, truncation and chunking"),
 ]
 
+LESSONS = {
+    "preprocessing": lesson(
+        "Before neural models, text was cleaned by hand before words were counted. Knowing these steps "
+        "tells you when they still help (keyword search) and why LLMs skip them.",
+        ["The simplest pipeline lowercases the text and splits it on spaces: `text.lower().split()` "
+         "turns 'The Cat' into `['the', 'cat']` and removes nothing.",
+         "Stopwords are very common words such as 'the', 'is' and 'a'. Old pipelines dropped them "
+         "because they say little about the topic of a document.",
+         "Stemming chops word endings with simple rules, so it is fast but crude: 'running' becomes "
+         "'run', yet 'studies' becomes 'studi', which is not a word.",
+         "Lemmatisation looks the word up in a dictionary and returns its real base form (the lemma), "
+         "so it can map 'better' to 'good' and 'ran' to 'run'.",
+         "LLM tokenizers take the raw text instead: case, endings and small words carry meaning. "
+         "Classic cleanup still helps count-based search such as TF-IDF."],
+        example="""
+stop = {"this", "is", "not", "the"}
+text = "This phone is not bad"
+words = text.lower().split()
+print(words)
+# ['this', 'phone', 'is', 'not', 'bad']
+print([w for w in words if w not in stop])
+# ['phone', 'bad']   'not' is gone, the meaning flipped
+""",
+        trap="Removing stopwords \"because they mean nothing\". Many stopword lists include 'not', so "
+             "'not good' becomes 'good' and the sentiment flips. Which words are safe to drop depends "
+             "on the task."),
+    "granularity": lesson(
+        "A tokenizer must decide how big each piece of text is: a character, a word, or something in "
+        "between. That choice sets the vocabulary size and how long every input becomes.",
+        ["A token is one piece of text from a fixed list called the vocabulary. Character tokens make "
+         "every letter and space a token: a tiny vocabulary (about 100 symbols for English) but very "
+         "long sequences.",
+         "Word tokens give short sequences, but the vocabulary must list every word. Any word outside "
+         "the list becomes the unknown token `<unk>` and its meaning is lost.",
+         "Sub-word tokens sit in between: common words stay whole and rare words split into known "
+         "pieces, such as 'tokenization' into 'token' + 'ization'.",
+         "That is why LLMs use sub-words: sequences stay short, the vocabulary has a fixed size, and "
+         "almost no word ends up unknown.",
+         "Long sequences are costly because attention compares every token with every other token, "
+         "so the work grows with the square of the length."],
+        example="""
+text = "unhappy cats"
+print(list(text)[:4])     # ['u', 'n', 'h', 'a']
+print(len(list(text)))    # 12 character tokens
+print(text.split())       # ['unhappy', 'cats']
+vocab = {"happy": 0, "cats": 1, "<unk>": 2}
+print([vocab.get(w, 2) for w in text.split()])  # [2, 1]
+# sub-word split: ['un', 'happy', 'cats'], nothing lost
+""",
+        trap="Thinking a word vocabulary only needs to be \"big enough\". Real text keeps producing new "
+             "names, typos and word forms, so some words always fall outside it and all of them turn "
+             "into the same `<unk>`."),
+    "bpe": lesson(
+        "Byte-Pair Encoding (BPE) is how most LLM tokenizers learn their sub-words. Once you can do one "
+        "merge by hand, token splits stop looking random.",
+        ["Training starts with every word split into single characters (or bytes). It then repeats "
+         "one step: find the most frequent adjacent pair and merge it into one new token.",
+         "Pairs are counted across the whole corpus, weighted by how often each word occurs: a pair "
+         "inside a word seen 5 times counts 5.",
+         "Each merge adds exactly one token, so vocabulary size = base symbols + number of merges. "
+         "A merged token can be merged again: 'e' + 's' gives 'es', then 'es' + 't' gives 'est'.",
+         "To encode new text, split it into characters and replay the learned merges in the order "
+         "they were learned. A merge fires only where that exact adjacent pair appears.",
+         "The tokenizer is trained by counting, before the model and separately from it, and is then "
+         "frozen. It is not learned by backpropagation."],
+        example="""
+from collections import Counter
+corpus = {"hug": 5, "pug": 3, "hugs": 2}
+pairs = Counter()
+for word, freq in corpus.items():
+    for a, b in zip(word, word[1:]):
+        pairs[a, b] += freq
+print(pairs.most_common(2))
+# [(('u', 'g'), 10), (('h', 'u'), 7)]
+# merge 1: u + g -> ug, so hug is now ['h', 'ug']
+""",
+        trap="Expecting a string to be one token because it looks like a word. Only learned merges "
+             "apply, in rank order, and they do not overlap: with the single merge (a, a), 'aaa' "
+             "becomes `['aa', 'a']`."),
+    "wordpiece-unigram": lesson(
+        "BPE has two close relatives in real models: WordPiece (BERT) and SentencePiece (T5, Llama 2). "
+        "Their markers tell you how to read the tokens and how to put the text back together.",
+        ["WordPiece, used by BERT, marks every piece that continues a word with `##`: 'playing' may "
+         "become `['play', '##ing']`. A piece without `##` starts a new word.",
+         "SentencePiece treats the space as a normal symbol, written `▁` (U+2581), and attaches it to "
+         "the start of a word: `['▁New', '▁Delhi']`.",
+         "Because the space is stored inside the tokens, decoding needs no guessing: join the pieces "
+         "and turn `▁` back into a space. This also suits languages written without spaces.",
+         "SentencePiece is a tool, not one algorithm: it can train a BPE model or a Unigram model. "
+         "Unigram starts with a large vocabulary and prunes the pieces that help the corpus "
+         "likelihood least.",
+         "WordPiece encodes each word greedily, always taking the longest vocabulary piece that "
+         "matches from the left. If no piece fits at some point, the whole word becomes `[UNK]`."],
+        example="""
+wp = ["token", "##ization", "is", "fun"]
+text = " ".join(wp).replace(" ##", "")
+print(text)   # tokenization is fun
+
+sp = ["▁I", "▁love", "▁Ben", "gal", "uru"]
+text = "".join(sp).replace("▁", " ").strip()
+print(text)   # I love Bengaluru
+""",
+        trap="Mixing up the two markers. `##` marks a piece that continues a word, while `▁` marks a "
+             "piece that starts one. Also, `▁` is not the underscore `_`, so replacing underscores "
+             "when decoding does nothing."),
+    "byte-level": lesson(
+        "Text is stored as bytes, and tokenizers such as GPT-2's start from those bytes. This explains "
+        "why they never meet an unknown word and why Hindi or emoji take more tokens.",
+        ["A character and a byte are different things. UTF-8, the usual text encoding, stores 'a' in "
+         "1 byte, 'é' in 2, a Devanagari letter such as 'न' in 3 and most emoji in 4.",
+         "Python's `len(s)` counts characters (code points), while `len(s.encode('utf-8'))` counts "
+         "bytes.",
+         "Byte-level BPE starts its vocabulary from all 256 possible byte values and learns merges on "
+         "top. GPT-2 has 256 bytes + 50,000 merges + 1 special token = 50,257 tokens.",
+         "Any string is some sequence of bytes, so everything can be encoded and there is no unknown "
+         "token. An unseen word or script just splits into more, smaller tokens.",
+         "GPT-2 shows a leading space inside a token as `Ġ`, so `Ġcat` means ' cat'. Text that looks "
+         "the same can have different bytes (one-character 'é' vs 'e' plus an accent mark) and so "
+         "different tokens."],
+        example="""
+s = "नमस्ते"                      # namaste
+print(len(s))                    # 6 characters
+print(len(s.encode("utf-8")))    # 18 bytes
+t = "café"
+print(len(t), len(t.encode("utf-8")))   # 4 5
+""",
+        trap="Treating `len(s)` as the size in bytes. 'é' is 1 character but 2 UTF-8 bytes, and a "
+             "6-character Hindi word can take 18. A byte-level tokenizer works on those bytes."),
+    "vocab-size": lesson(
+        "Vocabulary size is the main knob you set when training a tokenizer. It trades shorter "
+        "sequences against a bigger table of tokens that is harder to train well.",
+        ["A bigger vocabulary means more merges, so tokens are longer and the same text needs fewer "
+         "of them. Sequences get shorter, not longer.",
+         "Shorter sequences mean more text fits in the context window and each request is cheaper "
+         "to process.",
+         "The price is memory: the embedding table has one row per token, so it holds vocab size x "
+         "d_model numbers, and the output layer must score every token at every position.",
+         "Rare tokens are another cost: the more tokens there are, the fewer times each one is seen "
+         "in training, so some stay poorly learned. Extra merges also help less and less.",
+         "Typical sizes: BERT about 30k, GPT-2 about 50k, recent LLMs 100k to 256k. Multilingual and "
+         "code-heavy models sit at the higher end."],
+        example="""
+d_model = 768
+for vocab in (30_522, 50_257, 128_000):
+    rows = vocab * d_model
+    print(vocab, f"{rows / 1e6:.1f}M numbers")
+# 30522 23.4M numbers
+# 50257 38.6M numbers
+# 128000 98.3M numbers
+""",
+        trap="Thinking a bigger vocabulary makes sequences longer. It makes them shorter. What grows "
+             "is the embedding table and the number of rarely seen tokens."),
+    "special-tokens": lesson(
+        "Special tokens are control signals, not words. They tell the model where text starts, ends, "
+        "splits or is only filler, and getting them wrong breaks training quietly.",
+        ["EOS (end of sequence) marks the end of a text, and BOS marks the start. In generation, the "
+         "loop stops when the model produces EOS.",
+         "BERT wraps its input as `[CLS] A [SEP]`, or `[CLS] A [SEP] B [SEP]` for a pair. The final "
+         "vector of `[CLS]` is used for classification, and `[SEP]` separates or ends segments.",
+         "`[PAD]` is filler that makes sequences in a batch equal in length, `[UNK]` stands for an "
+         "unknown word, and `[MASK]` hides a word the model must predict.",
+         "For a sentence pair, `token_type_ids` (segment IDs) are 0 for every token of the first "
+         "segment and 1 for the second, so the model knows which sentence a token belongs to.",
+         "Some models have no pad token, and people reuse EOS as padding. Then take care not to hide "
+         "every EOS from the loss, or the model never learns to stop."],
+        example="""
+a, b = "how is the pitch", "dry and slow"
+toks = ["[CLS]"] + a.split() + ["[SEP]"]
+seg = [0] * len(toks)
+toks += b.split() + ["[SEP]"]
+seg += [1] * (len(toks) - len(seg))
+print(len(toks))   # 10  (7 words + 3 special tokens)
+print(seg)         # [0, 0, 0, 0, 0, 0, 1, 1, 1, 1]
+""",
+        trap="Forgetting that special tokens use up length. A 512-token limit on a BERT sentence pair "
+             "leaves 509 for the text, because `[CLS]` and the two `[SEP]` tokens are counted too."),
+    "ids-embedding": lesson(
+        "A model cannot read text. It receives integer token IDs, and its first layer swaps each ID "
+        "for a vector. Seeing this as plain row indexing removes most of the mystery.",
+        ["Each token has a fixed position in the vocabulary, and that position is its ID. After "
+         "tokenisation the model gets only a list of these integers.",
+         "The embedding layer is a table with one row per token and `d_model` columns. Looking up "
+         "ID 7 just returns row 7, and the same ID always returns the same row.",
+         "Shapes: IDs of shape (batch, seq_len) come out as vectors of shape (batch, seq_len, "
+         "d_model). The lookup adds one last axis.",
+         "The table holds vocab size x d_model learned numbers: 50,257 x 768 is about 38.6 million "
+         "parameters.",
+         "An ID that is not below the number of rows raises an error. So when you add tokens to a "
+         "tokenizer, you must also resize the model's embedding table."],
+        example="""
+import numpy as np
+E = np.arange(8).reshape(4, 2)   # 4 tokens, 2 dims each
+ids = np.array([[3, 1, 3]])      # batch of 1, 3 tokens
+out = E[ids]                     # lookup = row indexing
+print(out.shape)                 # (1, 3, 2)
+print(out[0].tolist())           # [[6, 7], [2, 3], [6, 7]]
+""",
+        trap="Reading meaning into the ID numbers. Token 500 is no closer to token 501 than to token "
+             "30000: IDs are arbitrary row numbers, like primary keys. Meaning lives in the learned "
+             "vectors."),
+    "padding-masks": lesson(
+        "Sentences have different lengths, but a batch must be a rectangle. Padding, truncation and "
+        "the attention mask make that work without the filler changing the result.",
+        ["Padding adds filler tokens (usually on the right) to shorter sequences so every row in the "
+         "batch has the same length.",
+         "The attention mask has the same shape as the IDs: 1 for a real token, 0 for padding. The "
+         "model uses it to ignore the padded positions.",
+         "Truncation cuts sequences longer than the limit. It drops text silently, and it must leave "
+         "room for special tokens: with a limit of 512 and `[CLS]` + `[SEP]`, 510 content tokens fit.",
+         "Inside attention, masked positions get a score of minus infinity before the softmax, so "
+         "their weight becomes 0.",
+         "Padding each batch only to its own longest sequence (dynamic padding) wastes less compute "
+         "than padding everything to the maximum length."],
+        example="""
+PAD = 0
+batch = [[11, 42, 7, 9], [11, 5]]
+L = max(len(s) for s in batch)
+for s in batch:
+    n = L - len(s)
+    print(s + [PAD] * n, [1] * len(s) + [0] * n)
+# [11, 42, 7, 9] [1, 1, 1, 1]
+# [11, 5, 0, 0] [1, 1, 0, 0]
+""",
+        trap="Right padding when a decoder-only model generates for a batch. The model continues "
+             "from the last position, which is a pad token, and the output goes wrong. Pad on the "
+             "left for generation."),
+    "cost-quirks": lesson(
+        "LLM APIs bill and limit you in tokens, not words. A few rules of thumb let you estimate cost "
+        "and explain odd behaviour such as wrong letter counts.",
+        ["For English, 1 token is about 4 characters or 0.75 words, so 750 words is roughly 1,000 "
+         "tokens. Code and other languages differ.",
+         "The context window counts the prompt and the reply together. Cost = input tokens x input "
+         "price + output tokens x output price, and output tokens usually cost several times more.",
+         "The model sees tokens, not letters. A word like 'strawberry' is a few tokens, so counting "
+         "its letters is hard unless the model spells the word out first.",
+         "A leading space is part of a token: 'hello' and ' hello' are different tokens with "
+         "different IDs. Long numbers also split into odd chunks.",
+         "A chat app sends the whole history again on every turn, so the input tokens you pay for "
+         "grow much faster than the number of turns."],
+        example="""
+words = 1500
+in_tok = round(words / 0.75)     # about 2000 tokens
+out_tok = 500
+p_in, p_out = 250, 1250          # rupees per 1M tokens
+cost = (in_tok * p_in + out_tok * p_out) / 1e6
+print(in_tok, cost)              # 2000 1.125
+# the 500 output tokens cost more than the 2000 input
+""",
+        trap="Assuming the same sentence costs the same in every language. Merges are learned mostly "
+             "from English-heavy text, so a Hindi or Tamil version usually takes more tokens: it "
+             "costs more and fills the context window sooner."),
+    "templates-mismatch": lesson(
+        "A chat model was fine-tuned on conversations written in one exact text format. Reproduce "
+        "that format and it behaves like an assistant; miss it and quality drops with no error.",
+        ["A chat template turns a list of messages (system, user, assistant) into the single string "
+         "the model was trained on, with special tokens marking each role and the end of each turn.",
+         "In the ChatML format, each turn is `<|im_start|>` plus the role, a newline, the content, "
+         "then `<|im_end|>`.",
+         "The generation prompt is the opening of an assistant turn added at the very end. It tells "
+         "the model that it is now its turn to answer.",
+         "Without the template, a chat model acts like plain autocomplete: it may continue your "
+         "question, ramble, or write both sides of the chat.",
+         "Llama, Mistral, Qwen and other families each use a different template. Use the one shipped "
+         "with the model: `tokenizer.apply_chat_template(messages, add_generation_prompt=True)`."],
+        example="""
+<|im_start|>system
+Be brief.<|im_end|>
+<|im_start|>user
+What is UPI?<|im_end|>
+<|im_start|>assistant
+""",
+        lang="text",
+        trap="Loading a tokenizer from a different model than the weights. Even with the same "
+             "vocabulary size nothing crashes, but each ID now means a different token and the "
+             "output is garbage. Take both from the same checkpoint."),
+    "tokenizer-code": lesson(
+        "Writing a tiny tokenizer yourself shows what the library ones do: build a vocabulary, map "
+        "text to IDs, and map IDs back. It also shows where information gets lost.",
+        ["A vocabulary is an ordered list of tokens, and a token's index in the list is its ID. "
+         "Encoding maps text to IDs, decoding maps IDs back to text.",
+         "Put special tokens such as `<pad>` and `<unk>` first, so their IDs (0 and 1) stay the same "
+         "however the rest of the vocabulary changes.",
+         "A minimum-frequency cut-off keeps only words seen at least N times. It keeps a word "
+         "vocabulary small, and every dropped word later maps to `<unk>`.",
+         "Decoding does not always give back the input: lowercasing, unknown words and collapsed "
+         "spaces are lost on the way.",
+         "Library tokenizers run four stages: normalise (clean up Unicode, maybe lowercase), "
+         "pre-tokenise (split into words), the model (BPE, WordPiece or Unigram), and post-process "
+         "(add special tokens)."],
+        example="""
+from collections import Counter
+docs = ["chai is hot", "chai is sweet"]
+n = Counter(w for d in docs for w in d.split())
+keep = sorted(w for w in n if n[w] >= 2)
+vocab = ["<pad>", "<unk>"] + keep
+ids = {w: i for i, w in enumerate(vocab)}
+new = "Chai is cold".lower().split()
+enc = [ids.get(w, 1) for w in new]
+print(vocab)   # ['<pad>', '<unk>', 'chai', 'is']
+print(enc)     # [2, 3, 1]
+print(" ".join(vocab[i] for i in enc))   # chai is <unk>
+""",
+        trap="Retraining the tokenizer for a model that is already trained. Every ID then points to "
+             "a different token, so the learned embeddings no longer match. Add new tokens at the "
+             "end instead and resize the embedding table."),
+    "context-budget": lesson(
+        "A context window is a fixed token budget that the prompt and the reply share. Planning it "
+        "stops answers being cut off and long documents being dropped silently.",
+        ["Everything goes into one window: system prompt, chat history, the new question and the "
+         "reply. If the prompt nearly fills it, the reply is cut short.",
+         "Budget by subtraction: room for history or documents = window - system prompt - question "
+         "- tokens reserved for the reply.",
+         "When a chat is too long, drop the oldest turns first and keep the system prompt and the "
+         "latest messages.",
+         "With Hugging Face tokenizers, `truncation=True` with `max_length` cuts an input down to "
+         "the limit. Without it, nothing is cut and an over-long input reaches the model.",
+         "A long document is split into chunks measured in tokens, often with a small overlap so "
+         "that a sentence cut at one chunk's edge is whole in the next."],
+        example="""
+window, reserve = 16_000, 2_000     # reserve = reply
+system, question = 800, 400
+room = window - reserve - system - question
+print(room)                         # 12800
+history = [5000, 4000, 3000, 2500]  # tokens, oldest first
+while sum(history) > room:
+    history.pop(0)                  # drop the oldest turn
+print(history)                      # [4000, 3000, 2500]
+""",
+        trap="Chunking by characters for a model with a token limit. 2,000 characters may be about "
+             "500 tokens of English but far more for code or Hindi, so the extra text is silently "
+             "truncated."),
+}
+
 QUESTIONS = [
     # ------------------------------------------------------------------
     # preprocessing
@@ -31,27 +364,27 @@ QUESTIONS = [
         "lower() turns every letter to lowercase, split() cuts on spaces. Nothing is removed, so both 'the's stay.",
         topic="preprocessing", level=1),
     mcq("In classic NLP, what are 'stopwords'?",
-        ["Very common words like 'the', 'is', 'a' that are often removed before counting",
-         "Words that end a sentence, like a full stop",
-         "Words the model is not allowed to output",
-         "Rare words that appear only once"], 0,
-        "Think of the words that appear in almost every sentence.",
+        ["Very common words, such as 'the' and 'is'",
+         "Words that end a sentence, before a full stop",
+         "Rude words that the model must not output",
+         "Rare words that appear only once in a corpus"], 0,
+        "Would dropping them change what the text is about?",
         "Stopwords are high-frequency function words. Old pipelines dropped them to shrink word counts; they carry little topic information.",
         topic="preprocessing", level=1),
     mcq("What does stemming do to the word 'running'?",
-        ["Chops off the ending with simple rules, e.g. 'running' -> 'run'",
-         "Looks it up in a dictionary and returns the verb's base form with its part of speech",
-         "Translates it to another language",
-         "Splits it into characters"], 0,
-        "Stemming is the quick-and-dirty one.",
-        "A stemmer applies suffix-stripping rules (Porter stemmer). It is fast but crude: 'studies' becomes 'studi', which is not a real word.",
+        ["Chops off the ending with simple rules",
+         "Looks up the base form in a dictionary",
+         "Splits the word into single characters",
+         "Replaces the word with a common synonym"], 0,
+        "'studies' comes out as 'studi'. What kind of method would do that?",
+        "A stemmer applies suffix-stripping rules (the Porter stemmer is the classic one), so 'running' becomes 'run'. It is fast but crude: 'studies' becomes 'studi', which is not a real word. Looking up the base form in a dictionary is lemmatisation.",
         analogy="Stemming is a regex that trims suffixes; lemmatisation is a dictionary lookup.",
         topic="preprocessing", level=1),
     mcq("Which pair shows lemmatisation rather than stemming?",
-        ["'better' -> 'good' and 'ran' -> 'run'",
-         "'studies' -> 'studi'",
-         "'running' -> 'runn'",
-         "'cats' -> 'cat' only by removing the last letter"], 0,
+        ["'better' -> 'good', 'ran' -> 'run'",
+         "'studies' -> 'studi', 'flies' -> 'fli'",
+         "'happiness' -> 'happi', 'argued' -> 'argu'",
+         "'running' -> 'runn', 'cities' -> 'citi'"], 0,
         "Only one option needs real knowledge of English grammar.",
         "A lemmatiser uses a dictionary (and the part of speech) to return the real base word, the lemma. No suffix rule turns 'better' into 'good'.",
         topic="preprocessing", level=2),
@@ -70,10 +403,10 @@ QUESTIONS = [
        "Case, word endings and small words like 'not' carry meaning the model can use. Sub-word tokenizers handle the rare forms, so the old cleanup steps would only throw information away.",
        topic="preprocessing", level=2),
     mcq("You are building a TF-IDF keyword search over support tickets (no neural model). Which preprocessing is most reasonable?",
-        ["Lowercase and maybe stem, so 'Refund', 'refunds' and 'refunded' match the same entry",
-         "Keep exact case so 'Refund' and 'refund' are different words",
-         "Remove every word shorter than 6 letters",
-         "Skip all preprocessing; count-based models work best on raw text"], 0,
+        ["Lowercase and stem, so 'Refund' and 'refunded' share one entry",
+         "Keep the exact case, so 'Refund' and 'refund' stay separate",
+         "Remove words under six letters, so only the topic words remain",
+         "Keep the raw text, so TF-IDF can learn how the forms relate"], 0,
         "Count-based methods only match strings that are exactly equal.",
         "Bag-of-words / TF-IDF treat each distinct string as a separate column, so normalising word forms helps matching. That is the opposite of an LLM, which learns the relationships itself.",
         topic="preprocessing", level=3),
@@ -97,24 +430,24 @@ QUESTIONS = [
         topic="granularity", level=1),
     mcq("Which tokenisation gives the smallest vocabulary but the longest sequences?",
         ["Character-level", "Word-level", "Sub-word (BPE)", "Sentence-level"], 0,
-        "How many distinct letters are there versus distinct words?",
+        "The fewer symbols you have, the more of them you need to spell something.",
         "A character vocabulary is tiny (around 100 symbols for English), but every word becomes many tokens, so sequences are long and attention is costly.",
         topic="granularity", level=1),
     mcq("What is the main weakness of word-level tokenisation?",
-        ["New, rare or misspelled words become <unk> and their meaning is lost",
-         "Sequences become extremely long",
-         "It cannot handle spaces",
-         "It needs a GPU to run"], 0,
-        "What happens to 'doomscrollify' or a typo like 'helo'?",
-        "A word vocabulary is a fixed list. Anything outside it maps to the unknown token, and the vocabulary for real text runs into millions of word forms.",
+        ["New, rare or misspelled words all become <unk>",
+         "Every sentence needs more tokens than letters",
+         "Common words get split into meaningless pieces",
+         "Words that look alike must share one token ID"], 0,
+        "A word vocabulary is a fixed list, made before the model sees your text.",
+        "A word vocabulary is a fixed list. Anything outside it maps to the unknown token, so its meaning is lost, and the vocabulary for real text runs into millions of word forms.",
         topic="granularity", level=1),
     mcq("Why is sub-word tokenisation the default for LLMs?",
-        ["Common words stay whole, rare words split into known pieces, so the vocabulary stays fixed and nothing is unknown",
-         "It produces the shortest possible sequences for every language",
-         "It removes the need for an embedding matrix",
-         "It understands grammar rules"], 0,
+        ["Common words stay whole and rare words split into known pieces",
+         "Every word becomes one token, however rare the word may be",
+         "Every language gets the shortest sequences that are possible",
+         "Pieces follow grammar rules, so the model need not learn them"], 0,
         "It is a middle ground between two extremes.",
-        "Sub-words combine the short sequences of word-level with the open vocabulary of character-level: 'tokenization' might become 'token' + 'ization'.",
+        "Sub-words combine the short sequences of word-level with the open vocabulary of character-level: 'tokenization' might become 'token' + 'ization'. The vocabulary stays a fixed size, and no word is unknown.",
         diagram="""
  word-level : [tokenization]          1 token, OOV risk
  sub-word   : [token][ization]        2 tokens, no OOV
@@ -127,10 +460,10 @@ QUESTIONS = [
        analogy="tokenizer = lexer; vocabulary = the set of token kinds; token ID = the token's enum value.",
        topic="granularity", level=2),
     mcq("For a fixed context window of N tokens, why does character-level tokenisation hurt a transformer?",
-        ["Each token carries less text, so less content fits in N tokens and attention cost grows with the longer sequence",
-         "Characters cannot be embedded",
-         "Characters always produce <unk>",
-         "Attention only works on whole words"], 0,
+        ["Less text fits in N tokens, and the same text costs more attention",
+         "Fewer tokens cover the text, so attention has too little to compare",
+         "Characters have no embeddings, so attention receives no vectors",
+         "Characters often become <unk>, so most of the window is wasted"], 0,
         "Self-attention compares every token with every other token.",
         "Roughly 4-5x more tokens than sub-words for English, and self-attention cost grows with the square of the sequence length. You fit less text and pay more compute for it.",
         topic="granularity", level=3),
@@ -139,11 +472,11 @@ QUESTIONS = [
     # bpe
     # ------------------------------------------------------------------
     mcq("In one sentence, what does BPE training do?",
-        ["Starts from single characters and repeatedly merges the most frequent adjacent pair into a new token",
-         "Picks the most frequent whole words and drops the rest",
-         "Splits words at random points and keeps the best splits",
-         "Learns token boundaries with gradient descent inside the LLM"], 0,
-        "Count pairs, merge the winner, repeat.",
+        ["Starts from characters and keeps merging the most frequent adjacent pair",
+         "Starts from whole words and keeps dropping the least frequent word",
+         "Starts from random splits and keeps those that shorten the text most",
+         "Starts from sentences and learns the cut points by gradient descent"], 0,
+        "Think about what 'pair' refers to in 'byte-pair encoding'.",
         "BPE learns an ordered list of merges. Each merge adds one token to the vocabulary, until the target vocabulary size is reached.",
         topic="bpe", level=1),
     fill("BPE stands for Byte-____ Encoding.", "Pair",
@@ -186,12 +519,12 @@ QUESTIONS = [
         "Merges do not overlap: the first two a's become 'aa', the scan jumps to index 2, and the last 'a' has no partner.",
         topic="bpe", level=3),
     mcq("Why does a BPE tokenizer store its merges as an ORDERED list, not just a set of tokens?",
-        ["Encoding new text replays the merges in learned order; a different order can give a different split",
-         "The order is only kept for documentation",
-         "Sets cannot hold strings",
-         "The order decides each token's embedding size"], 0,
-        "Try merging 'l'+'o' before or after 'o'+'w' on the word 'low'.",
-        "With merges [lo, ow] the word 'low' becomes [lo, w]; with [ow, lo] it becomes [l, ow]. Tokenizers ship a merges file so encoding is reproducible.",
+        ["Replaying the merges in another order can split a word differently",
+         "Reading the merges in order tells the model each embedding's size",
+         "Sorting the merges by length lets the decoder join tokens faster",
+         "Keeping the merges in order shows which words were in the corpus"], 0,
+        "Encode 'low' by hand with two merges that both want the 'o'.",
+        "Encoding new text replays the merges in the learned order. With merges [lo, ow] the word 'low' becomes [lo, w]; with [ow, lo] it becomes [l, ow]. Tokenizers ship a merges file so encoding is reproducible.",
         topic="bpe", level=3),
     out('def encode(word, merges):\n    toks = list(word)\n    for a, b in merges:\n        i = 0\n        while i < len(toks) - 1:\n            if toks[i] == a and toks[i + 1] == b:\n                toks[i:i + 2] = [a + b]\n            else:\n                i += 1\n    return toks\n\nprint(encode("low", [("l", "o"), ("o", "w"), ("lo", "w")]))',
         ["['low']", "['lo', 'w']", "['l', 'ow']", "['l', 'o', 'w']"], 0,
@@ -199,34 +532,34 @@ QUESTIONS = [
         "l+o -> lo consumes the 'o', so (o, w) never matches; then lo+w -> low. The (o, w) merge was learned from other words but loses here because of rank order.",
         topic="bpe", level=4),
     mcq("A BPE tokenizer is trained on English web text only. Which statement about encoding text from a new domain (say, chemistry names) is true?",
-        ["It still encodes everything, but rare domain words split into many short pieces",
-         "Unknown domain words become <unk> tokens",
-         "The tokenizer learns new merges automatically at inference time",
-         "It refuses to encode text outside its training domain"], 0,
-        "Merges are frozen after training; the base symbols are still there.",
-        "Any string can fall back to the base symbols, so nothing is unknown; it just costs more tokens. That is why domain-specific models sometimes train or extend their own tokenizer.",
+        ["It encodes everything, but rare domain words split into many pieces",
+         "It encodes everyday words, but rare domain words turn into <unk>",
+         "It encodes everything, and learns new merges as the text comes in",
+         "It encodes everyday words, and raises an error on the domain words"], 0,
+        "What are the smallest units the tokenizer can fall back on?",
+        "Chemistry names use letters and digits the tokenizer already has as base symbols, so they are never unknown; they just cost more tokens. (A byte-level BPE gives this guarantee for any string at all.) Merges are frozen after training. That is why domain-specific models sometimes train or extend their own tokenizer.",
         topic="bpe", level=3),
     tf("The BPE tokenizer is trained jointly with the LLM by backpropagation, so its merges change during model training.", False,
        "Which step happens first, and is it differentiable?",
        "The tokenizer is trained once, separately and before the model, with simple counting. Its merges are frozen; the model learns embeddings for whatever tokens it is given.",
        topic="bpe", level=3),
     mcq("BPE training counts pairs only INSIDE words (after a pre-tokenisation split on spaces/punctuation). What would go wrong without that split?",
-        ["Merges would cross word boundaries, creating tokens like 'e t' or 'of the' and wasting vocabulary on accidental phrases",
-         "Training would be impossible because spaces have no byte value",
-         "The vocabulary would contain only single characters",
-         "Nothing; pre-tokenisation is only for speed"], 0,
-        "Very frequent pairs like 'the' + ' ' + 'cat' would compete with real sub-words.",
-        "Pre-tokenisation (a regex split) keeps merges within word-like chunks, so the vocabulary is spent on reusable pieces rather than popular word pairs. GPT-2 does this with a regex; SentencePiece instead treats the space as a symbol.",
+        ["Merges would cross word boundaries and waste vocabulary on phrases",
+         "Merges would stop early and leave only single characters as tokens",
+         "Merges would fail on spaces, because a space has no byte value",
+         "Merges would give the same tokens, but training would take longer"], 0,
+        "Which neighbours are very frequent in raw text, spaces included?",
+        "Pre-tokenisation (a regex split) keeps merges within word-like chunks, so the vocabulary is spent on reusable pieces rather than accidental tokens like 'e t' or 'of the'. GPT-2 does this with a regex; SentencePiece instead treats the space as a symbol.",
         topic="bpe", level=4),
 
     # ------------------------------------------------------------------
     # wordpiece-unigram
     # ------------------------------------------------------------------
     mcq("In BERT's WordPiece tokens, what does the '##' in '##ing' mean?",
-        ["The piece continues the previous token (it is not the start of a word)",
-         "The token is a hashtag",
-         "The token is a number",
-         "The token is a padding token"], 0,
+        ["The piece continues the previous token",
+         "The piece starts a new word in the text",
+         "The piece was a hashtag in the raw text",
+         "The piece is padding and can be ignored"], 0,
         "Compare 'playing' -> ['play', '##ing'].",
         "'##' marks a word-internal piece, so the tokenizer knows to glue it to the previous piece when decoding.",
         topic="wordpiece-unigram", level=1),
@@ -241,12 +574,12 @@ QUESTIONS = [
         "BERT-style WordPiece gives up on the WHOLE word if any part cannot be matched, so 'unafx' becomes a single [UNK]. Byte-level BPE never has this problem.",
         topic="wordpiece-unigram", level=4),
     mcq("BPE merges the most FREQUENT pair. What does WordPiece training pick instead?",
-        ["The pair with the highest score freq(ab) / (freq(a) * freq(b)), i.e. pairs that appear together more than chance",
-         "The rarest pair",
-         "The pair that makes the longest token",
-         "A random pair weighted by frequency"], 0,
-        "It is a likelihood-style score that divides by how common each part is.",
-        "Dividing by the parts' frequencies prefers pairs whose parts are mostly seen together, not pairs that are frequent only because their parts are everywhere.",
+        ["The pair with the highest freq(ab) / (freq(a) * freq(b))",
+         "The pair with the highest (freq(a) * freq(b)) / freq(ab)",
+         "The pair with the highest freq(a) + freq(b) - freq(ab)",
+         "The pair with the highest freq(ab) * len(a) * len(b)"], 0,
+        "It asks whether the two parts belong together, or are simply common everywhere.",
+        "It is a likelihood-style score. Dividing by the parts' frequencies prefers pairs that appear together more than chance would give, not pairs that are frequent only because their parts are everywhere.",
         topic="wordpiece-unigram", level=3),
     out('pairs = {"t+h": (40, 400, 300), "q+u": (5, 6, 10)}   # (pair, a, b) counts\nscore = {p: round(ab / (a * b), 4) for p, (ab, a, b) in pairs.items()}\nprint(score, max(score, key=score.get))',
         ["{'t+h': 0.0003, 'q+u': 0.0833} q+u", "{'t+h': 0.0003, 'q+u': 0.0833} t+h", "{'t+h': 40, 'q+u': 5} t+h", "{'t+h': 0.1, 'q+u': 0.5} q+u"], 0,
@@ -254,12 +587,12 @@ QUESTIONS = [
         "'q' is almost always followed by 'u', so the WordPiece score favours q+u even though t+h is 8x more frequent.",
         topic="wordpiece-unigram", level=3),
     mcq("In SentencePiece output like ['▁New', '▁Yor', 'k'], what does the '▁' symbol mean?",
-        ["A space came before this piece; SentencePiece treats the space as a normal symbol",
-         "The start of the whole document",
-         "A padding token",
-         "A capital letter follows"], 0,
+        ["A space came before this piece",
+         "The document starts at this piece",
+         "This piece is padding to be ignored",
+         "This piece starts with a capital"], 0,
         "SentencePiece does not split on spaces first.",
-        "SentencePiece replaces spaces with '▁' (U+2581) and tokenises the raw stream, so decoding is lossless: join the pieces and turn '▁' back into spaces.",
+        "SentencePiece treats the space as a normal symbol: it replaces spaces with '▁' (U+2581) and tokenises the raw stream. Decoding is lossless: join the pieces and turn '▁' back into spaces.",
         topic="wordpiece-unigram", level=2),
     out('pieces = ["▁New", "▁Yor", "k", "▁is", "▁big"]\nprint("".join(pieces).replace("▁", " ").strip())',
         ["New York is big", "NewYorkisbig", "New Yor k is big", "▁New▁York▁is▁big"], 0,
@@ -267,12 +600,12 @@ QUESTIONS = [
         "Because the space lives inside the tokens, decoding is just concatenation. This is why SentencePiece works for languages without spaces between words, such as Japanese.",
         topic="wordpiece-unigram", level=2),
     mcq("How does a Unigram tokenizer (used via SentencePiece in T5 and ALBERT) build its vocabulary?",
-        ["Starts with a big candidate vocabulary and repeatedly removes the pieces whose loss hurts the corpus likelihood least",
-         "Starts from characters and merges the most frequent pair",
-         "Uses only whole words seen more than once",
-         "Copies the vocabulary of BERT"], 0,
+        ["Starts with a large candidate list and prunes the least useful pieces",
+         "Starts with single characters and merges the most frequent pair",
+         "Starts with whole words and cuts the rarest ones into characters",
+         "Starts with an existing vocabulary and adds the words it is missing"], 0,
         "It goes in the opposite direction to BPE.",
-        "BPE grows bottom-up by merging; Unigram prunes top-down. It keeps a probability for every piece and picks segmentations by likelihood.",
+        "BPE grows bottom-up by merging; Unigram prunes top-down. It keeps a probability for every piece, repeatedly removes the pieces whose loss hurts the corpus likelihood least, and picks segmentations by likelihood.",
         topic="wordpiece-unigram", level=3),
     out('import math\np = {"hug": 0.1, "s": 0.05, "hu": 0.02, "gs": 0.01, "h": 0.03, "ug": 0.04}\nsegs = [["hu", "gs"], ["h", "ug", "s"], ["hug", "s"]]\nbest = max(segs, key=lambda s: math.prod(p[t] for t in s))\nprint(best)',
         ["['hug', 's']", "['hu', 'gs']", "['h', 'ug', 's']", "['hugs']"], 0,
@@ -284,12 +617,12 @@ QUESTIONS = [
        "SentencePiece is often confused with Unigram. It supports both: Llama 1 and 2 used SentencePiece BPE, while T5 used SentencePiece Unigram.",
        topic="wordpiece-unigram", level=3),
     mcq("Unigram tokenizers support 'subword regularisation'. What is it?",
-        ["During training, sample different valid segmentations of the same word so the model becomes robust to how text is split",
-         "Adding an L2 penalty to token embeddings",
-         "Removing rare sub-words from the vocabulary at inference time",
-         "Forcing every word to be one token"], 0,
-        "A Unigram model gives a probability to every possible split, not just the best one.",
-        "Because Unigram scores all segmentations, it can sample them, a kind of data augmentation. BPE-dropout is the BPE equivalent (randomly skipping merges).",
+        ["Training on different valid splits of the same word",
+         "Adding an L2 penalty to the vectors of rare sub-words",
+         "Dropping rare sub-words from the vocabulary over time",
+         "Limiting how many sub-words one word may split into"], 0,
+        "Regularisation often adds variation during training. What can vary here?",
+        "Because Unigram scores all segmentations, it can sample a different one each time a word is seen. This is a kind of data augmentation that makes the model robust to how text is split. BPE-dropout is the BPE equivalent (randomly skipping merges).",
         topic="wordpiece-unigram", level=4),
 
     # ------------------------------------------------------------------
@@ -314,12 +647,12 @@ QUESTIONS = [
        "Any character can fall back to its raw UTF-8 bytes, and all 256 bytes are in the vocabulary. GPT-2 has no unknown token.",
        topic="byte-level", level=2),
     mcq("In GPT-2's vocabulary file you see tokens like 'Ġthe'. What is 'Ġ'?",
-        ["A printable stand-in for the space byte, so ' the' (with leading space) is stored as 'Ġthe'",
-         "A marker for capital letters",
-         "The start-of-text token",
-         "A Greek letter used in many English words"], 0,
-        "GPT-2 maps raw bytes to visible characters so the vocab file is readable.",
-        "GPT-2 maps each byte to a printable Unicode character; the space byte becomes 'Ġ'. It plays the same role as SentencePiece's '▁'.",
+        ["A printable stand-in for the space byte",
+         "A marker that the next letter is a capital",
+         "A start-of-text token joined to the word",
+         "A placeholder for a byte that is not valid"], 0,
+        "Compare how 'the' is stored at the very start of a text.",
+        "GPT-2 maps each byte to a printable Unicode character, and the space byte becomes 'Ġ'. So ' the' with its leading space is stored as 'Ġthe'. It plays the same role as SentencePiece's '▁'.",
         topic="byte-level", level=3),
     out('b = "é".encode("utf-8")\nprint(list(b))\nprint(b[:1].decode("utf-8", errors="replace"))',
         ["[195, 169]\n\ufffd", "[233]\né", "[195, 169]\né", "UnicodeDecodeError"], 0,
@@ -331,16 +664,19 @@ QUESTIONS = [
     # vocab-size
     # ------------------------------------------------------------------
     mcq("What happens to typical sequence length when you make a BPE vocabulary bigger (more merges)?",
-        ["Sequences get shorter, because more text fits into each token",
-         "Sequences get longer",
-         "Sequence length does not change",
-         "Sequences become exactly one token per word"], 0,
-        "More merges = longer pieces available.",
+        ["It gets shorter, as each token covers more text",
+         "It gets longer, as there are more tokens to use",
+         "It stays the same, as the text has not changed",
+         "It reaches one token per word, whatever the text"], 0,
+        "What does each extra merge add to the set of pieces?",
         "A larger vocabulary has longer tokens, so the same text needs fewer of them. The cost is a bigger embedding matrix and more rarely-seen tokens.",
         topic="vocab-size", level=1),
     mcq("Roughly what vocabulary sizes do modern LLM tokenizers use?",
-        ["About 32,000 to 256,000 tokens", "About 256 tokens", "About 1,000 tokens", "About 10 million tokens"], 0,
-        "BERT ~30k, GPT-2 ~50k, Llama 3 ~128k.",
+        ["About 32,000 to 256,000 tokens",
+         "About 256 to 1,000 tokens",
+         "About 2,000 to 8,000 tokens",
+         "About 5 to 10 million tokens"], 0,
+        "Far more than an alphabet, far fewer than every word form on the web.",
         "BERT-base uses 30,522, GPT-2 50,257, GPT-4's cl100k about 100k, Llama 3 about 128k, and some multilingual models about 256k.",
         topic="vocab-size", level=2),
     out('vocab, d_model, bytes_per = 256_000, 4096, 2   # bf16\nprint(round(vocab * d_model * bytes_per / 1e9, 2), "GB")',
@@ -350,19 +686,19 @@ QUESTIONS = [
         topic="vocab-size", level=3),
     mcq("Which is NOT a cost of a very large vocabulary?",
         ["Longer sequences for the same text",
-         "A larger embedding matrix and output softmax",
-         "Many rare tokens that appear too few times to learn good embeddings",
-         "A slower final softmax over all tokens at every generation step"], 0,
+         "A larger embedding matrix to store",
+         "A slower softmax at every output step",
+         "Rare tokens with poorly trained vectors"], 0,
         "Three of these get worse as the vocabulary grows; one gets better.",
         "A bigger vocabulary SHORTENS sequences. The costs are memory, softmax compute over every token, and under-trained rare tokens.",
         topic="vocab-size", level=3),
     mcq("Why did tokenizers grow from ~32k (Llama 2) to ~128k (Llama 3) tokens?",
-        ["Better compression of text, especially code and non-English languages, so more fits in the context and generation is faster",
-         "Larger vocabularies remove the need for attention",
-         "Small vocabularies cannot encode emoji",
-         "GPUs require the vocabulary to be a power of 10"], 0,
-        "Fewer tokens per sentence means what for cost and context?",
-        "More tokens per merge budget means fewer tokens per document: cheaper inference and more effective context. The embedding table grows, but in a large model that is a small share of the parameters.",
+        ["To fit more text into each token, above all code and non-English text",
+         "To let the model use fewer attention layers for texts of equal length",
+         "To make emoji and rare symbols possible to encode for the first time",
+         "To shrink the embedding table, which takes most of a model's memory"], 0,
+        "What does a model pay for on every page it reads?",
+        "A larger vocabulary means fewer tokens per document: faster, cheaper generation and more text in the same context window. The embedding table grows, but in a large model that is a small share of the parameters. Byte fallback already let the smaller vocabulary encode emoji.",
         topic="vocab-size", level=4),
     tf("Model code often rounds the embedding table up (e.g. to a multiple of 64), so the embedding matrix can have MORE rows than the tokenizer has tokens.", True,
        "GPU matrix multiplies are fastest on nicely aligned shapes.",
@@ -373,11 +709,11 @@ QUESTIONS = [
     # special-tokens
     # ------------------------------------------------------------------
     mcq("What is the job of an EOS (end-of-sequence) token?",
-        ["It marks where a text ends, so the model can learn when to stop generating",
-         "It marks a spelling error",
-         "It is added between every word",
-         "It replaces unknown words"], 0,
-        "How does a chatbot know it has finished its answer?",
+        ["To mark where a text ends, so the model learns to stop",
+         "To mark where a sentence ends, so grammar can be checked",
+         "To mark where a word ends, so tokens can be joined again",
+         "To mark where the prompt ends, so the user's text is hidden"], 0,
+        "What would happen at generation time if no such token existed?",
         "During training every document ends with EOS. At generation time, producing EOS is the model's way of saying 'done', and the loop stops.",
         topic="special-tokens", level=1),
     fill("BERT puts the special token ____ at the very start of every input; its final vector is used for classification.", "[CLS]",
@@ -385,11 +721,11 @@ QUESTIONS = [
          "[CLS] goes first, [SEP] separates or ends segments: '[CLS] sentence A [SEP] sentence B [SEP]'.",
          topic="special-tokens", level=1),
     mcq("Match the special token to its job: [PAD]",
-        ["Fills shorter sequences so a batch has equal lengths",
-         "Marks an unknown word",
-         "Separates two sentences",
-         "Hides a word the model must guess"], 0,
-        "Think about stacking sequences of different lengths into one tensor.",
+        ["Fills short sequences so a batch has equal lengths",
+         "Stands in for a word missing from the vocabulary",
+         "Marks the border between two input sentences",
+         "Hides a word that the model must then predict"], 0,
+        "The attention mask tells the model to ignore this token.",
         "[PAD] is filler; the attention mask tells the model to ignore it. [UNK] = unknown, [SEP] = separator, [MASK] = the word to predict in masked language modelling.",
         topic="special-tokens", level=1),
     out('def bert_format(a, b):\n    return ["[CLS]"] + a.split() + ["[SEP]"] + b.split() + ["[SEP]"]\n\ntoks = bert_format("how are you", "fine thanks")\nprint(len(toks), toks.count("[SEP]"))',
@@ -398,11 +734,11 @@ QUESTIONS = [
         "5 words + [CLS] + 2 x [SEP] = 8 tokens. Special tokens count towards the length limit too.",
         topic="special-tokens", level=2),
     mcq("For a BERT sentence pair, what do 'token_type_ids' (segment IDs) tell the model?",
-        ["Which tokens belong to sentence A (0) and which to sentence B (1)",
-         "Which tokens are padding",
-         "Each token's part of speech",
-         "Which tokens are special tokens"], 0,
-        "BERT was trained on 'is sentence B the next sentence after A?'.",
+        ["Which tokens belong to sentence A and which to B",
+         "Which tokens are real text and which are padding",
+         "Which tokens are nouns, verbs or other word types",
+         "Which tokens are special and which are normal words"], 0,
+        "BERT's pre-training included a question about how two texts relate.",
         "Segment IDs add a learned 'A' or 'B' embedding to each token. Padding is the attention mask's job, not the segment IDs'.",
         topic="special-tokens", level=2),
     tf("If a user types the literal text '<|endoftext|>' into a chat app, a safe tokenizer setup encodes it as ordinary text, not as the real special token.", True,
@@ -411,12 +747,12 @@ QUESTIONS = [
        analogy="Treat special tokens like SQL keywords: user input must be escaped, never parsed as control syntax.",
        topic="special-tokens", level=3),
     mcq("GPT-2 has no dedicated pad token. What is the common workaround, and its risk?",
-        ["Set pad_token = eos_token; the risk is masking out the real EOS from the loss so the model never learns to stop",
-         "Use token id 0; there is no risk",
-         "Pad with spaces; the risk is longer sequences",
-         "Skip batching entirely"], 0,
-        "If PAD and EOS share one id, a rule like 'ignore every pad id' hits both.",
-        "Reusing EOS as PAD is fine as long as the attention mask, not the token id, decides what is padding. Masking by id also hides the genuine EOS.",
+        ["Reuse EOS as PAD; the real EOS may get masked out of the loss",
+         "Reuse token ID 0 as PAD; that ID may be missing from the vocabulary",
+         "Reuse [MASK] as PAD; the model may try to fill in the blanks",
+         "Reuse the space as PAD; the tokenizer may strip out real spaces"], 0,
+        "One ID now does two jobs. When could that cause trouble in training?",
+        "Reusing EOS as PAD (pad_token = eos_token) is fine as long as the attention mask, not the token id, decides what is padding. Masking the loss by id also hides the genuine EOS, so the model never learns to stop.",
         topic="special-tokens", level=3),
     out('EOS = PAD = 2\nids = [5, 9, 7, EOS, PAD, PAD]\nlabels = [-100 if t == PAD else t for t in ids]\nprint(labels)',
         ["[5, 9, 7, -100, -100, -100]", "[5, 9, 7, 2, -100, -100]", "[5, 9, 7, 2, 2, 2]", "[-100, -100, -100, 2, 2, 2]"], 0,
@@ -428,7 +764,10 @@ QUESTIONS = [
     # ids-embedding
     # ------------------------------------------------------------------
     mcq("After tokenisation, what does the model actually receive?",
-        ["A list of integer token IDs", "The raw string", "A list of words", "An image of the text"], 0,
+        ["A list of integer token IDs",
+         "A list of the word strings",
+         "A list of letter counts",
+         "The raw text as one string"], 0,
         "Neural networks need numbers.",
         "Each token is mapped to its index in the vocabulary. The model's first layer turns each ID into a vector.",
         topic="ids-embedding", level=1),
@@ -470,31 +809,31 @@ QUESTIONS = [
         "GPT-2 small has about 38.6M of its 124M parameters in the token embedding table. GPT-2 reuses the same matrix for the output layer (weight tying), saving another 38.6M.",
         topic="ids-embedding", level=3),
     mcq("What is 'weight tying' between the input embedding and the output layer of a language model?",
-        ["Using the same vocab x d matrix to embed input tokens and to score every token at the output",
-         "Freezing the embedding matrix during training",
-         "Sharing embeddings between two different tokenizers",
-         "Rounding the weights to integers"], 0,
+        ["Using one matrix both to embed input tokens and to score output tokens",
+         "Using one matrix for all layers, so every layer has the same weights",
+         "Using one embedding row for all the tokens that have similar meanings",
+         "Using one frozen matrix for the inputs while the output layer trains"], 0,
         "The output layer maps d -> vocab; the embedding maps vocab -> d.",
-        "The output projection is the transpose of the embedding matrix. Tying saves parameters and links the 'meaning of token t' on the input and output sides.",
+        "The output projection is the transpose of the vocab x d embedding matrix. Tying saves parameters and links the 'meaning of token t' on the input and output sides.",
         topic="ids-embedding", level=4),
     mcq("You add 5 new special tokens to a pretrained tokenizer and call model.resize_token_embeddings(len(tokenizer)). What are the new tokens' embeddings before fine-tuning?",
-        ["Freshly initialised vectors the model has never learned; they mean nothing until you train on data that uses them",
-         "Copies of the [UNK] embedding",
-         "Automatically computed from the token's spelling",
-         "The average of all existing embeddings, guaranteed to be meaningful"], 0,
+        ["New vectors that carry no learned meaning for those tokens",
+         "Copies of the [UNK] vector, which stands for unknown words",
+         "Vectors worked out from the spelling of each new token",
+         "Copies of the vectors of the most similar existing tokens"], 0,
         "Resizing adds rows; where do their values come from?",
-        "New rows start random (some libraries now default to the mean of the old rows, which is a better start but still carries no specific meaning). Without fine-tuning on examples, the model cannot use them.",
+        "New rows start random (some libraries now default to the mean of the old rows, which is a better start but still carries no specific meaning). Until you fine-tune on examples that use them, the model cannot use them.",
         topic="ids-embedding", level=4),
 
     # ------------------------------------------------------------------
     # padding-masks
     # ------------------------------------------------------------------
     mcq("Why do we pad sequences in a batch?",
-        ["A batch is one rectangular tensor, so shorter sequences are filled up to the longest one",
-         "Padding makes the model more accurate",
-         "Padding hides private data",
-         "The tokenizer requires every text to be exactly 512 tokens"], 0,
-        "A NumPy array cannot have rows of different lengths.",
+        ["A batch is one rectangular tensor, so rows need equal length",
+         "A model gets more accurate when its inputs are longer",
+         "A tokenizer can only return texts of exactly 512 tokens",
+         "An attention mask can only be built from filler tokens"], 0,
+        "What does stacking several texts into one array require?",
         "Batching needs equal lengths; padding adds filler tokens and an attention mask marks them as 'ignore'.",
         topic="padding-masks", level=1),
     out('batch = [[5, 8, 2], [7, 2]]\nPAD = 0\nL = max(len(s) for s in batch)\nids = [s + [PAD] * (L - len(s)) for s in batch]\nmask = [[1] * len(s) + [0] * (L - len(s)) for s in batch]\nprint(ids, mask)',
@@ -515,11 +854,11 @@ QUESTIONS = [
         "Truncation must leave space for special tokens: 6 - 2 = 4 content tokens. Truncation silently drops text, so check how much you lose.",
         topic="padding-masks", level=2),
     mcq("You batch prompts for a decoder-only LLM (like GPT) to generate continuations. Which padding side is correct and why?",
-        ["Left padding, so every prompt's last real token sits at the end and new tokens follow directly from it",
-         "Right padding, because text is read left to right",
-         "No padding; decoder models reject batches",
-         "Either side; it never matters for generation"], 0,
-        "The model generates the next token after the LAST position in the row.",
+        ["Left, so new tokens follow directly from the last real token",
+         "Right, so new tokens can take the place of the pad tokens",
+         "Either, because pad tokens don't take up positions in the batch",
+         "Neither, because decoders can only take one prompt at a time"], 0,
+        "Where in each row does the model write its next token?",
         "With right padding the model would continue after pad tokens. Left padding puts the real text flush against the generation point. (For training or encoders, right padding is fine.)",
         diagram="""
  right pad:  [Hi  there PAD PAD] -> next token after PAD (bad)
@@ -532,20 +871,20 @@ QUESTIONS = [
         "Left padding keeps every row's last element a real token, which is the position a decoder predicts from.",
         topic="padding-masks", level=3),
     mcq("Your training data has lengths from 20 to 2000 tokens. Padding every batch to the global max of 2000 wastes a lot of compute. What is the standard fix?",
-        ["Dynamic padding (pad each batch to its own longest item), often with length-bucketing so similar lengths share a batch",
-         "Truncate everything to 20 tokens",
-         "Remove the attention mask",
-         "Use a larger vocabulary"], 0,
+        ["Pad each batch to its own longest item, so that less padding is needed",
+         "Cut every example to 20 tokens, so that no padding is needed",
+         "Remove the attention mask, so that the padding is not wasted",
+         "Enlarge the vocabulary, so that long examples become shorter"], 0,
         "Most of the compute in a padded batch goes to tokens that are ignored.",
-        "Pad per batch, not per dataset, and group similar lengths together. Some setups 'pack' several short examples into one sequence instead, which needs care so examples do not attend to each other.",
+        "This is dynamic padding with length bucketing: pad per batch, not per dataset, and put similar lengths together. Some setups 'pack' several short examples into one sequence instead, which needs care so examples do not attend to each other.",
         topic="padding-masks", level=3),
     mcq("You mean-pool BERT token vectors to get a sentence vector but forget to use the attention mask. What goes wrong?",
-        ["Padding vectors are averaged in, so the same sentence gets a different vector depending on how much padding its batch had",
-         "Nothing; padding vectors are always exactly zero",
-         "The model raises an error",
-         "Only [CLS] is used"], 0,
+        ["The sentence vector changes with the amount of padding in its batch",
+         "The sentence vector is unchanged, since pad positions output zeros",
+         "The sentence vector uses only [CLS], so the other words are lost",
+         "The sentence vector gets longer, so shapes differ between batches"], 0,
         "Are the hidden states at pad positions zero?",
-        "Pad positions still produce non-zero hidden states. Without masking, embeddings depend on the batch composition: a subtle, non-deterministic-looking bug.",
+        "Pad positions still produce non-zero hidden states, and they get averaged in. Without masking, embeddings depend on the batch composition: a subtle, non-deterministic-looking bug.",
         topic="padding-masks", level=4),
 
     # ------------------------------------------------------------------
@@ -566,19 +905,19 @@ QUESTIONS = [
         "1500 x 3 + 500 x 15 = 12,000 per million -> $0.012 per request -> $12 per 1000. Output tokens often dominate cost even when they are fewer.",
         topic="cost-quirks", level=2),
     mcq("Why do LLMs often miscount letters, e.g. 'How many r's are in strawberry?'",
-        ["The model sees a few sub-word tokens like 'str' + 'aw' + 'berry', not individual letters",
-         "The model has no memory",
-         "The word is not in the vocabulary",
-         "The model always rounds numbers down"], 0,
+        ["The model sees sub-word tokens, not separate letters",
+         "The model sees only the first letters of a long word",
+         "The model sees the word as <unk> when it is uncommon",
+         "The model sees repeated letters merged into a single one"], 0,
         "What does the model actually receive as input?",
-        "Characters are hidden inside tokens. The model must have memorised each token's spelling to count letters; asking it to spell the word first or to use code helps.",
+        "Characters are hidden inside tokens: 'strawberry' may arrive as 'str' + 'aw' + 'berry'. The model must have memorised each token's spelling to count letters; asking it to spell the word first or to use code helps.",
         topic="cost-quirks", level=2),
     mcq("In GPT-style tokenizers, 'hello' at the start of a text and ' hello' in the middle of a sentence usually become...",
-        ["Different tokens with different IDs, because the leading space is part of the token",
-         "The same token, since spaces are removed",
-         "Two tokens each: a space and 'hello'",
-         "An <unk> token"], 0,
-        "Look again at 'Ġthe' in GPT-2's vocabulary.",
+        ["Different tokens, because the space is part of the second",
+         "The same token, because spaces are removed before the lookup",
+         "The same token, because position is added in a later layer",
+         "Different tokens, because sentence position changes the ID"], 0,
+        "Are spaces thrown away before the text is split into tokens?",
         "Most words exist in two versions: with and without a leading space (and often capitalised versions too). A prompt that ends in a trailing space can therefore push the model towards odd continuations.",
         topic="cost-quirks", level=2),
     tf("The same sentence translated into Hindi or Tamil usually costs MORE tokens than in English with a typical LLM tokenizer.", True,
@@ -596,40 +935,40 @@ QUESTIONS = [
         "A simplified GPT-2 pre-tokenisation regex: words carry their leading space (' world'), punctuation is split off. BPE merges then run inside each chunk.",
         topic="cost-quirks", level=3),
     mcq("Why do some tokenizers (e.g. Llama 1/2) split every number into single digits?",
-        ["So that every number is built from the same 10 digit tokens, making arithmetic patterns consistent",
-         "To save vocabulary space for emoji",
-         "Because digits are not valid UTF-8",
-         "To make numbers cost fewer tokens"], 0,
-        "Compare '1234' as one random token versus '1' '2' '3' '4'.",
+        ["So that every number is built from the same ten tokens",
+         "So that every number takes up fewer tokens than before",
+         "So that every number gets an embedding vector of its own",
+         "So that digits can be stored as valid UTF-8 characters"], 0,
+        "How might a tokenizer built on frequency treat 1234 and 1235?",
         "If numbers merge arbitrarily ('1234' as one token, '1235' as two), the model sees inconsistent patterns. Digit-splitting costs more tokens but helps arithmetic.",
         topic="cost-quirks", level=3),
     mcq("'Glitch tokens' like ' SolidGoldMagikarp' made early GPT models behave strangely. What was the cause?",
-        ["The token existed in the tokenizer's training data but almost never appeared in the model's training data, so its embedding stayed nearly untrained",
-         "The token was longer than the context window",
-         "The token contained invalid UTF-8",
-         "The token was a special control token"], 0,
+        ["The model rarely saw it in training, so its embedding stayed near random",
+         "The model saw it too often in training, so its embedding grew too large",
+         "It was longer than the context window, so the input was cut in the middle",
+         "It was reserved as a control token, so typing it switched the model's mode"], 0,
         "The tokenizer and the model were trained on different datasets.",
-        "A token that is in the vocabulary but rare in the model's training data gets almost no gradient updates. Its embedding is close to its random start, and the model's output becomes unpredictable when it sees it.",
+        "The token was common in the text used to train the tokenizer but rare in the model's own training data, so it got almost no gradient updates. Its embedding is close to its random start, and the model's output becomes unpredictable when it sees it.",
         topic="cost-quirks", level=4),
     mcq("A prompt ends with 'The answer is ' (trailing space) and output quality drops. What is the most likely tokenizer reason?",
-        ["Words normally carry their own leading space, so a lone space token is rare before a word and pushes the model off-distribution",
-         "Trailing spaces are removed before tokenisation",
-         "Spaces cost more than other tokens",
-         "The space becomes an EOS token"], 0,
-        "In training data, would ' 42' usually be one token or a space token followed by '42'?",
-        "In training text, the space usually belongs to the next token (' 42'). Ending a prompt with a bare space forces an unusual split. This 'token healing' issue is why some libraries back up one token before generating.",
+        ["A lone space token before a word is rare in the training text",
+         "A trailing space is removed, so the last word is cut off too",
+         "A trailing space is read as EOS, so the model wants to stop",
+         "A lone space becomes <unk>, so the model loses the question"], 0,
+        "How would ' 42' usually be split in the training text?",
+        "In training text, the space usually belongs to the next token (' 42'). Ending a prompt with a bare space forces an unusual split and pushes the model off-distribution. This is why some libraries use 'token healing': they back up one token before generating.",
         topic="cost-quirks", level=4),
 
     # ------------------------------------------------------------------
     # templates-mismatch
     # ------------------------------------------------------------------
     mcq("What is a chat template?",
-        ["The exact text format (with special tokens) that turns a list of {role, content} messages into one string the model was trained on",
-         "A pre-written answer the model copies",
-         "A CSS theme for chat apps",
-         "A list of banned words"], 0,
-        "The model only sees one long token sequence, not JSON.",
-        "Each chat model was fine-tuned with a specific format, e.g. '<|im_start|>user\\nHi<|im_end|>'. The template reproduces that format exactly.",
+        ["The format that turns role-tagged messages into one training-style string",
+         "The set of ready-made answers that the model copies for common questions",
+         "The list of rules that decides which user messages are safe to answer",
+         "The layout that decides how message bubbles are drawn on the screen"], 0,
+        "How does a list of messages reach a model that reads only tokens?",
+        "Each chat model was fine-tuned with a specific format, including special tokens, e.g. '<|im_start|>user\\nHi<|im_end|>'. The template turns a list of {role, content} messages into exactly that format.",
         topic="templates-mismatch", level=1),
     out('msgs = [{"role": "system", "content": "Be brief."},\n        {"role": "user", "content": "Hi"}]\ns = "".join(f"<|im_start|>{m[\'role\']}\\n{m[\'content\']}<|im_end|>\\n" for m in msgs)\ns += "<|im_start|>assistant\\n"      # generation prompt\nprint(s.count("<|im_start|>"), s.endswith("assistant\\n"))',
         ["3 True", "2 True", "2 False", "3 False"], 0,
@@ -637,10 +976,10 @@ QUESTIONS = [
         "The final '<|im_start|>assistant\\n' is the 'generation prompt' (add_generation_prompt=True). It tells the model it is now the assistant's turn to speak.",
         topic="templates-mismatch", level=2),
     mcq("You call a chat model with a plain prompt string instead of applying its chat template. What is the typical symptom?",
-        ["Worse, rambling answers, or the model continuing your text as if it were a document, because the input does not look like its fine-tuning data",
-         "An immediate error from the model",
-         "Exactly the same answers",
-         "The model answers in a different language"], 0,
+        ["It rambles or continues your text like a document",
+         "It raises an error, as the role markers are missing",
+         "It gives the same answer, as the words are the same",
+         "It answers in another language than the one you used"], 0,
         "The model learned to follow the format it was trained on.",
         "Chat models are trained on templated conversations. Without the role markers they act more like a base model doing autocomplete.",
         topic="templates-mismatch", level=2),
@@ -654,37 +993,37 @@ QUESTIONS = [
         "The double-BOS bug: the template text already starts with <s>, then encoding with add_special_tokens=True adds another. Quality drops quietly. Tokenise template output with add_special_tokens=False.",
         topic="templates-mismatch", level=3),
     mcq("You fine-tune with one chat format and serve with a different one (e.g. a different system-prompt layout). What usually happens?",
-        ["The model works but noticeably worse, since the serving input no longer matches the training distribution",
-         "The server throws a template error",
-         "Nothing; models ignore formatting",
-         "The model output becomes identical to the base model"], 0,
+        ["It still answers, but noticeably worse than it should",
+         "It stops with a template error on the very first request",
+         "It answers equally well, as formatting tokens are ignored",
+         "It goes back to giving exactly the base model's answers"], 0,
         "Fine-tuning teaches patterns of tokens, including the formatting tokens.",
         "Train/serve skew: the same bug class as a feature pipeline that differs between training and production. Keep one template and test it end-to-end.",
         analogy="Like a client and server disagreeing on the API schema: requests still arrive but are misread.",
         topic="templates-mismatch", level=3),
     mcq("You load model A's weights but accidentally use model B's tokenizer (same vocabulary size). What happens?",
-        ["It runs without errors but outputs garbage, because each ID now points to a different token than the model learned",
-         "It raises a shape error immediately",
-         "It works fine because the sizes match",
-         "The tokenizer converts itself automatically"], 0,
-        "IDs are just row numbers. Does row 1234 mean the same thing in both vocabularies?",
+        ["It runs but outputs garbage, as each ID now means another token",
+         "It fails with a shape error, as the embedding rows don't match",
+         "It works normally, as the two vocabularies have the same size",
+         "It runs but more slowly, as each ID is converted on the way in"], 0,
+        "What does the model use an ID for?",
         "The silent failure is the worst kind: shapes match, so nothing crashes. Always load the tokenizer from the same checkpoint as the model.",
         analogy="Like reading a database dump with the wrong schema: every column is filled, but with the wrong data.",
         topic="templates-mismatch", level=3),
     mcq("While fine-tuning a chat model you set labels = input_ids for the whole templated conversation. What subtle problem does this cause?",
-        ["The model is also trained to predict the user's messages and the system prompt, not just the assistant's replies",
-         "The loss cannot be computed",
-         "Padding is ignored automatically, so nothing is wrong",
-         "The template tokens are removed"], 0,
-        "Which parts of the conversation do you want the model to learn to write?",
+        ["The model also learns to write the user and system messages",
+         "The model can't compute a loss, as the inputs equal the labels",
+         "The model learns only from the last message of each conversation",
+         "The model never sees the template tokens, so it can't use them"], 0,
+        "Which tokens now count towards the loss?",
         "The usual fix is to set the labels to -100 for every non-assistant token ('train on completions only'). Otherwise capacity is spent imitating users, and the model can learn to write user turns itself.",
         topic="templates-mismatch", level=4),
     mcq("A fine-tuned model never stops generating at inference. The chat template ends assistant turns with '<|im_end|>', but generation is configured to stop on '</s>'. What is the fix?",
-        ["Make the stop/EOS token in the generation config match the turn-ending token the model was trained to emit",
-         "Increase max_new_tokens",
-         "Lower the temperature",
-         "Add more padding"], 0,
-        "The model emits the end marker it learned; the loop is waiting for a different one.",
+        ["Set the stop token to the one that ends the model's turns",
+         "Raise max_new_tokens so the model has room to finish",
+         "Lower the temperature so the model picks EOS more often",
+         "Add padding after each prompt so the model sees an end"], 0,
+        "Compare what the model emits with what the loop checks for.",
         "A stop-token mismatch: the model correctly outputs <|im_end|>, but the loop only stops on </s>, so it keeps generating the next fake turn. Set eos_token_id (or a list of stop IDs) to match the template.",
         topic="templates-mismatch", level=4),
     tf("Counting tokens with one model's tokenizer gives an exact cost estimate for a different provider's model.", False,
@@ -718,12 +1057,12 @@ print(ids, " ".join(inv[i] for i in ids))""",
         question="A word-level encode/decode round trip. What does this print?",
         topic="tokenizer-code", level=3),
     mcq("A modern tokenizer library runs four stages. In which order?",
-        ["Normalise -> pre-tokenise -> model (BPE/WordPiece/Unigram) -> post-process (add special tokens)",
+        ["Normalise -> pre-tokenise -> model -> post-process",
          "Pre-tokenise -> model -> normalise -> post-process",
          "Model -> normalise -> pre-tokenise -> post-process",
          "Post-process -> normalise -> model -> pre-tokenise"], 0,
-        "Clean the string first; add [CLS]/[SEP] last.",
-        "Normalisation (Unicode NFKC, lowercasing for uncased models) cleans the raw string. Pre-tokenisation splits it into word-like chunks so merges never cross them. The model stage applies the learned merges or vocabulary. Post-processing adds special tokens. When a tokenizer misbehaves, inspect each stage's output separately, like bisecting a bug.",
+        "Where would lowercasing belong, and where would adding [CLS] belong?",
+        "Normalisation (Unicode NFKC, lowercasing for uncased models) cleans the raw string. Pre-tokenisation splits it into word-like chunks so merges never cross them. The model stage applies the learned merges or vocabulary (BPE, WordPiece or Unigram). Post-processing adds special tokens. When a tokenizer misbehaves, inspect each stage's output separately, like bisecting a bug.",
         diagram="""
  "Héllo world"
    | normalise     -> "héllo world"
@@ -755,21 +1094,21 @@ print(repr(streamed), repr(decode([1, 2, 3])))""",
         question="Streaming output by decoding each token on its own. What does this print?",
         topic="tokenizer-code", level=4),
     mcq("Your legal corpus tokenizes poorly with a pretrained model's tokenizer. A teammate trains a brand-new BPE tokenizer on the legal text (same vocabulary size) and keeps fine-tuning the same pretrained model with it. What happens?",
-        ["Almost every ID now means a different string, so the pretrained embeddings no longer match and most pretraining is wasted; add domain tokens to the existing tokenizer and resize instead",
-         "It works well, because the vocabulary size is unchanged",
-         "The model automatically remaps old IDs to the new tokens",
-         "Only the rare legal words are affected; common words keep their IDs"], 0,
-        "Embedding row 4000 was learned for one specific string.",
+        ["Most IDs now mean other strings, so most of the pretraining is wasted",
+         "Most IDs keep their meaning, so only the rare legal words are affected",
+         "The IDs are remapped on loading, so the model keeps what it has learned",
+         "The IDs fit the same table, so the model improves on legal text at once"], 0,
+        "What is each row of the embedding table tied to?",
         "The embedding table is keyed by ID. A new tokenizer reassigns IDs, so every row now belongs to the wrong token: no crash, but you have thrown away what the model knew. Safe options: add a few hundred domain tokens (new rows, resize, train them), or accept the old splits. Swapping tokenizers is only done with expensive embedding-transfer tricks and continued pretraining.",
         analogy="Like re-numbering every primary key in a database but keeping the old foreign keys.",
         topic="tokenizer-code", level=4),
     mcq("Your fine-tuning GPU sits at 30% utilisation. Profiling shows the time goes to tokenizing each example in a Python loop inside the Dataset's __getitem__. What is the best fix?",
-        ["Tokenize the whole dataset once, in batches, with a fast (Rust-backed) tokenizer, and cache the token IDs",
-         "Buy a bigger GPU",
-         "Use a smaller vocabulary so tokenizing is faster",
-         "Lower the learning rate"], 0,
-        "The tokenizer is fixed; its output never changes between epochs.",
-        "Tokenization is deterministic, so redoing it every epoch is pure waste. Pre-tokenize once (e.g. a batched map over the dataset), store the IDs, and let the data loader only pad and collate. A bigger GPU would idle even more.",
+        ["Tokenize the dataset once in batches and cache the token IDs",
+         "Move to a bigger GPU that finishes each training step sooner",
+         "Pick a smaller vocabulary so that each lookup takes less time",
+         "Lower the batch size so that fewer examples wait in the queue"], 0,
+        "Does the result of this work differ from one epoch to the next?",
+        "Tokenization is deterministic, so redoing it every epoch is pure waste. Pre-tokenize once with a fast (Rust-backed) tokenizer, e.g. a batched map over the dataset, store the IDs, and let the data loader only pad and collate. A bigger GPU would idle even more.",
         analogy="Like compiling assets at build time instead of on every request.",
         topic="tokenizer-code", level=3),
     out("""import unicodedata
@@ -794,7 +1133,7 @@ print(n, len(s), len(n))""",
        topic="context-budget", level=1),
     mcq("A model has an 8,192-token window. Your system prompt is 600 tokens, the user question 300, and you reserve 1,024 tokens for the answer. How many tokens of chat history can you include?",
         ["6,268", "7,292", "8,192", "5,244"], 0,
-        "Subtract everything that must fit, including the reply, exactly once.",
+        "What else has to share the window with the history?",
         "8,192 - 600 - 300 - 1,024 = 6,268. Forgetting the reply reserve gives 7,292, and the answer then gets truncated. This budget is computed with the real tokenizer on every request; trim the oldest history to fit.",
         diagram="""
  |<------------------ 8,192 tokens ------------------>|
@@ -825,18 +1164,18 @@ print(chunks)""",
         question="Sliding-window chunking of token IDs with overlap. What does this print?",
         topic="context-budget", level=3),
     mcq("You split documents into 2,000-character chunks for an embedding model with a 512-token limit. English chunks retrieve well, but Japanese text and source code retrieve badly. What is the most likely cause?",
-        ["Those chunks are well over 512 tokens, so the encoder silently truncates them and their tails are never embedded; chunk by token count with the model's own tokenizer",
-         "Embedding models cannot handle Japanese at all",
-         "Character chunks are always shorter in tokens for non-English text",
-         "The vector database rejects long chunks"], 0,
+        ["Those chunks exceed 512 tokens, so their tails are cut off unseen",
+         "Those chunks are under 512 tokens, so they hold too little content",
+         "Those chunks are rejected by the vector store for being too long",
+         "Those chunks contain no spaces, so the encoder returns empty vectors"], 0,
         "Characters per token is about 4 for English. Is it the same for Japanese or code?",
-        "Japanese and code use far more tokens per character, so a 2,000-character chunk can be 1,000+ tokens. Most embedding pipelines truncate without warning, so half the chunk is invisible to search. Budget chunks in tokens, not characters or words.",
+        "Japanese and code use more tokens per character than English prose, so a 2,000-character chunk can be 1,000+ tokens. Most embedding pipelines truncate without warning, so half the chunk is invisible to search. Budget chunks in tokens, using the embedding model's own tokenizer, not in characters or words.",
         topic="context-budget", level=3),
     mcq("A chat app's history no longer fits the window. Which truncation strategy is usually right?",
-        ["Keep the system prompt and the newest turns; drop or summarise the oldest turns (truncate the history from the left)",
-         "Cut from the end (right truncation) so the oldest context is kept",
-         "Drop the system prompt first, because it never changes",
-         "Shorten every message to its first 10 tokens"], 0,
+        ["Keep the system prompt and newest turns; drop or summarise the oldest",
+         "Keep the system prompt and oldest turns; drop or summarise the newest",
+         "Keep all of the turns; drop the system prompt, which never changes",
+         "Keep all of the turns; cut every message down to its first ten tokens"], 0,
         "Which part of the history does the next reply depend on most?",
         "The latest turns hold the current question and context; the system prompt holds the rules. Default right truncation would cut off the newest message, the very thing the user just asked. Tokenizers expose this as truncation_side='left'; chat frameworks usually drop or summarise whole old turns.",
         topic="context-budget", level=3),
@@ -845,12 +1184,12 @@ print(chunks)""",
          "Starts are 0, 224, 448, 672 and 896, so 5 chunks, the last one 104 tokens long. You embed 4 x 256 + 104 = 1,128 tokens for 1,000 tokens of text: overlap is a real storage and cost overhead (about 13% here) traded for not cutting facts in half.",
          topic="context-budget", level=3),
     mcq("Extractive QA over a 3,000-token document with a 512-token encoder. You split the document into non-overlapping 512-token windows. Accuracy drops for answers near window edges. What is the standard fix?",
-        ["Use overlapping windows (a stride, e.g. doc_stride=128) so every answer span lies fully inside some window, then take the best-scoring span across windows",
-         "Raise max_length to 3,000 tokens; the encoder will adapt",
-         "Drop the windows that contain no answer from inference",
-         "Use left truncation"], 0,
+        ["Overlap the windows, then take the best-scoring span across them",
+         "Raise the maximum length to 3,000 and feed the document in one go",
+         "Shrink the windows to 128 tokens, so that each has fewer edges",
+         "Truncate from the left, so that the end of the document is kept"], 0,
         "An answer cut in half by a boundary cannot be extracted from either half.",
-        "With hard boundaries, an answer that straddles a cut exists in no single window. Overlapping windows (return_overflowing_tokens with stride in Hugging Face) guarantee each short span appears whole somewhere. The model's position limit is fixed by pretraining, so simply raising max_length fails.",
+        "With hard boundaries, an answer that straddles a cut exists in no single window. Overlapping windows (return_overflowing_tokens with a stride such as 128 in Hugging Face) make sure each short span appears whole somewhere. The model's position limit is fixed by pretraining, so simply raising max_length fails.",
         diagram="""
  no overlap: [....win1....][....win2....]
                        answer^^^^  <- split
@@ -867,11 +1206,11 @@ print(per_token, per_token * 8192 / 2**30)""",
         question="KV-cache memory for one 8,192-token sequence. What does this print?",
         topic="context-budget", level=4),
     mcq("Your provider offers prompt (prefix) caching. You put the current timestamp on the first line of a 3,000-token system prompt that is otherwise identical on every call. What happens?",
-        ["Almost every request misses the cache, because caching reuses an identical token prefix and the timestamp changes it at the start; put static content first and variable content last",
-         "The cache ignores timestamps automatically",
-         "Only the timestamp's tokens are recomputed",
-         "Caching works the same; order inside the prompt does not matter"], 0,
-        "A prefix cache is keyed on the tokens from position 0 up to the first difference.",
+        ["Almost every call misses the cache, as the prefix differs from the start",
+         "Almost every call hits the cache, as only one line of the prompt differs",
+         "Only the first line is recomputed, as the cache skips over changed tokens",
+         "Only the first call is cached, as later ones reuse its old timestamp"], 0,
+        "How much of the prompt, counted from its first token, is identical in two calls?",
         "Prefix caching stores the KV cache for a token prefix. Any change at position k invalidates everything after k. A timestamp at the top means no shared prefix at all, so you pay full price and latency every time. Order prompts as: fixed instructions, then tools and examples, then per-request data.",
         analogy="Like adding ?t=<now> to a CDN URL: every request becomes a cache miss.",
         topic="context-budget", level=4),
@@ -888,12 +1227,12 @@ print(a == b, len(a), len(b), len(b.encode("utf-8")))""",
         question="Two visually identical strings. What does this print?",
         topic="byte-level", level=3),
     mcq("Some SentencePiece tokenizers contain 256 tokens named like '<0xE2>' or '<0x9C>'. What are they for?",
-        ["Byte fallback: a character missing from the vocabulary is encoded as its UTF-8 bytes with these tokens instead of becoming <unk>",
-         "They are hexadecimal IDs of the special tokens",
-         "They pad sequences to a multiple of 256",
-         "They represent the numbers 0 to 255 for arithmetic"], 0,
-        "What happens to a rare emoji that has no piece of its own?",
-        "Byte fallback gives a character-level SentencePiece model the 'never unknown' guarantee of byte-level BPE. A rare 4-byte emoji costs 4 tokens instead of collapsing to <unk>. Consequence: rare scripts are representable but expensive, and decoding a single byte token alone gives a broken character.",
+        ["To spell a character missing from the vocabulary as its UTF-8 bytes",
+         "To hold the special tokens, whose IDs are written in hexadecimal",
+         "To pad sequences, so that their length is a multiple of 256 tokens",
+         "To store the numbers 0 to 255, so that arithmetic needs one token"], 0,
+        "What kind of value runs from 0x00 to 0xFF?",
+        "This is byte fallback. It gives a character-level SentencePiece model the 'never unknown' guarantee of byte-level BPE. A rare 4-byte emoji costs 4 byte tokens instead of collapsing to <unk>. Consequence: rare scripts are representable but expensive, and decoding a single byte token alone gives a broken character.",
         topic="byte-level", level=4),
     out("""import codecs
 data = "é!".encode("utf-8")
@@ -910,9 +1249,12 @@ print([dec.decode(data[i:i + 1]) for i in range(len(data))])""",
         question="Decoding a UTF-8 stream one byte at a time. What does this print?",
         topic="byte-level", level=4),
     mcq("Training with batch 8, sequence length 4,096 and a 128k-token vocabulary, roughly how big is the fp32 logits tensor (batch x seq x vocab x 4 bytes) alone?",
-        ["About 16 GB", "About 1.6 GB", "About 160 MB", "About 160 GB"], 0,
-        "8 x 4,096 x 128,000 x 4.",
-        "8 x 4,096 x 128,256 x 4 bytes is about 16.8e9 bytes (15.7 GiB), often more than the activations of the rest of the model. That is why big-vocabulary training computes the loss in chunks or with fused cross-entropy kernels. A big vocabulary costs output-layer memory, not just embedding rows.",
+        ["About 17 GB",
+         "About 1.7 GB",
+         "About 170 MB",
+         "About 170 GB"], 0,
+        "Multiply the four numbers, then convert: 10⁹ bytes is about 1 GB.",
+        "8 x 4,096 x 128,000 x 4 bytes is about 16.8e9 bytes (15.6 GiB), many times the size of one layer's hidden states. That is why big-vocabulary training often computes the loss in chunks or with fused cross-entropy kernels. A big vocabulary costs output-layer memory, not just embedding rows.",
         topic="vocab-size", level=3),
     tf("Doubling a BPE vocabulary (e.g. 64k to 128k merges) roughly halves the number of tokens per text.", False,
        "Which merges are added last: frequent pairs or rare ones?",
@@ -940,12 +1282,12 @@ print(len(a), len(b))""",
         question="'longest_first' truncation of a sentence pair to max_length 12. What does this print?",
         topic="special-tokens", level=3),
     mcq("A model was trained with a BOS token at the start of every sequence. You score sentences by log-probability but tokenize with add_special_tokens=False. What is the effect?",
-        ["Scores get systematically worse and noisier, because the first real token is predicted with no BOS 'anchor' the model always had in training",
-         "Nothing; BOS carries no information",
-         "The model raises an error",
-         "Scores improve because the sequence is shorter"], 0,
-        "Has the model ever seen a sequence that did not start with BOS?",
-        "Many models use BOS as an attention 'sink' and as the context for the first token. Removing it puts every input slightly out of distribution, which shows up as worse perplexity and odd rankings. Match the training format exactly: same special tokens, same template.",
+        ["Scores get less reliable, as the first token lacks its usual context",
+         "Scores stay the same, as BOS stands for no word and adds no information",
+         "Scores get more reliable, as no attention is spent on an empty token",
+         "Scores can't be computed, as the model raises an error without a BOS"], 0,
+        "In training, what did the model see before the first word?",
+        "Many models use BOS as an attention 'sink' and as the context for the first token. Without it the first word can't be scored at all, and every later prediction is slightly out of distribution, which shows up as worse perplexity and odd rankings. Match the training format exactly: same special tokens, same template.",
         topic="special-tokens", level=3),
     tf("A BERT *uncased* tokenizer lowercases and strips accents during normalisation, so 'Café' and 'cafe' produce the same tokens.", True,
        "'Uncased' changes more than capital letters.",
@@ -974,18 +1316,18 @@ print(enc("he") + enc("lo"), enc("helo"))""",
         question="Encoding two pieces separately versus the joined string. What does this print?",
         topic="bpe", level=4),
     mcq("Two teams train BPE on the same corpus with the same target vocabulary size but get different merge lists. Assuming the same normalisation and pre-tokenisation, what is the most likely cause?",
-        ["Ties between pairs with equal counts are broken differently, and one different early merge changes all later counts",
-         "BPE training uses random initialisation",
-         "BPE is trained with gradient descent, so results vary by seed",
-         "Merge lists are always identical; one team must have a bug"], 0,
+        ["Ties between equally frequent pairs were broken differently",
+         "The merges were started from different random initial values",
+         "The gradient descent steps were run with different seeds",
+         "The longest words were merged first by one team, last by the other"], 0,
         "BPE training is greedy and deterministic, except for one detail.",
-        "When two pairs have the same count, the winner depends on the implementation (insertion order, lexicographic order). An early tie decided differently changes which pairs exist afterwards, so the lists diverge. This is why the merges file is part of the model artifact: never retrain it and expect the same IDs.",
+        "BPE training has no randomness and no gradients. When two pairs have the same count, the winner depends on the implementation (insertion order, lexicographic order). An early tie decided differently changes which pairs exist afterwards, so the lists diverge. This is why the merges file is part of the model artifact: never retrain it and expect the same IDs.",
         topic="bpe", level=4),
     mcq("You add 50 new tokens and resize the embeddings. The new rows are random with a much larger norm than the trained rows. Early fine-tuning shows a loss spike and the model starts emitting the new tokens everywhere. What is a better initialisation?",
-        ["Set new rows to the mean of the existing embeddings (or the mean of the sub-tokens each new token replaces)",
-         "Initialise new rows to all zeros and freeze them",
-         "Copy the embedding of the EOS token into every new row",
-         "Leave them random but raise the learning rate"], 0,
+        ["Set the new rows to the mean of the existing embeddings",
+         "Set the new rows to zeros and keep them frozen from then on",
+         "Set the new rows to copies of the EOS token's embedding",
+         "Keep the new rows random, but raise the learning rate"], 0,
         "With tied weights, a large output row means a large logit for that token.",
         "Random rows of large norm produce large logits, so the model predicts the new tokens with high probability before training has taught it anything. Mean initialisation keeps them 'average' and harmless; sub-token mean initialisation even gives them a sensible starting meaning. Recent library versions do mean-resizing by default for this reason.",
         topic="ids-embedding", level=4),
@@ -1021,10 +1363,10 @@ print(round(F.cross_entropy(logits, labels).item(), 4))""",
         question="Cross-entropy with a padded label. What does this print?",
         topic="padding-masks", level=3),
     mcq("Why are output tokens usually priced higher, and slower, than input tokens?",
-        ["Input tokens are processed in parallel in one forward pass; output tokens are generated one at a time, each needing its own pass over the growing context",
-         "Output tokens are longer strings than input tokens",
-         "Output tokens use a bigger vocabulary",
-         "Providers store output tokens forever"], 0,
+        ["Input is read in one parallel pass; output needs a pass per token",
+         "Input is stored for a few minutes; output is stored permanently",
+         "Input uses the small vocabulary; output uses a much larger one",
+         "Input tokens are short strings; output tokens are longer strings"], 0,
         "How many forward passes does a 500-token reply need?",
         "Prefill reads the whole prompt at once and keeps the GPU busy. Decoding is sequential: one token per step, limited by memory bandwidth. So latency grows with the reply length, and providers price output tokens several times higher. Practical lever: ask for short, structured answers.",
         topic="cost-quirks", level=3),
@@ -1039,11 +1381,11 @@ print(round(F.cross_entropy(logits, labels).item(), 4))""",
        "Indentation, newlines and repeated long keys all become tokens. For large tool results or few-shot examples, minifying JSON, dropping null fields and shortening keys can cut prompt size a lot. Check with the real tokenizer before and after.",
        topic="cost-quirks", level=3),
     mcq("The same Python file costs far more tokens with a tokenizer trained mostly on prose than with one built for code. What is the main reason?",
-        ["The prose tokenizer has few tokens for runs of spaces, indentation and code identifiers, so each indent and symbol becomes many small tokens",
-         "Code tokenizers remove comments",
-         "Prose tokenizers cannot represent brackets",
-         "Code is compressed before tokenizing"], 0,
-        "Count the spaces in a deeply nested block.",
+        ["It has few tokens for indentation and code identifiers",
+         "It has no tokens for brackets, so each becomes <unk>",
+         "It keeps the comments, which a code tokenizer removes",
+         "It reads the file twice, once as prose and once as code"], 0,
+        "What does source code contain a lot of that prose doesn't?",
         "Tokenizers learn merges for what is frequent in their training data. Code-aware tokenizers add tokens for whitespace runs and common identifiers, so a 4-space indent is one token, not four. The same file can differ by 30% or more in token count, which matters for both cost and how much code fits in context.",
         topic="cost-quirks", level=3),
     mcq("Chat fine-tuning sequence: system [1, 2], user [3, 4], assistant [5, 6, 7], then the turn-end token 9 ('<|im_end|>'). Which labels train ONLY the assistant reply correctly?",
@@ -1051,8 +1393,8 @@ print(round(F.cross_entropy(logits, labels).item(), 4))""",
          "[-100, -100, -100, -100, 5, 6, 7, -100]",
          "[1, 2, 3, 4, 5, 6, 7, 9]",
          "[1, 2, 3, 4, -100, -100, -100, -100]"], 0,
-        "The model must also learn when to stop.",
-        "Mask the system and user tokens with -100, but KEEP the assistant's turn-end token as a label. Masking it (option 2) means the model never learns to emit <|im_end|>, so at inference it rambles into a fake next turn. Training on everything teaches it to write user messages.",
+        "Which tokens must the model produce by itself at inference?",
+        "Mask the system and user tokens with -100, but KEEP the assistant's turn-end token as a label. If token 9 is masked too, the model never learns to emit <|im_end|>, so at inference it rambles into a fake next turn. Training on everything teaches it to write user messages.",
         diagram="""
  tokens : 1  2 | 3  4 | 5  6  7 | 9
  role   : sys  | user | asst    | end
@@ -1060,11 +1402,11 @@ print(round(F.cross_entropy(logits, labels).item(), 4))""",
 """,
         topic="templates-mismatch", level=3),
     mcq("You fine-tune on conversations with no system message. At serving time the same chat template is used, but it silently inserts a default system prompt when none is given. Quality drops slightly. Why?",
-        ["Train/serve skew: the serving token sequence starts with a system block the fine-tuned model never saw in training",
-         "System prompts are ignored by the model, so this cannot be the cause",
-         "The default system prompt uses a different tokenizer",
-         "The template adds padding tokens"], 0,
+        ["Serving starts with a system block the model never saw in training",
+         "Serving uses a second tokenizer for the added system message",
+         "Serving pads the missing system message with extra pad tokens",
+         "Serving drops the first user message to make room for the prompt"], 0,
         "Render both templated strings and diff them.",
-        "Some templates add a default system message, a date line or a BOS when certain fields are missing. Training data rendered one way and serving requests rendered another are different distributions. Debug by printing the exact rendered prompts from both paths and diffing them, like comparing two environments' configs.",
+        "This is train/serve skew. Some templates add a default system message, a date line or a BOS when certain fields are missing. Training data rendered one way and serving requests rendered another are different distributions. Debug by printing the exact rendered prompts from both paths and diffing them, like comparing two environments' configs.",
         topic="templates-mismatch", level=4),
 ]

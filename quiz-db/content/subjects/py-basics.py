@@ -1,4 +1,4 @@
-from helpers import mcq, tf, out, fill
+from helpers import mcq, tf, out, fill, lesson
 
 SUBJECT = "py-basics"
 
@@ -16,13 +16,250 @@ TOPICS = [
     ("cli-args", "Command-line arguments: sys.argv, argparse, exit codes"),
 ]
 
+LESSONS = {
+    "running": lesson(
+        "There are three everyday ways to run Python: a script, the interactive prompt and a notebook. "
+        "Knowing how each behaves saves a lot of confusion about what ran and what is still in memory.",
+        ["A script is a text file ending in `.py`; the terminal command `python hello.py` runs it from the top line to the bottom.",
+         "The REPL (the `>>>` prompt you get by typing `python`) reads one statement, runs it, shows the result and waits for the next.",
+         "A Jupyter notebook is an `.ipynb` file made of cells; its kernel is one Python process that runs the cells and remembers their variables.",
+         "The REPL and a notebook display the value of the last expression by themselves; a script shows nothing unless you call `print`.",
+         "Python sets `__name__` to `\"__main__\"` in the file you run directly and to the module's name when the file is imported, "
+         "so code under `if __name__ == \"__main__\":` is skipped on import."],
+        example="""
+# tools.py
+def double(x):
+    return x * 2
+
+if __name__ == "__main__":
+    print(double(21))
+
+# python tools.py       -> prints 42
+# import tools          -> prints nothing,
+#                          tools.double is ready to use
+""",
+        lang="text",
+        trap="Deleting a notebook cell does not delete its variables: the kernel still holds them, so later cells "
+             "keep working until a restart. Use Restart and Run All to check the notebook really works from top to bottom."),
+
+    "print": lesson(
+        "`print` is how a program shows you what it is doing, from a first hello to the loss of every training step. "
+        "Four small options control exactly what appears.",
+        ["`print` turns each value into text and writes them on one line; you can pass several values of any type, separated by commas.",
+         "`sep` is the text placed between the values and defaults to one space; `sep=\"\"` joins them with nothing in between.",
+         "`end` is the text written after the last value and defaults to a newline, so a bare `print()` gives one empty line.",
+         "A star unpacks a list into separate values: `print(*items)` prints the items without brackets or commas.",
+         "`print` only shows text and returns `None`; `file=` picks where the text goes and `flush=True` pushes it out at once."],
+        example="""
+print("score", 91, True)        # score 91 True
+print(4, 5, 6, sep="-")         # 4-5-6
+print("Namaste", end=" ")
+print("India")                  # Namaste India
+runs = [4, 6, 1]
+print(*runs, sep=", ")          # 4, 6, 1
+r = print("ok")                 # ok
+print(r)                        # None
+""",
+        trap="`x = print(\"hi\")` does not store the text: `print` returns `None`, so `x` is `None`. "
+             "To keep text in a variable, build the string itself, for example with an f-string."),
+
+    "comments": lesson(
+        "Comments and docstrings are notes for people. Python skips comments completely, but it keeps docstrings, "
+        "and tools such as `help` read them.",
+        ["A comment starts with `#` and runs to the end of that line; Python ignores it when the code runs.",
+         "A `#` inside quotes is ordinary text, not a comment, so `\"#1\"` is a normal string.",
+         "Python has no block comment like `/* ... */`; to comment out several lines, put `#` at the start of each one.",
+         "A docstring is a string written as the first statement of a function, class or module; Python stores it in the object's `__doc__`.",
+         "A useful comment explains why the code does something; repeating what the line already says adds nothing."],
+        example="""
+def area(w, h):
+    \"\"\"Return the area of a rectangle.\"\"\"
+    return w * h      # Python ignores this note
+
+print(area(3, 4))     # 12
+print(area.__doc__)   # Return the area of a rectangle.
+print("#tag")         # #tag
+""",
+        trap="A triple-quoted string in the middle of code is not a comment. Python still builds the string and throws "
+             "it away, and it must be indented correctly like any other statement."),
+
+    "indentation": lesson(
+        "Python uses indentation, the spaces at the start of a line, to decide which lines belong together. "
+        "Other languages use braces; here the spacing itself is the structure.",
+        ["A line ending in a colon, such as `if x > 0:`, opens a block, and the block needs at least one line indented further.",
+         "All lines of one block must be indented by the same amount; the style guide PEP 8 recommends 4 spaces per level.",
+         "The block ends at the first line that goes back to the earlier indentation; that line runs whether or not the `if` was true.",
+         "An `else:` lines up with the `if` it belongs to, and its own block is indented under it.",
+         "Indentation that fits no block raises `IndentationError`, and mixing tabs with spaces in a block can raise `TabError`; "
+         "both are found before any line runs."],
+        example="""
+marks = 35
+if marks >= 40:
+    print("pass")       # in the if block: skipped
+    print("well done")  # in the if block: skipped
+else:
+    print("fail")       # fail
+print("checked")        # checked (always runs)
+""",
+        trap="One wrong indent changes the meaning without any error. A line you meant to keep inside the `if` but "
+             "wrote at the outer level runs every time, even when the condition is false."),
+
+    "arithmetic": lesson(
+        "Python works as a calculator, but its three division operators and the power operator have rules that "
+        "surprise people coming from school maths or from other languages.",
+        ["`/` is true division and always gives a float, even when the answer is whole: `9 / 3` is `3.0`.",
+         "`//` is floor division, which rounds down to the whole number below; `%` gives the remainder, so `17 // 5` is `3` and `17 % 5` is `2`.",
+         "`**` is power: `2 ** 3` is `8`, a negative power gives a fraction and a power of `0.5` gives a square root.",
+         "With a negative number `//` still rounds down, toward minus infinity, and `%` takes the sign of the number on its right.",
+         "`%` wraps a count around like a clock, and `(n + size - 1) // size` counts batches including a smaller last one."],
+        example="""
+print(9 / 3)              # 3.0
+print(23 // 5, 23 % 5)    # 4 3
+print(-9 // 2, -9 % 4)    # -5 3
+print(int(-9 / 2))        # -4 (int() cuts toward zero)
+print(3 ** 2, 9 ** 0.5)   # 9 3.0
+print(5 ^ 1)              # 4 (XOR, not power)
+print((23 + 5 - 1) // 5)  # 5 batches of up to 5
+""",
+        trap="`^` is not power. It is bitwise XOR, which compares the bits of two integers, so `5 ^ 1` is `4`. "
+             "Always write a power with `**`."),
+
+    "precedence": lesson(
+        "When one line has several operators, Python follows fixed rules about which goes first. "
+        "Knowing them lets you read an expression correctly and see where brackets are needed.",
+        ["Brackets go first, then `**`, then `*`, `/`, `//` and `%`, then `+` and `-`; so `1 + 2 * 5` is `11`.",
+         "`*`, `/`, `//` and `%` share one level, as do `+` and `-`; operators on the same level run left to right.",
+         "`**` is the exception: it runs right to left, so `3 ** 2 ** 2` means `3 ** (2 ** 2)`.",
+         "`**` binds tighter than a minus sign on its left, so `-3 ** 2` means `-(3 ** 2)`.",
+         "Comparisons such as `==` come after all arithmetic, and `not` comes after comparisons: `not a == b` means `not (a == b)`."],
+        example="""
+print(1 + 2 * 5)        # 11
+print((1 + 2) * 5)      # 15
+print(20 - 8 - 2)       # 10 (left to right)
+print(8 % 3 * 2)        # 4  (same level: left to right)
+print(3 ** 2 ** 2)      # 81 (right to left)
+print(-3 ** 2)          # -9
+print((-3) ** 2)        # 9
+print(not 2 == 3)       # True
+""",
+        trap="`a + b / 2` divides only `b`, so it is not the average of `a` and `b`. Division goes before addition; "
+             "write `(a + b) / 2`. When in doubt, add brackets."),
+
+    "input": lesson(
+        "`input` lets a program ask the person at the keyboard a question. What it hands back is always text, "
+        "which is the one fact to remember.",
+        ["`input(\"Name: \")` shows the prompt, pauses the program until the user presses Enter, then returns what was typed.",
+         "The result is always a `str`, even when the user types digits, and it does not include the newline from the Enter key.",
+         "Convert the text before doing maths: `int(text)` for whole numbers, `float(text)` for decimals.",
+         "`int` raises `ValueError` when the text is not a whole number, for example `int(\"ten\")`.",
+         "For several values on one line, `text.split()` cuts the line at spaces into a list of strings; convert each piece separately."],
+        example="""
+import io, sys
+sys.stdin = io.StringIO("25\\n")   # as if the user typed 25
+age = input()
+sys.stdin = sys.__stdin__
+print(type(age).__name__)   # str
+print(age * 2)              # 2525 (text repeated)
+print(int(age) * 2)         # 50
+print("7 8".split())        # ['7', '8']
+""",
+        trap="Using the result as a number without converting it. Adding an `int` to the text raises `TypeError`, and "
+             "`*` silently repeats the text instead of multiplying."),
+
+    "introspection": lesson(
+        "Python can describe itself. Three built-in functions tell you what an object is, what it can do and how "
+        "to use it, without leaving your prompt or notebook.",
+        ["`type(x)` tells you the class of an object, for example `<class 'float'>` for `3.5`.",
+         "`dir(x)` returns a list of the names of the attributes and methods available on `x`.",
+         "`help(x)` shows the documentation of `x`: what it does and how to call it. In Jupyter, `x?` shows the same kind of help.",
+         "Names in `dir` with double underscores, such as `__len__`, are special methods that Python calls for you: `len(s)` calls `s.__len__()`.",
+         "Functions are objects too, so `type` works on them: a built-in such as `len` reports `builtin_function_or_method`."],
+        example="""
+print(type(3.5))                 # <class 'float'>
+names = dir("abc")
+print("upper" in names)          # True
+print("__len__" in names)        # True
+print("abc".__len__())           # 3
+public = [n for n in names if not n.startswith("_")]
+print(public[:2])        # ['capitalize', 'casefold']
+print(callable(len), callable(3))  # True False
+""",
+        trap="`dir(x)` gives only names, as strings. It does not say what each one does. Pick a name from the list "
+             "and pass the real attribute to `help`, as in `help(str.upper)`."),
+
+    "execution": lesson(
+        "Python runs your source file directly, but it still checks the whole file before the first line runs. "
+        "That explains which errors appear at once and which appear only later.",
+        ["You run a `.py` file with the `python` program; there is no separate build step that you run yourself.",
+         "Python first compiles the whole file to bytecode, a simpler internal form, and then runs that from top to bottom, one statement at a time.",
+         "A `def` is a statement that runs like any other: it creates the function and binds its name at that moment, so a call must come after it.",
+         "A second `def` with the same name replaces the first, because the name can point to only one function.",
+         "A runtime error such as `NameError` or `ZeroDivisionError` stops the program at that line; the output of earlier lines has already appeared."],
+        example="""
+print("start")              # start
+try:
+    print(area(2))          # area does not exist yet
+except NameError:
+    print("NameError")      # NameError
+def area(side):
+    return side * side
+print(area(2))              # 4
+""",
+        trap="A `SyntaxError` anywhere in the file means nothing runs, not even the lines above it. A wrong name is "
+             "different: it raises `NameError` only when that line is reached, so a typo inside a function hides until the call."),
+
+    "line-structure": lesson(
+        "Python normally reads one statement per line. A few simple rules cover long lines, two statements on one "
+        "line and blocks that are still empty.",
+        ["Each statement normally sits on its own line, and the end of the line ends the statement; no semicolon is needed.",
+         "While a bracket `(`, `[` or `{` is open, Python keeps reading the same statement on the next lines, so long expressions go inside brackets.",
+         "A semicolon may separate two statements on one line, as in `a = 1; b = 2`; one at the end of a line is allowed but does nothing.",
+         "`pass` is a statement that does nothing; use it where Python needs a statement, such as the body of a function you will write later.",
+         "A backslash at the end of a line also continues it, but brackets are safer because a space after the backslash breaks it."],
+        example="""
+prices = [
+    120,
+    80,
+]
+a = 1; b = 2
+def todo():
+    pass                    # empty body for now
+lr = 0.01,                  # note the trailing comma
+print(sum(prices), a + b)   # 200 3
+print(type(lr).__name__)    # tuple
+""",
+        trap="A comma left at the end of an assignment, as in `lr = 0.01,`, makes a one-item tuple `(0.01,)` instead "
+             "of a number. Nothing fails on that line; the error comes later, when `lr` is used in maths."),
+
+    "cli-args": lesson(
+        "Command-line arguments let you rerun the same script with different settings, such as a file name or the "
+        "number of epochs, without editing the code.",
+        ["The words typed after the script name, as in `python train.py --epochs 5`, are handed to the script as command-line arguments.",
+         "`sys.argv` is a list holding those words: `sys.argv[0]` is the script name and the arguments start at `sys.argv[1]`.",
+         "Every item in `sys.argv` is a `str`, even when it looks like a number, so convert it with `int` or `float` before doing maths.",
+         "The standard-library module `argparse` handles named options such as `--lr 0.01`: it converts values with `type=`, "
+         "fills in `default=` and builds a `--help` message.",
+         "A script ends with an exit code: `0` means success and any other number means failure; `sys.exit(1)` ends it with code 1."],
+        example="""
+import sys
+# what `python train.py --epochs 5` gives
+sys.argv = ["train.py", "--epochs", "5"]
+print(sys.argv[0])            # train.py
+print(sys.argv[1:])           # ['--epochs', '5']
+print(sys.argv[2] * 2)        # 55 (text repeated)
+print(int(sys.argv[2]) * 2)   # 10
+""",
+        trap="Forgetting that arguments arrive as text. `sys.argv[2] * 2` gives `'55'`, not `10`, and an `argparse` "
+             "option without `type=` is also a `str`. Convert first, or pass `type=int`."),
+}
+
 QUESTIONS = [
     # ------------------------------------------------------------------ L1
     mcq("What is the Python REPL?",
-        ["An interactive prompt that reads one line, runs it, prints the result, and waits for the next",
-         "A tool that compiles .py files into .exe files",
-         "A text editor that ships with Python",
-         "The command that installs Python packages"], 0,
+        ["A prompt that runs each line as you type it",
+         "A tool that turns .py files into .exe files",
+         "A text editor that is installed with Python",
+         "A command that installs Python packages"], 0,
         "REPL is short for four steps: Read, Eval, Print, Loop.",
         "You get the REPL by typing `python` with no file. It's a live playground: type an expression, see the answer immediately.",
         analogy="Like the browser DevTools console for JavaScript.",
@@ -57,11 +294,11 @@ QUESTIONS = [
        "Single and double quotes both make a str. Pick one style; switch when the text itself contains a quote.",
        topic="print", level=1),
     mcq("What happens when Python runs this line?",
-        ["It sets x to 5 and ignores everything after the #",
-         "It raises a SyntaxError because of the text",
-         "It sets x to the text '5  # set x to five'",
-         "It prints 'set x to five'"], 0,
-        "# means 'from here to the end of the line is for humans'.",
+        ["It sets x to 5 and ignores the rest",
+         "It sets x to 5 and prints the rest",
+         "It sets x to '5  # set x to five'",
+         "It raises a SyntaxError at the #"], 0,
+        "Who is the text after a # written for?",
         "Everything from # to the end of the line is a comment. Python only runs `x = 5`.",
         code='x = 5  # set x to five',
         topic="comments", level=1),
@@ -106,7 +343,10 @@ print("done")       <- back at column 0: outside
         "The brackets force 2 + 3 = 5 first, then 5 * 4 = 20.",
         topic="precedence", level=1),
     mcq("A user types 42 when your program calls input(). What type of value does input() give back?",
-        ["str (text)", "int (whole number)", "float (decimal number)", "It depends on what the user typed"], 0,
+        ["A str, e.g. '42'",
+         "An int, e.g. 42",
+         "A float, e.g. 42.0",
+         "Whichever type fits"], 0,
         "input() can't know whether you wanted text or a number.",
         "input() always returns a string, here '42'. Convert it yourself with int() or float() if you need a number.",
         topic="input", level=1),
@@ -115,12 +355,12 @@ print("done")       <- back at column 0: outside
          "help(print) shows print's signature and description. In a notebook you can also type print? and run the cell.",
          topic="introspection", level=1),
     mcq("Which statement best describes how you run Python code?",
-        ["You run the source file directly with the python program; there's no separate build step you run yourself",
-         "You must compile it to an .exe first, like C",
-         "It only runs inside a web browser",
-         "You must compile it with javac first, like Java"], 0,
+        ["You run the source file with python",
+         "You compile it to an .exe first, as in C",
+         "You compile it with javac first, as in Java",
+         "You open the source file in a web browser"], 0,
         "Think of `node app.js` compared with `javac` + `java`.",
-        "Python is used like an interpreted language: `python file.py` runs the source. (Under the hood it compiles to bytecode automatically, see the expert questions.)",
+        "Python is used like an interpreted language: `python file.py` runs the source, with no separate build step for you to run. (Under the hood Python compiles it to bytecode automatically.)",
         topic="execution", level=1),
 
     # ------------------------------------------------------------------ L2
@@ -218,10 +458,10 @@ print("done")       <- back at column 0: outside
        "Python 3 raises TabError when tabs and spaces are mixed inconsistently. Configure your editor to insert spaces.",
        topic="indentation", level=2),
     mcq("What is a docstring?",
-        ["A string written as the first statement of a function, class or module; Python stores it as the object's documentation",
-         "A comment that starts with ##",
-         "Any string longer than one line",
-         "A special file that documents a package"], 0,
+        ["A string at the start of a function, class or module",
+         "A comment that starts with two # signs in a row",
+         "A string that takes up more than one line of code",
+         "A text file that describes how to use a package"], 0,
         "It's what help() shows you.",
         "A string literal as the first statement becomes the object's __doc__, which help() displays. Usually written with triple quotes.",
         analogy="Like a JSDoc / Javadoc comment, except Python keeps it at runtime.",
@@ -232,11 +472,11 @@ print("done")       <- back at column 0: outside
         "The first string in the function body is saved as add.__doc__, without the quotes.",
         topic="comments", level=2),
     mcq("What does dir(x) give you?",
-        ["A list of the attribute and method names available on x",
-         "The folder that x is saved in",
-         "The documentation text for x",
-         "The type of x"], 0,
-        "Use it when you wonder 'what can I call on this?'.",
+        ["The names of x's attributes and methods",
+         "The path of the folder that x was saved in",
+         "The documentation text written for x",
+         "The class of x and all of its parents"], 0,
+        "How would the results of dir('') and dir([]) differ?",
         "dir(x) returns a sorted list of names, e.g. dir('') includes 'upper' and 'split'. help() explains them; type() gives the class.",
         topic="introspection", level=2),
     out('print(type(print))',
@@ -303,12 +543,12 @@ python train.py > out.txt  -> only stdout goes to the file
 """,
         topic="print", level=3),
     mcq("You run `nohup python train.py > log.txt &` and the per-epoch print() lines don't appear in log.txt for minutes. Most likely reason?",
-        ["stdout is buffered when it's a file, not a terminal; use print(..., flush=True) or python -u",
-         "print() doesn't work when output is redirected",
-         "The log file is only written when the script ends with exit code 0",
-         "nohup deletes output until the process stops"], 0,
-        "Python collects output in memory before writing it out.",
-        "When stdout isn't a terminal it's block-buffered, so lines wait in a buffer. flush=True, python -u, or PYTHONUNBUFFERED=1 write them immediately.",
+        ["Output to a file is buffered; use print(..., flush=True)",
+         "print() can't be redirected; use the logging module",
+         "A background job logs only when it ends; drop the &",
+         "nohup holds all output back; run the script without it"], 0,
+        "Does print() write at once when stdout isn't a terminal?",
+        "When stdout isn't a terminal it's block-buffered, so lines wait until the buffer (several KB) fills up or the script ends. flush=True, python -u, or PYTHONUNBUFFERED=1 write them immediately. nohup and & don't delay anything themselves.",
         analogy="Like a database driver batching writes until the batch is full.",
         topic="print", level=3),
     out('print("data" "set", "ok")',
@@ -334,12 +574,12 @@ python train.py > out.txt  -> only stdout goes to the file
        "The REPL stores the last displayed result in `_`. In a script `_` is just an ordinary name, often used for values you ignore.",
        topic="running", level=3),
     mcq("What does the first line of this file do?",
-        ["On Linux/macOS it tells the shell which interpreter to use when you run ./script.py; Python itself treats it as a comment",
-         "It imports the python3 module",
-         "It makes the file run faster",
-         "It is required at the top of every Python file"], 0,
+        ["It names the interpreter for running ./script.py",
+         "It imports the python3 module from /usr/bin",
+         "It makes Python start up faster on Linux",
+         "It sets the lowest Python version allowed"], 0,
         "It starts with #, so what does Python think of it?",
-        "The #! 'shebang' line is read by the operating system when the file is executed directly. To Python it's just a comment, and on Windows it's mostly ignored.",
+        "The #! 'shebang' line is read by the operating system (Linux, macOS) when the file is executed directly, as ./script.py. To Python it's just a comment, and on Windows it's mostly ignored.",
         code='#!/usr/bin/env python3\nprint("hello")',
         topic="comments", level=3),
     out('print([name for name in dir("") if name.startswith("up")])',
@@ -369,12 +609,12 @@ python train.py > out.txt  -> only stdout goes to the file
 
     # ------------------------------------------------------------------ L4
     mcq("Why is `-7 // 2 == -4` in Python while Java's `-7 / 2 == -3`?",
-        ["Python's // floors toward minus infinity so that a == (a // b) * b + a % b holds with % taking the divisor's sign",
-         "Python converts to float first and rounds to the nearest integer",
-         "It's a known bug kept for backwards compatibility",
-         "Python rounds away from zero"], 0,
+        ["// rounds down, so that % takes the divisor's sign",
+         "// rounds to the nearest int, after a float division",
+         "// rounds away from zero, for either sign of result",
+         "// keeps an old bug, for backwards compatibility"], 0,
         "Think about which identity Python wants // and % to satisfy together.",
-        "Guido chose floor division so that a % b always has the sign of b (useful for things like clock arithmetic). Java truncates toward zero, so its % takes the sign of a.",
+        "Python's // floors toward minus infinity: -10 // 3 is -4 (not the nearest, -3) and 7 // 2 is 3 (not away from zero). Together with a == (a // b) * b + a % b, that gives a % b the sign of b, which is useful for things like clock arithmetic. Java truncates toward zero, so its % takes the sign of a.",
         topic="arithmetic", level=4),
     out('print(7 % -3, -7 % -3)',
         ["-2 -1", "1 -1", "1 2", "-2 2"], 0,
@@ -407,10 +647,10 @@ col 2    y()          DEDENT to 2? not in stack -> error
 """,
        topic="indentation", level=4),
     mcq("What is stored in the .pyc files inside a __pycache__ folder?",
-        ["Compiled bytecode for an imported module, reused while the source file is unchanged",
-         "Native machine code that runs faster than Python",
-         "A backup copy of the source in case you delete it",
-         "Cached results of the functions you called"], 0,
+        ["Bytecode compiled from an imported module",
+         "Machine code that runs faster than bytecode",
+         "A backup copy of the module's source code",
+         "Results cached from earlier function calls"], 0,
         "It saves a step at import time, not at run time.",
         "CPython caches the bytecode of imported modules (checked against the source's timestamp or hash). It speeds up startup only: the same bytecode is still interpreted. The script you run directly is not cached.",
         topic="execution", level=4),
@@ -424,20 +664,20 @@ col 2    y()          DEDENT to 2? not in stack -> error
         "CPython's optimizer folds 60 * 60 * 24 into the single constant 86400 at compile time, so no multiplication happens when area() runs.",
         topic="execution", level=4),
     mcq("What does running a script with `python -O` change?",
-        ["assert statements are removed and __debug__ becomes False",
-         "The code is compiled to machine code",
-         "Type hints are enforced",
-         "Unused imports are deleted"], 0,
+        ["It removes the assert statements",
+         "It compiles code to machine code",
+         "It enforces all of the type hints",
+         "It deletes the unused imports"], 0,
         "The flag is about debug-only code.",
-        "-O strips assert statements (and `if __debug__:` blocks). That's why you should never use assert for input validation in production code.",
+        "-O strips assert statements (and `if __debug__:` blocks, as __debug__ becomes False). That's why you should never use assert for input validation in production code.",
         topic="execution", level=4),
     mcq("What happens, in order, the FIRST time a process runs `import mymod`?",
-        ["Find mymod's file, load cached bytecode or compile the source, create a module object and register it in sys.modules, run the module's top-level code",
-         "Copy the source of mymod into the current file, then run the combined file",
-         "Compile mymod to machine code and link it into the interpreter",
-         "Run mymod in a separate process and return its globals"], 0,
-        "Think: locate, compile, register, execute.",
-        "Import finds the module, gets bytecode (from __pycache__ or a fresh compile), puts the module in sys.modules before running it, then executes its top level. Later imports just return the cached module.",
+        ["Find it, load or compile it, register it, run its code",
+         "Find it, run its code, register it, write the bytecode",
+         "Find it, paste its source into the current file, run both",
+         "Find it, run it in a new process, copy the names back"], 0,
+        "What must already exist if two modules import each other?",
+        "Import finds the module, gets its bytecode (from __pycache__ or a fresh compile), creates a module object and puts it in sys.modules, and only then runs its top-level code. Later imports just return the module cached in sys.modules.",
         diagram="""
 import mymod
   -> find   mymod.py on sys.path
@@ -453,11 +693,11 @@ import mymod
 
     # ------------------------------------------------------------------ L1 (extra)
     mcq("What does the `pass` statement do?",
-        ["Nothing: it's a placeholder where Python needs a statement but you have nothing to run yet",
+        ["It does nothing, and only fills an empty block",
          "It skips the rest of the loop, like continue",
-         "It ends the program",
-         "It passes a value back to the caller, like return"], 0,
-        "Python won't accept an empty block after a colon.",
+         "It ends the program without showing an error",
+         "It passes a value to the caller, like return"], 0,
+        "What would you write as the body of a function you haven't finished?",
         "A block can't be empty, so `pass` fills it: `def train(): pass` lets you sketch a function and write the body later.",
         topic="line-structure", level=1),
     out('print("2 + 3", 2 + 3)',
@@ -486,7 +726,7 @@ import mymod
         topic="precedence", level=1),
     mcq("Which file is a Jupyter notebook?",
         ["analysis.ipynb", "analysis.py", "analysis.pyc", "analysis.txt"], 0,
-        "The extension is short for 'interactive Python notebook'.",
+        "Jupyter grew out of a project called IPython.",
         ".ipynb files hold cells, outputs and plots. .py files are plain scripts; .pyc files are compiled bytecode that Python makes for itself.",
         topic="running", level=1),
 
@@ -566,8 +806,11 @@ XOR = 0 1   -> 1   (1 where the bits differ)
         analogy="Unlike JavaScript, where function declarations are hoisted to the top of the file.",
         topic="execution", level=2),
     mcq('What does this snippet show about defining two functions with the same name?',
-        ['The second def rebinds the name f, replacing the first; Python has no overloading', 'Python keeps both and picks one by the number of arguments', 'Python raises an error for a duplicate function name', 'The first definition wins because it was created first'], 0,
-        "A second def with the same name doesn't create an 'overload'.",
+        ["The second def rebinds f, so the first is replaced",
+         "The name f keeps both, and Python picks by arguments",
+         "The second def raises an error, as f already exists",
+         "The first def wins, as it was created before the other"], 0,
+        "What does a def statement do with the name that follows it?",
         'Each def binds the name f to a new function object; the second one replaces the first. Python has no overloading by signature, so two helpers with the same name in one notebook silently shadow each other.',
         code='def f():\n    return "first"\n\ndef f():\n    return "second"\n\nprint(f())',
         analogy='Not like Java method overloading: more like assigning a variable twice.',
@@ -582,10 +825,10 @@ XOR = 0 1   -> 1   (1 where the bits differ)
          "`len?` shows the docstring and signature; `func??` also shows the source when it's written in Python. Shift+Tab inside the brackets does the same in JupyterLab.",
          topic="introspection", level=2),
     mcq("Before sending a notebook to a teammate, why should you click 'Restart Kernel and Run All'?",
-        ["It proves the notebook works from a fresh start in top-to-bottom order, with no leftover variables from deleted or re-ordered cells",
-         "It makes the notebook file smaller",
-         "It's required before Jupyter will save the file",
-         "It clears the outputs so they can't be seen"], 0,
+        ["It shows that the cells work in order from a fresh start",
+         "It makes the notebook file smaller and quicker to send",
+         "It has to be done before Jupyter will save the file",
+         "It removes the outputs, so that nobody can read them"], 0,
         "What does your kernel remember that your teammate's won't?",
         "Your kernel may hold variables from cells you deleted or ran out of order. A fresh run catches those hidden dependencies before someone else hits a NameError.",
         analogy="Like a clean CI build instead of 'works on my machine'.",
@@ -594,7 +837,7 @@ XOR = 0 1   -> 1   (1 where the bits differ)
     # ------------------------------------------------------------------ L3 (extra)
     mcq('A config cell contains `lr = 0.01,` (note the trailing comma). What is lr?',
         ['A one-item tuple, (0.01,)', 'The float 0.01: the comma is ignored', 'A SyntaxError', 'A one-item list, [0.01]'], 0,
-        "In Python it's the comma, not the brackets, that makes a tuple.",
+        "What type is 1, 2 when you write it without brackets?",
         "A trailing comma turns the value into a one-item tuple. Then lr * 2 gives (0.01, 0.01) instead of 0.02: a real config bug that's hard to spot.",
         code='lr = 0.01,\nprint(lr, type(lr).__name__)',
         topic='line-structure', level=3),
@@ -608,11 +851,11 @@ XOR = 0 1   -> 1   (1 where the bits differ)
          "`...` is Ellipsis. It's a placeholder in stubs and type hints, and NumPy uses it in indexing: a[..., 0] means 'all leading axes'.",
          topic="line-structure", level=3),
     mcq("Why does PEP 8 prefer brackets over a backslash `\\` at the end of a line to continue a statement?",
-        ["A backslash breaks if any character, even an invisible space, follows it, while an open bracket continues the line automatically",
-         "Backslashes are removed in Python 3.13",
-         "A backslash makes the code run slower",
-         "Brackets create a tuple, which is faster"], 0,
-        "What happens if your editor leaves a space after the backslash?",
+        ["An unseen space after a backslash breaks the code",
+         "A backslash is no longer valid syntax in Python 3",
+         "A backslash makes the code run a little slower",
+         "A pair of brackets makes a tuple, which is faster"], 0,
+        "What is allowed to come after the backslash?",
         "`\\` must be the very last character on the line; a trailing space makes it a SyntaxError you can't see. Inside (), [] or {} Python keeps reading until the bracket closes.",
         topic="line-structure", level=3),
     out('import argparse\np = argparse.ArgumentParser()\np.add_argument("--lr", type=float, default=0.01)\np.add_argument("--epochs", type=int, default=3)\nargs = p.parse_args(["--lr", "0.1"])\nprint(args.lr * 2, args.epochs)',
@@ -622,7 +865,10 @@ XOR = 0 1   -> 1   (1 where the bits differ)
         analogy="Like commander or yargs in Node: declare the options once, get a parsed object back.",
         topic="cli-args", level=3),
     mcq('This snippet prints 55 instead of 10. Why?',
-        ["Without type=int, args.epochs is the string '5', and '5' * 2 repeats it", 'argparse adds the default 3 to the 5 as text', "args.epochs is a list ['5', '5']", 'parse_args multiplies every value by 11'], 0,
+        ["The value is the string '5', so * 2 repeats it",
+         "The value is the list ['5', '5'], printed as one",
+         "The default 3 is joined to the 5 as extra text",
+         "The parser multiplies the value by 11 on reading"], 0,
         'No type= was given. What type does the terminal hand over?',
         "Without type=int the value stays the string '5', and '5' * 2 is '55'. Worse, the default 3 IS an int, so the bug only appears when someone passes the flag.",
         code='import argparse\np = argparse.ArgumentParser()\np.add_argument("--epochs", default=3)\nargs = p.parse_args(["--epochs", "5"])\nprint(args.epochs * 2)',
@@ -634,7 +880,10 @@ type=int   ->  args.epochs = 5     (5 * 2 = 10)
 """,
         topic='cli-args', level=3),
     mcq('This prints 32. Why is the attribute called args.batch_size when the option is --batch-size?',
-        ['argparse turns dashes into underscores so the attribute is a valid Python name', 'argparse lowercases the option and removes all punctuation', 'You must always set the attribute name yourself with dest=', 'batch_size is a reserved argparse name'], 0,
+        ["Dashes become underscores, to make a valid name",
+         "Dashes are dropped with all other punctuation",
+         "The attribute's name has to be set with dest=",
+         "The name batch_size is reserved by argparse"], 0,
         "args.batch-size would read as 'args.batch minus size'.",
         'argparse turns dashes in option names into underscores for the attribute: --batch-size becomes args.batch_size. No arguments were passed, so the default 32 is used.',
         code='import argparse\np = argparse.ArgumentParser()\np.add_argument("--batch-size", type=int, default=32)\nargs = p.parse_args([])\nprint(args.batch_size)',
@@ -646,8 +895,11 @@ type=int   ->  args.epochs = 5     (5 * 2 = 10)
         analogy="Like `npm install --save-dev`: the flag being present is the value.",
         topic="cli-args", level=3),
     mcq('A training script hits a bad config and calls `sys.exit(1)`. What does the 1 tell the outside world?',
-        ['The process failed: shells, CI pipelines and job schedulers treat any non-zero exit code as an error, and 0 as success', "It's the number of errors found", 'It restarts the script once', 'Nothing: the code is ignored on Windows'], 0,
-        'How would a CI pipeline know the job failed?',
+        ["The process failed: any non-zero code is an error",
+         "The process succeeded: a code of 1 stands for True",
+         "The process found one error: the code is the count",
+         "The process should be restarted: 1 means once more"], 0,
+        "What does the shell check before it runs the command after &&?",
         "The exit code is the program's final status. 0 means success; non-zero stops `python prep.py && python train.py` chains and marks CI jobs as failed. An uncaught exception exits with 1 too.",
         diagram="""
 python prep.py && python train.py && python eval.py
@@ -680,8 +932,11 @@ exit 1  -> the chain stops, CI job turns red
         "round(x, -2) rounds to the nearest hundred and keeps the float type. 25 is exactly halfway between 20 and 30, so banker's rounding picks the even ten: 20.",
         topic="arithmetic", level=3),
     mcq('This prints 1024 24. What does pow(a, b, m) compute, and why is it preferred for huge exponents?',
-        ['(a ** b) % m, computed step by step so the giant a ** b is never built', 'a ** (b % m), which avoids overflow', '(a % m) ** b, which is always smaller', 'The same as a ** b; m only sets how many digits are shown'], 0,
-        'The optional third argument is a modulus.',
+        ["(a ** b) % m, without ever building a ** b",
+         "a ** (b % m), which keeps the exponent small",
+         "(a % m) ** b, which keeps the base small",
+         "a ** b, showing only the last m digits"], 0,
+        "How can 24 come from 1024 and 1000?",
         "pow(a, b, m) computes (a ** b) % m efficiently without building the huge power first. It's used in hashing and cryptography, and in DSA problems that ask for answers 'mod 10**9 + 7'.",
         code='print(pow(2, 10), pow(2, 10, 1000))',
         topic='arithmetic', level=3),
@@ -705,10 +960,10 @@ exit 1  -> the chain stops, CI job turns red
         "repr() gives an unambiguous, code-like form (with quotes); str() gives the plain text. Debug output should use repr so '1' and 1 don't look the same.",
         topic="print", level=3),
     mcq("In a notebook, a cell ending with the line `name` shows 'Ravi' with quotes, but `print(name)` shows Ravi without them. Why?",
-        ["The automatic display of the last expression uses repr(), while print uses str()",
-         "print removes quotes as a formatting bug",
-         "The notebook stores strings with quotes in them",
-         "The display shows the Python 2 version of the string"], 0,
+        ["The cell display uses repr(), print uses str()",
+         "The cell display uses str(), print uses repr()",
+         "The string is stored with quotes, print cuts them",
+         "The notebook adds quotes to mark a global name"], 0,
         "Two different ways of turning a value into text.",
         "Notebooks and the REPL show repr(value) so you can tell '42' from 42. print shows str(value). It's also why a DataFrame looks different printed than displayed.",
         topic="running", level=3),
@@ -723,11 +978,11 @@ exit 1  -> the chain stops, CI job turns red
         "sys.stdout.write writes exactly the text you pass (no automatic newline or spaces) and returns the number of characters written, 3 here.",
         topic="print", level=3),
     mcq("Why do progress-bar libraries like tqdm write to stderr by default instead of stdout?",
-        ["So `python train.py > results.txt` captures only the real results while the progress bar still shows in the terminal",
-         "Because stderr is faster for large outputs",
-         "Because stdout can't print the same line twice",
-         "Because stderr output is saved automatically"], 0,
-        "Think about what happens when stdout is redirected to a file.",
+        ["So that redirected output holds only results",
+         "So that a large output takes less time to write",
+         "So that the same line can be drawn more than once",
+         "So that the progress is saved to a log by default"], 0,
+        "What would `python train.py > results.txt` put in the file otherwise?",
         "Redirecting stdout leaves stderr on the screen. Keeping progress and warnings on stderr means piped output stays clean, machine-readable data.",
         analogy="Like logging to the console while the API response body stays clean JSON.",
         topic="print", level=3),
@@ -736,12 +991,12 @@ exit 1  -> the chain stops, CI job turns red
          "python -u (or the env var PYTHONUNBUFFERED=1) turns off stdout/stderr buffering. Docker images for training jobs often set it so logs stream live.",
          topic="print", level=3),
     mcq("An online judge gives 200,000 lines of input and your input()-based solution times out. What is the usual fix?",
-        ["Read with sys.stdin.readline (or sys.stdin.read().split()), which avoids input()'s per-call overhead",
-         "Wrap input() in int() earlier",
-         "Use print(flush=True)",
-         "Increase the recursion limit"], 0,
-        "input() does extra work on every call.",
-        "input() is fine for a few lines, but for huge inputs `input = sys.stdin.readline` or one bulk sys.stdin.read() is much faster. Remember readline keeps the '\\n' (int() ignores it, string comparisons don't).",
+        ["Read with sys.stdin.readline instead of input()",
+         "Convert each line with int() as soon as it's read",
+         "Print the answers with print(..., flush=True)",
+         "Raise the limit with sys.setrecursionlimit()"], 0,
+        "Which part of the program runs 200,000 times?",
+        "input() does extra work on every call. That's fine for a few lines, but for huge inputs `input = sys.stdin.readline` or one bulk sys.stdin.read().split() is much faster. Remember readline keeps the '\\n' (int() ignores it, string comparisons don't).",
         diagram="""
 input()            per line, strips '\\n'   (slow in a loop)
 sys.stdin.readline per line, keeps '\\n'    (fast)
@@ -760,7 +1015,10 @@ sys.stdin.read()   whole input at once     (fastest)
         "Every class is an instance of type, including type itself. That's why a class can be called to make objects: type(5)('42') is 42.",
         topic="introspection", level=3),
     mcq("This prints ['bool', 'int', 'object']. What does that explain?",
-        ['Why True + True == 2 and isinstance(True, int) is True', "Why bool values can't be used in arithmetic", 'Why bool() of an empty list is False', 'Why True and 1 are different dict keys'], 0,
+        ["Why True + True is 2 and True is an int",
+         "Why bool values can't be used in arithmetic",
+         "Why bool() of an empty list gives False",
+         "Why True and 1 are two different dict keys"], 0,
         '__mro__ lists the class and all its parents, nearest first.',
         "bool inherits from int, which inherits from object. That's why True + True works and isinstance(True, int) is True.",
         code='print([c.__name__ for c in bool.__mro__])',
@@ -770,12 +1028,12 @@ sys.stdin.read()   whole input at once     (fastest)
        "dir() alone lists the current namespace. In a messy notebook it's a quick way to see which variables the kernel is still holding.",
        topic="introspection", level=3),
     mcq("Why is `result = eval(input('Formula: '))` dangerous in a web app or a shared tool?",
-        ["eval runs any Python expression, so a user can type code like __import__('os').remove(...) and it will execute",
-         "eval is slow for long formulas",
-         "eval only works with integers",
-         "input() can't be passed to eval"], 0,
+        ["eval runs any expression, so users can run their own code",
+         "eval handles ints only, so a decimal formula would crash",
+         "eval caches results, so users can see each other's answers",
+         "eval needs a file, so it fails on the text from input()"], 0,
         "What exactly does eval accept?",
-        "eval executes arbitrary code with your program's permissions. To parse plain literals safely use ast.literal_eval; for config files use json or yaml.safe_load.",
+        "eval executes arbitrary code with your program's permissions: a user could type __import__('os').remove(...) and it would run. To parse plain literals safely use ast.literal_eval; for config files use json or yaml.safe_load.",
         analogy="The Python version of SQL injection.",
         topic="execution", level=3),
     tf('In this code, the comment at column 0 ends the if block, so the print runs outside it.', False,
@@ -794,10 +1052,10 @@ x = [1,          <- bracket opens: one logical line
 """,
         topic="indentation", level=3),
     mcq("In C, `if (a) if (b) x(); else y();` is ambiguous about which if owns the else. Why doesn't Python have this 'dangling else' problem?",
-        ["The else's indentation lines it up with exactly one if, so the block structure is explicit",
-         "Python doesn't allow nested if statements",
-         "Python always attaches else to the outer if",
-         "Python requires an elif instead"], 0,
+        ["The else goes with the if it lines up with",
+         "The else goes with the outer if by default",
+         "Python doesn't allow an if inside another if",
+         "Python needs elif in the places C has else"], 0,
         "What decides which block a line belongs to in Python?",
         "An else must sit at the same indentation as its if. Indent it under the inner if or the outer one, and the meaning follows what you see.",
         topic="indentation", level=3),
@@ -807,12 +1065,12 @@ x = [1,          <- bracket opens: one logical line
         "Only a string that is the FIRST statement of the body becomes __doc__. A triple-quoted string elsewhere is just an unused expression, so this function has no docstring.",
         topic="comments", level=3),
     mcq("What does the comment in `import os  # noqa: F401` do?",
-        ["It tells the linter (flake8/ruff) to skip the 'imported but unused' warning on that line; Python itself ignores it",
-         "It stops Python from importing os",
+        ["It turns off a linter warning for that line",
+         "It stops Python from importing the os module",
          "It marks os as an optional dependency",
-         "It makes the import lazy"], 0,
-        "Python ignores all comments, but other tools read them.",
-        "Comments can carry directives for tools: `# noqa` for linters, `# type: ignore` for type checkers, `# pragma: no cover` for coverage. The interpreter never sees them.",
+         "It delays the import until os is first used"], 0,
+        "Python ignores every comment. Who else might read this one?",
+        "It tells flake8 or ruff to skip rule F401, 'imported but unused', on that line. Comments can carry directives for tools: `# noqa` for linters, `# type: ignore` for type checkers, `# pragma: no cover` for coverage. The interpreter never sees them.",
         topic="comments", level=3),
     out('import sys, math\nprint("math" in sys.modules, type(sys.modules).__name__)',
         ["True dict", "False dict", "True list", "True module"], 0,
@@ -822,8 +1080,11 @@ x = [1,          <- bracket opens: one logical line
 
     # ------------------------------------------------------------------ L4 (extra)
     mcq('With this parser, `python train.py --shuffle False` still gives args.shuffle == True. Why?',
-        ["type=bool calls bool('False'), and any non-empty string is True", 'argparse ignores the value given to boolean options', 'default=True always wins over the command line', "'False' is read as a keyword and negated twice"], 0,
-        'What is bool() of a non-empty string?',
+        ["bool('False') is True, as the string isn't empty",
+         "'False' isn't a valid bool, so the default is used",
+         "argparse ignores any value given to a bool option",
+         "default=True wins over the command-line value"], 0,
+        "What does type=bool do with the text it receives?",
         "bool('False') is True because any non-empty string is truthy, so the flag can never be turned off. Use action='store_true' or argparse.BooleanOptionalAction (--shuffle / --no-shuffle).",
         code='import argparse\np = argparse.ArgumentParser()\np.add_argument("--shuffle", type=bool, default=True)\nargs = p.parse_args(["--shuffle", "False"])\nprint(args.shuffle)',
         topic='cli-args', level=4),
@@ -873,10 +1134,10 @@ f"{obj!r}"     -> repr(obj)   -> __repr__
 """,
         topic='print', level=4),
     mcq("Your repo has `src/train.py` that does `from src.utils import load`. `python src/train.py` fails with ModuleNotFoundError, but `python -m src.train` from the repo root works. Why?",
-        ["`python file.py` puts the script's own folder (src/) on sys.path; `-m` puts the current directory on sys.path and runs the module inside its package",
-         "-m compiles the package before running it",
-         "-m ignores import errors",
-         "python file.py can't import any module"], 0,
+        ["-m puts the current folder on sys.path, not src/",
+         "-m compiles the package first, so src/ is found",
+         "-m skips import errors, so the script carries on",
+         "-m installs the package first, so src/ is found"], 0,
         "Where does Python look for `src` in each case?",
         "With a file path, sys.path[0] is src/, and there's no `src` package inside it. With -m, sys.path[0] is the current directory (the repo root), so `src.utils` resolves. Run project code with -m.",
         diagram="""
@@ -888,7 +1149,10 @@ repo/            <- python -m src.train     sys.path[0] = repo/
         analogy="Like running `npm run` from the project root instead of `node` inside a subfolder.",
         topic="running", level=4),
     mcq("On Windows, a PyTorch script with `DataLoader(..., num_workers=4)` at the top level crashes or keeps spawning processes. What's the fix?",
-        ['Put the training code under `if __name__ == "__main__":`, because Windows starts worker processes by re-importing the main script', 'Set num_workers to a power of two', 'Run the script with python -O', 'Import torch inside each function'], 0,
+        ["Put the training code under `if __name__ == '__main__':`",
+         "Set num_workers to a power of two, such as 2 or 8",
+         "Move `import torch` inside each of the functions",
+         "Run the script with `python -O` from a new terminal"], 0,
         'How does a new process on Windows get your code?',
         "Windows uses the 'spawn' start method: each worker imports your main module from scratch. Unguarded top-level code runs again in every worker, which tries to create more workers. The __main__ guard stops that.",
         diagram="""
@@ -900,7 +1164,10 @@ python train.py                  (main process)
 """,
         topic='running', level=4),
     mcq('What does compile() return in this snippet?',
-        ['A code object (bytecode plus constants) that exec() then runs', "The string 'x = 5' after evaluation", 'A function object that must be called', 'A .pyc file written to __pycache__'], 0,
+        ["A code object that exec() then runs",
+         "A function object that exec() calls",
+         "The string 'x = 5', after the sum",
+         "A .pyc file saved in __pycache__"], 0,
         'compile() is the step Python normally does for you before running a file.',
         'compile() turns source text into a code object (bytecode + constants); exec runs it in the namespace you give. Running a .py file goes through this same pipeline.',
         code='code = compile("x = 2 + 3", "<config>", "exec")\nns = {}\nexec(code, ns)\nprint(type(code).__name__, ns["x"])',
@@ -911,8 +1178,11 @@ python train.py                  (main process)
 """,
         topic='execution', level=4),
     mcq("This prints 'passed' even though x is -1. Why?",
-        ['The brackets make a two-item tuple, which is always truthy, so the assert can never fail', 'assert statements are disabled in scripts by default', "-1 counts as True because it's non-zero, so x > 0 is True", 'Only the message string is checked, not the condition'], 0,
-        'What is the truth value of a non-empty tuple?',
+        ["The brackets make a non-empty tuple, which is truthy",
+         "The assert is switched off in scripts by default",
+         "The -1 is non-zero, so the condition counts as true",
+         "The assert checks only the message, not the condition"], 0,
+        "What does Python build from (a, b)?",
         'The brackets make a 2-item tuple, and a non-empty tuple is always truthy, so the assert never fails (Python only emits a SyntaxWarning). Write `assert x > 0, "message"` without brackets.',
         code='x = -1\nassert (x > 0, "x must be positive")\nprint("passed")',
         topic='execution', level=4),
@@ -928,9 +1198,9 @@ SyntaxError
         topic='indentation', level=4),
     mcq("A CLI tool builds its --help text from function docstrings. It works normally but prints blank help when run with `python -OO`. Why?",
         ["-OO strips docstrings, so every __doc__ is None",
-         "-OO disables the print function",
-         "-OO removes all comments, and docstrings are comments",
-         "-OO only runs code under if __name__ == '__main__'"], 0,
+         "-OO strips comments, and docstrings are comments",
+         "-OO switches print() off, so no help is shown",
+         "-OO skips any function that isn't called by name"], 0,
         "-O removes asserts. What does the second O remove?",
         "-O removes assert statements; -OO also discards docstrings to save memory. Code that reads __doc__ at runtime must handle None.",
         topic="comments", level=4),
@@ -951,10 +1221,10 @@ SyntaxError
     # ---- round 3: conceptual mcq/tf/fill
     # ---------------------------------------------------------------- level 1
     mcq("What is the main job of `print()`?",
-        ["Show values as text in the output (the terminal or the notebook)",
-         "Give the value back as a string for later use",
-         "Save the values to a file automatically",
-         "Ask the user to type something"], 0,
+        ["To show values as text in the output",
+         "To return values as text for later use",
+         "To save values as text in a new file",
+         "To ask the user to type in some text"], 0,
         "It's the Python version of console.log.",
         "print() writes its arguments as text to standard output, which is your terminal or the area under a notebook cell. It returns None, so it doesn't hand anything back. "
         "Asking the user for text is input()'s job, and writing to a file needs open() or print(..., file=f).",
@@ -966,8 +1236,11 @@ SyntaxError
        "Editors colour the two differently, which is a quick way to tell.",
        topic="comments", level=1),
     mcq("What tells Python which lines belong inside an `if` block?",
-        ["How far the lines are indented", "Curly braces { }", "The keyword `end`", "A semicolon after the block"], 0,
-        "Python has no braces for blocks.",
+        ["The indentation of the lines",
+         "The curly braces around them",
+         "The keyword `end` after them",
+         "The semicolon after the block"], 0,
+        "How would a person see where the block ends, just by looking?",
         "Every line indented under the `if ...:` line belongs to it; the first line back at the outer level ends the block. "
         "In JavaScript or Java braces mark the block and indentation is only for readers. In Python the indentation IS the structure, so it has to be consistent.",
         topic="indentation", level=1,
@@ -994,10 +1267,10 @@ SyntaxError
         "The // version also floors the result. When in doubt, add brackets: they cost nothing and make your intent clear.",
         topic="precedence", level=1),
     mcq("What does a program do while it's running `input()`?",
-        ["It waits until the user types something and presses Enter",
-         "It carries on and fills in the answer later",
+        ["It waits until the user presses Enter",
+         "It carries on and gets the answer later",
          "It reads the next line of the source file",
-         "It stops the program for good"], 0,
+         "It stops the program and closes it"], 0,
         "Think of a prompt in a terminal.",
         "input() pauses the program, shows the prompt if you gave one, and waits. When the user presses Enter, it returns what they typed as a string and the program continues. "
         "That waiting is why input() doesn't fit scripts that run without a person, such as scheduled training jobs; they read files or command-line arguments instead.",
@@ -1008,10 +1281,10 @@ SyntaxError
        "That quick edit-and-run loop is one reason Python is popular for experiments.",
        topic="execution", level=1),
     mcq("In Jupyter, what is the 'kernel'?",
-        ["The Python process behind the notebook that runs your cells and remembers their variables",
-         "The notebook file saved on disk",
-         "The first cell of every notebook",
-         "A library you must import before using Python"], 0,
+        ["The process that runs your cells and keeps variables",
+         "The file on disk that stores your cells and their outputs",
+         "The first cell, which sets up the rest of the notebook",
+         "The library that you import before using the notebook"], 0,
         "It's what you restart when things get stuck.",
         "The notebook page is only the interface; the kernel is a live Python process. A variable made in one cell stays in the kernel until you restart it, "
         "which is why cells can share data, and also why running cells out of order can confuse you.",
@@ -1028,11 +1301,11 @@ SyntaxError
        "Coming from Java, leaving out the semicolons is one of the first habits to drop.",
        topic="line-structure", level=1),
     mcq("Why pass settings such as `--epochs 5` on the command line instead of editing the number inside the script?",
-        ["You can rerun the same code with different settings without changing the file",
-         "Python ignores numbers written inside a .py file",
-         "Command-line values run faster",
-         "The script can't be run any other way"], 0,
-        "Think of trying ten different settings.",
+        ["To rerun the same code with different settings",
+         "To make the same code run faster each time",
+         "To save the new number inside the script",
+         "To stop other users from seeing the settings"], 0,
+        "What does editing the file cost you by the tenth run?",
         "Command-line arguments let you launch `python train.py --epochs 5` and `python train.py --epochs 20` from the same untouched file, which also makes runs easy to script and log. "
         "Editing the file each time is slow and easy to forget, so you lose track of which setting produced which result.",
         topic="cli-args", level=1,
@@ -1054,10 +1327,10 @@ SyntaxError
          "sep is the other one: it goes between arguments.",
          topic="print", level=2),
     mcq("Why put the training loop of train.py under `if __name__ == \"__main__\":`?",
-        ["So that importing train.py (for example to reuse one helper function) doesn't start training",
-         "It makes the training loop run faster",
-         "Python refuses to run a file without it",
-         "It turns on the GPU"], 0,
+        ["So that importing the file won't start training",
+         "So that the training loop runs faster on each epoch",
+         "So that Python agrees to run the file at all",
+         "So that the training loop runs on the GPU"], 0,
         "What is __name__ when the file is imported rather than run?",
         "When you run the file, __name__ is '__main__' and the block runs. When another file does `import train`, __name__ is 'train' and the block is skipped, "
         "so only the functions get defined. Without the guard, a test that imports one helper would kick off a full training run.",
@@ -1069,19 +1342,21 @@ SyntaxError
        "This is also why Python has no 'dangling else' ambiguity.",
        topic="indentation", level=2),
     mcq("Which comment is the most useful?",
-        ["# skip the header row: the first line holds column names",
-         "# add 1 to i",
-         "# loop",
-         "# this is a variable"], 0,
+        ["# skip line 1: it holds column names",
+         "# add 1 to i, then store it in i",
+         "# loop over all of the rows here",
+         "# this is a variable called rows"], 0,
         "A good comment says something the code can't.",
         "The code already shows WHAT happens (i += 1). Comments are most valuable for WHY: a reason, an assumption or a warning a reader couldn't guess. "
         "Comments that just repeat the code go stale and add noise, and reviewers will ask you to delete them.",
         topic="comments", level=2),
     mcq("A dataset has 100 samples and a batch size of 32. Which expression gives the number of batches, counting the smaller last batch?",
-        ["(100 + 32 - 1) // 32", "100 // 32", "100 / 32", "100 % 32"], 0,
+        ["(100 + 32 - 1) // 32",
+         "(100 - 32 + 1) // 32",
+         "(100 - 1) // 32",
+         "round(100 / 32)"], 0,
         "100 // 32 is 3, but 3 * 32 is only 96.",
-        "Adding batch_size - 1 before the floor division rounds UP: (100 + 31) // 32 is 4. 100 // 32 drops the last 4 samples, 100 / 32 gives 3.125, "
-        "and 100 % 32 is the size of the last batch (4), not the count. math.ceil(100 / 32) also works; this is what len(DataLoader) gives with drop_last=False.",
+        "Adding batch_size - 1 before the floor division rounds UP: (100 + 31) // 32 is 4. (100 - 1) // 32 and round(100 / 32) both give 3, which misses the last 4 samples, and swapping the signs gives 69 // 32 = 2. math.ceil(100 / 32) also works; this is what len(DataLoader) gives with drop_last=False.",
         topic="arithmetic", level=2,
         diagram="""
  samples: 100, batch: 32
@@ -1095,11 +1370,11 @@ SyntaxError
        "For positive numbers they agree, which is why the difference shows up only in edge cases, such as negative offsets or time deltas.",
        topic="arithmetic", level=2),
     mcq("In what order does Python evaluate the operators in `a + b * c ** 2`?",
-        ["c ** 2 first, then b * that, then a + the result",
-         "Left to right: a + b, then * c, then ** 2",
-         "b * c first, then ** 2, then a +",
-         "a + b first, then c ** 2, then multiply"], 0,
-        "Power binds tightest, then multiplication, then addition.",
+        ["** first, then *, then +",
+         "+ first, then *, then **",
+         "* first, then **, then +",
+         "** first, then +, then *"], 0,
+        "Work it out with a = 1, b = 2, c = 3, as in school maths.",
         "The order is ** then * / // % then + -. So with a = 1, b = 2, c = 3 the result is 1 + 2 * 9 = 19. "
         "This is the same order as in maths class; brackets override it.",
         topic="precedence", level=2,
@@ -1115,10 +1390,10 @@ SyntaxError
          "Wrap the conversion in try/except ValueError and ask again, the same way a form shows 'please enter a number'.",
          topic="input", level=2),
     mcq("Why does `dir('')` list names like `__len__` and `__add__`?",
-        ["They're special methods Python calls for you, e.g. len(s) calls s.__len__()",
-         "They're private methods you must never use",
-         "They're deprecated methods kept for Python 2",
-         "They're bugs in dir()"], 0,
+        ["They're special methods that Python calls for you",
+         "They're private methods that raise an error if used",
+         "They're old methods, kept for Python 2 programs",
+         "They're methods that str no longer supports"], 0,
         "What happens behind the scenes when you write len(s) or s + t?",
         "Double-underscore ('dunder') methods are hooks for built-in syntax: len() calls __len__, + calls __add__, print() calls __str__. "
         "To see only the everyday methods, filter them out: [n for n in dir('') if not n.startswith('_')].",
@@ -1137,13 +1412,12 @@ SyntaxError
 
     # ---------------------------------------------------------------- level 3
     mcq("`print(model)` shows `<__main__.Model object at 0x7f...>`. Why?",
-        ["The class defines neither __str__ nor __repr__, so print falls back to the default repr: class name and memory address",
-         "print can't display objects, only strings",
-         "The object has been deleted",
-         "The address means the model is on the GPU"], 0,
+        ["The class has no __str__ or __repr__ of its own",
+         "The object was deleted before it was printed",
+         "The object is stored in the memory of a GPU",
+         "The print function can display only strings"], 0,
         "What does print() call on an object to get its text?",
-        "print calls str(obj), which uses __str__, falling back to __repr__, falling back to object's default. Define __repr__ to return something like Model(layers=3). "
-        "PyTorch modules do this, which is why print(model) lists the layers. Like overriding toString() in Java.",
+        "print calls str(obj), which uses __str__, falling back to __repr__, falling back to object's default: the class name and a memory address. Define __repr__ to return something like Model(layers=3). PyTorch modules do this, which is why print(model) lists the layers. Like overriding toString() in Java.",
         topic="print", level=3),
     fill("`m, s = ____(3725, 60)` gives the minutes and the leftover seconds in one call.", "divmod",
          "It does // and % together.",
@@ -1157,20 +1431,20 @@ SyntaxError
        topic="arithmetic", level=3,
        code="a, b = -7, 2\nprint(a // b, a % b, (a // b) * b + a % b == a)"),
     mcq("How does Python read `a < b == c`?",
-        ["As a < b and b == c (a chained comparison)",
+        ["As a < b and b == c",
          "As (a < b) == c",
          "As a < (b == c)",
-         "It's a SyntaxError"], 0,
-        "All comparison operators, including ==, can chain.",
+         "As a SyntaxError"], 0,
+        "1 < x < 10 is valid Python. Does == follow the same rule?",
         "Comparisons chain like in maths: a < b == c means a < b and b == c, with b evaluated once. So 1 < 2 == 2 is True. "
         "Reading it as (a < b) == c would compare a bool with c, which is how C and JavaScript treat it. Add brackets if you really mean that.",
         topic="precedence", level=3,
         code="print(1 < 2 == 2, (1 < 2) == 2)"),
     mcq("A typo `loger.error(...)` sits in an except branch that rarely runs, and it shipped to production. Why didn't Python catch it when the file loaded?",
-        ["Python compiles only the syntax up front; names are looked up when the line actually runs. Linters and tests catch this kind of bug",
-         "Python skips except blocks when compiling",
-         "Misspelled names are ignored",
-         "Production servers turn off error checking"], 0,
+        ["Names are looked up only when the line runs",
+         "Except blocks are skipped by the compiler",
+         "Misspelled names are replaced with None",
+         "Production servers switch error checks off"], 0,
         "Is `loger.error(...)` valid syntax?",
         "The line is syntactically fine, so compiling succeeds; NameError fires only if that branch executes, often at the worst possible moment. "
         "A static checker (pyflakes/ruff, mypy) reports undefined names without running anything, like a TypeScript compiler would. Tests that force the error path also help.",
@@ -1195,25 +1469,23 @@ SyntaxError
        topic="input", level=3,
        code="print('a  b '.split(), 'a  b '.split(' '))"),
     mcq("Why does this function return None instead of the sum?",
-        ["The line ends after `return`, so it returns None; the next line is a separate, unreachable statement. Put the expression in brackets on the return line",
-         "Indented continuation lines are ignored",
-         "return can only return names, not expressions",
-         "The + at the start of a line is a SyntaxError"], 0,
+        ["The bare `return` ends there; the next line never runs",
+         "The indented line is joined on, but its value is lost",
+         "The return statement takes only names, not expressions",
+         "The name total is used twice, so the sum is overwritten"], 0,
         "Is any bracket open at the end of the `return` line?",
-        "Python only joins lines inside open brackets (or after a backslash). A bare `return` is a complete statement, and the next line is just an expression that never runs. "
-        "Open a bracket on the return line, return (a + b), and break the line inside it.JavaScript has the same trap through automatic semicolon insertion.",
+        "Python only joins lines inside open brackets (or after a backslash). A bare `return` is a complete statement, and the next line is just an expression that never runs. Open a bracket on the return line, return (a + b), and break the line inside it. JavaScript has the same trap through automatic semicolon insertion.",
         topic="line-structure", level=3,
         code="def total(a, b):\n    return\n    a + b\n\nprint(total(1, 2))"),
 
     # ---------------------------------------------------------------- level 4
     mcq("How does Python know that a cached .pyc file is out of date after you edit the source?",
-        ["By default each .pyc records the source file's modification time and size; if they don't match, Python recompiles",
-         "It recompiles every file on every run",
-         "It compares the bytecode line by line with the source",
-         "It never notices; you must delete __pycache__ by hand"], 0,
-        "The .pyc header stores some facts about the source file.",
-        "The header holds a magic number (the Python version), then the source's mtime and size (or, with PEP 552, a hash of the source). On import Python compares them and rewrites a stale .pyc. "
-        "Hash-based .pyc files exist for reproducible builds, where timestamps aren't reliable.",
+        ["It stores the source's modification time and size",
+         "It recompiles each of the files on every run",
+         "It compares the bytecode with the source, line by line",
+         "It doesn't; you have to delete __pycache__ by hand"], 0,
+        "How could you spot an edited file without reading all of it?",
+        "By default the .pyc header holds a magic number (the Python version), then the source's mtime and size (or, with PEP 552, a hash of the source). On import Python compares them with the source file and rewrites a stale .pyc. Hash-based .pyc files exist for reproducible builds, where timestamps aren't reliable.",
         topic="execution", level=4,
         analogy="Like make or an incremental TypeScript build: rebuild an output only when its source has changed."),
     tf("When a file mixes tabs and spaces in a way where the meaning would depend on how wide a tab is, Python 3 raises TabError rather than guessing.", True,
@@ -1222,13 +1494,12 @@ SyntaxError
        "Consistent tabs-only files are still legal. In practice, set your editor to insert 4 spaces.",
        topic="indentation", level=4),
     mcq("In an interview you write a binary search with `mid = (lo + hi) // 2`. Why is this fine in Python but a famous bug in Java?",
-        ["Python ints have unlimited size, so lo + hi can't overflow; Java's int can wrap negative, hence lo + (hi - lo) / 2",
-         "Python's // checks for overflow and raises an error",
-         "Java has no integer division",
-         "It's a bug in both languages"], 0,
-        "What happens in Java when lo + hi passes 2**31 - 1?",
-        "In Java (and C) lo + hi can exceed the int range for huge arrays and wrap to a negative index; this bug sat in the JDK's binary search for years. "
-        "Python ints grow as needed, so the plain form is correct. The overflow trap comes back with NumPy int32 arrays, and the safe form costs nothing, so mentioning it scores points.",
+        ["Python ints can't overflow, while Java's int can wrap",
+         "Python's // raises an error when the sum overflows",
+         "Java's / rounds up, so mid can go past the end",
+         "Java has no integer division, so mid is a fraction"], 0,
+        "What if lo and hi are both above two billion?",
+        "In Java (and C) lo + hi can exceed the int range for huge arrays and wrap to a negative index; this bug sat in the JDK's binary search for years. Python ints grow as needed, so the plain form is correct. The overflow trap comes back with NumPy int32 arrays, and the safe form costs nothing, so mentioning it scores points. The safe Java form is lo + (hi - lo) / 2.",
         topic="arithmetic", level=4),
     fill("`inspect.____(fn)` returns the source code of a Python function as a string.", "getsource",
          "get + the word for where code comes from.",
@@ -1242,23 +1513,21 @@ SyntaxError
        topic="print", level=4,
        code="class Counter:\n    calls = 0\n    def write(self, s):\n        Counter.calls += 1\n\nprint('a', 'b', file=Counter())\nprint(Counter.calls)"),
     mcq("Why is `ok = flag == not other` a SyntaxError?",
-        ["`not` binds more loosely than `==`, so it can't be the right-hand operand of == without brackets: write flag == (not other)",
-         "`not` can only be used inside an if",
-         "== can't compare booleans",
-         "Python needs `!` for negation inside expressions"], 0,
-        "Where does `not` sit in the precedence table compared with comparisons?",
-        "In the grammar, comparisons take arithmetic expressions as operands, and `not x` sits one level looser than comparisons. So `not a == b` parses as not (a == b), "
-        "but `a == not b` has nothing valid after ==. Brackets fix it. Coming from JS, where !b binds tightly, this one surprises people.",
+        ["`not` binds looser than `==`, so it needs brackets",
+         "`not` can only be used at the start of an if condition",
+         "`==` can't be used when one of the sides is a boolean",
+         "`not` has to be written as `!` inside an expression"], 0,
+        "How does Python read `not a == b`?",
+        "In the grammar, comparisons take arithmetic expressions as operands, and `not x` sits one level looser than comparisons. So `not a == b` parses as not (a == b), but `a == not b` has nothing valid after ==. Brackets fix it. Coming from JS, where !b binds tightly, this one surprises people. Here, write flag == (not other).",
         topic="precedence", level=4,
         code='try:\n    compile("ok = flag == not other", "<t>", "exec")\nexcept SyntaxError:\n    print("SyntaxError")'),
     mcq("A script wraps its main code in `try: ... except: print('error')`. Calling `sys.exit(2)` inside it doesn't stop the script. Why?",
-        ["sys.exit raises SystemExit, and a bare except catches it like any other exception; catch Exception instead",
-         "sys.exit only works outside functions",
-         "Exit codes above 1 are ignored",
-         "print() resets the exit status"], 0,
-        "sys.exit doesn't stop the process directly.",
-        "sys.exit raises SystemExit, which normally travels up and ends the program. A bare except (or except BaseException) swallows it, so the script keeps going and exits with 0. "
-        "SystemExit and KeyboardInterrupt inherit from BaseException, not Exception, precisely so that `except Exception:` lets them through. Same for Ctrl+C during training.",
+        ["sys.exit raises SystemExit, which a bare except catches",
+         "sys.exit works only in a function, not at the top level",
+         "sys.exit ignores codes above 1, so the script goes on",
+         "sys.exit waits for the try block, and print cancels it"], 0,
+        "What does sys.exit do under the hood?",
+        "sys.exit raises SystemExit, which normally travels up and ends the program. A bare except (or except BaseException) swallows it, so the script keeps going and exits with 0. SystemExit and KeyboardInterrupt inherit from BaseException, not Exception, precisely so that `except Exception:` lets them through. Same for Ctrl+C during training. So catch Exception, not everything.",
         topic="cli-args", level=4,
         code='import sys\ntry:\n    sys.exit(2)\nexcept:\n    print("swallowed")\nprint("still running")',
         diagram="""

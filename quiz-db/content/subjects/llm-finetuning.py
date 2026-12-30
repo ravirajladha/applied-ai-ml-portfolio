@@ -1,4 +1,4 @@
-from helpers import mcq, tf, out, fill
+from helpers import mcq, tf, out, fill, lesson
 
 SUBJECT = "llm-finetuning"
 
@@ -20,30 +20,415 @@ TOPICS = [
     ("train-efficiency", "Mixed precision, checkpointing and packing"),
 ]
 
+LESSONS = {
+    "when-to-finetune": lesson(
+        "Fine-tuning is the slowest and costliest way to change what a model does. Knowing when it is the "
+        "right tool, and when a prompt or retrieval is enough, saves weeks of work.",
+        ["Fine-tuning keeps training an existing model on your examples, so its weights (the learned numbers "
+         "inside it) change. Prompting only changes the text you send.",
+         "Try a strong prompt with a few examples first and measure it on your eval set. It is the cheapest "
+         "experiment and gives the baseline a fine-tune must beat.",
+         "Use RAG (retrieval-augmented generation: look up documents at request time) for knowledge, above "
+         "all for facts that change. It updates by re-indexing and can cite its source.",
+         "Fine-tune for behaviour: a strict output format, a tone, a domain style or a narrow task done at "
+         "scale. Once the behaviour is in the weights, a long few-shot prompt can often be dropped.",
+         "The two combine well: RAG supplies the changing facts and a fine-tune keeps the format and style "
+         "consistent."],
+        example="""
+Need                               Reach for first
+Try a new instruction              prompt
+This month's IRCTC refund rules    RAG (look it up)
+Live share price                   tool call or RAG
+Same 3-part reply format, always   fine-tune
+Fresh facts in a fixed style       RAG + fine-tune
+""",
+        lang="text",
+        trap="\"Fine-tune it on our documents so it knows the facts\" works badly: the model recalls facts "
+             "unreliably, cannot cite them, and needs retraining on every change. Put the facts in RAG."),
+    "full-vs-peft": lesson(
+        "There are two ways to fine-tune: update every weight, or freeze the model and train a small add-on. "
+        "The choice decides how much GPU memory and storage the job needs.",
+        ["Full fine-tuning updates every weight of the model, so each one needs a gradient and optimizer "
+         "state, and the result is a full-size copy of the model.",
+         "PEFT (parameter-efficient fine-tuning) freezes the base model and trains only a small set of new "
+         "or selected parameters. LoRA is the most common PEFT method.",
+         "In PyTorch a parameter is trained only if its `requires_grad` is True, so you count trainable "
+         "parameters by summing `p.numel()` over those parameters.",
+         "A PEFT adapter file is tiny next to the model: tens of MB against about 14 GB for a 7B model in "
+         "16-bit. One base model can serve many adapters, one per task or customer.",
+         "Full fine-tuning is worth its cost for large shifts with lots of data, such as teaching a new "
+         "language. For most format and instruction tasks PEFT gets similar quality."],
+        example="""
+import torch.nn as nn
+body = nn.Linear(8, 8)     # stands in for the big model
+head = nn.Linear(8, 2)     # small new part
+body.requires_grad_(False)             # freeze the body
+ps = list(body.parameters()) + list(head.parameters())
+total = sum(p.numel() for p in ps)
+train = sum(p.numel() for p in ps if p.requires_grad)
+print(train, total)        # 18 90
+""",
+        trap="\"Efficient\" in PEFT is about parameters, not data. PEFT does not mean training with fewer "
+             "examples or training every weight faster, and frozen weights still take memory in the "
+             "forward pass."),
+    "lora": lesson(
+        "LoRA (Low-Rank Adaptation) is the standard cheap way to fine-tune an LLM. If you can count its "
+        "parameters and explain its scale factor, you can size and debug most fine-tunes.",
+        ["LoRA freezes a weight matrix `W` and learns a small update next to it: `W' = W + (alpha / r) * B @ A`. "
+         "Only `A` and `B` are trained.",
+         "For a `W` of shape (d, k), `A` has shape (r, k) and `B` has shape (d, r). The small number `r` is "
+         "called the rank, and it sets the adapter's size and capacity.",
+         "The trainable count per matrix is `r * (d + k)`: `r * k` entries in `A` plus `d * r` in `B`. That "
+         "is usually well under 1% of the `d * k` entries in `W`.",
+         "`alpha` sets how strongly the update counts, because the update is multiplied by `alpha / r`. "
+         "Changing `r` while keeping `alpha` fixed changes that scale.",
+         "`B` starts at zero, so `B @ A` is zero and the model starts exactly equal to the base. The update "
+         "`B @ A` can never have rank above `r`."],
+        example="""
+d, k, r, alpha = 1024, 1024, 4, 8
+full = d * k              # entries in the frozen W
+A = r * k                 # A has shape (r, k)
+B = d * r                 # B has shape (d, r)
+print(full)               # 1048576
+print(A + B)              # 8192
+print(alpha / r)          # 2.0, the scale on B @ A
+""",
+        trap="Counting LoRA parameters as `r * d * k` gives a number bigger than the matrix itself. It is "
+             "`r * (d + k)`. Also keep the `alpha / r` scale when you merge, or the merged model behaves "
+             "differently."),
+    "qlora": lesson(
+        "QLoRA lets you fine-tune a large model on one modest GPU by shrinking the part that is not being "
+        "trained. It is how a 7B model fits on a 16 GB card.",
+        ["QLoRA is LoRA on top of a base model whose frozen weights are stored in 4 bits each, about half a "
+         "byte per parameter instead of 2 bytes in 16-bit.",
+         "Only the frozen base is quantised (stored with fewer bits). The LoRA adapters are still trained "
+         "in 16-bit precision.",
+         "The 4-bit data type is NF4 (4-bit NormalFloat). Its 16 levels sit where normally distributed "
+         "weights actually fall, so it loses less accuracy than evenly spaced 4-bit integers.",
+         "The 4-bit weights are converted back to 16-bit on the fly for each computation, so a QLoRA step "
+         "is slower than a plain 16-bit LoRA step. You trade speed for memory.",
+         "Memory splits into the 4-bit base, the small adapter with its gradients and optimizer state, and "
+         "activations. Paged optimisers let optimizer state spill to CPU RAM during a brief spike."],
+        example="""
+8B model, rough GPU memory for the weights
+base in bf16:   8e9 * 2 bytes   = 16 GB
+base in 4-bit:  8e9 * 0.5 byte  =  4 GB  (frozen)
+adapter: 20e6 params, with its
+  gradients and Adam state     ~  0.3 GB (trained)
+plus activations, which grow with sequence length
+""",
+        lang="text",
+        trap="\"QLoRA trains a 4-bit model\" is wrong: the base is frozen in 4-bit and the adapters train in "
+             "16-bit. And do not merge the adapter straight into the 4-bit base; merge into a "
+             "higher-precision copy or you lose precision."),
+    "sft-data": lesson(
+        "Supervised fine-tuning (SFT) shows the model a request together with the answer you want. How "
+        "each example is laid out as tokens and labels decides what the model actually learns.",
+        ["One SFT example is an instruction (or a chat) plus the ideal response, usually stored one JSON "
+         "object per line (JSONL).",
+         "A chat template turns the messages into one string with role markers and special tokens, ending "
+         "with an open assistant turn. Train and serve with the same template.",
+         "The model reads prompt and answer together, but the labels for prompt tokens are set to -100, so "
+         "only answer tokens are scored. It learns to answer, not to repeat prompts.",
+         "-100 is the default `ignore_index` of PyTorch's cross-entropy. Ignored positions are left out of "
+         "the average; they are not counted as zero loss.",
+         "The answer's final end-of-sequence token keeps its label, because stopping is something the "
+         "model has to learn too."],
+        example="""
+import torch, torch.nn.functional as F
+prompt, answer = [5, 6, 7], [8, 9, 2]   # 2 = EOS
+labels = [-100] * len(prompt) + answer
+print(labels)        # [-100, -100, -100, 8, 9, 2]
+logits = torch.zeros(6, 10)   # 6 positions, vocab of 10
+loss = F.cross_entropy(logits, torch.tensor(labels))
+print(round(loss.item(), 4))  # 2.3026 = ln(10)
+# the mean is over the 3 answer tokens, not all 6
+""",
+        trap="Training with one prompt layout and serving with another gives rambling, off-format output. "
+             "The model learned to respond after an exact pattern of tokens that it no longer sees."),
+    "data-quality": lesson(
+        "A fine-tuned model copies its training data, mistakes included. A few checks on the dataset do "
+        "more for the result than any hyperparameter.",
+        ["Fine-tuning learns every pattern you show it, so wrong answers, sloppy formatting and odd "
+         "phrasing in the data come back in the model's output.",
+         "A small, clean and varied dataset usually beats a large noisy one. Clean a big scraped set "
+         "before you use it.",
+         "Duplicates make the model over-learn those cases. Normalise text (trim spaces, lower-case) "
+         "before comparing, because an exact match misses near-copies.",
+         "Leakage means the same example, or a light rewording of it, sits in both the training set and "
+         "the eval set. The score then measures memory and comes out too high.",
+         "Remove duplicates across the splits, not just inside each one, and keep rows from the same "
+         "source document on one side of the split."],
+        example="""
+train = ["Reset my UPI PIN", "reset my upi pin ",
+         "Refund status?", "Close account"]
+evals = ["refund status?", "Change mobile number"]
+norm = lambda s: s.strip().lower()
+uniq = sorted({norm(s) for s in train})
+print(len(train), len(uniq))            # 4 3
+leak = [e for e in evals if norm(e) in uniq]
+print(leak)                             # ['refund status?']
+""",
+        trap="\"More data always wins\" fails when the extra rows are duplicates or wrong: they teach the "
+             "wrong thing. And an exact-text hash misses near-duplicates that differ only in case, spaces "
+             "or a few words."),
+    "cpt": lesson(
+        "There are two different kinds of extra training: reading a lot of domain text, and practising "
+        "answers. Mixing them up leads to the wrong dataset and a model that will not follow instructions.",
+        ["Continued pre-training (CPT) is plain next-token prediction on raw domain text such as manuals, "
+         "judgments or code. It needs no labels.",
+         "SFT trains on instruction and response examples. It teaches the model how to respond, not new "
+         "domain language.",
+         "CPT adapts the model to a domain's vocabulary and knowledge, and it needs far more data and "
+         "compute than SFT: millions to billions of tokens.",
+         "CPT is worth it when the domain's language is far from what the model saw in pre-training. For "
+         "a format or tone change, SFT alone is enough.",
+         "CPT on raw text can wear away chat behaviour such as following instructions and stopping at the "
+         "end of a turn, so the usual order is CPT first, then SFT."],
+        example="""
+CPT row: raw text, no labels
+  "Section 138 of the Negotiable Instruments Act
+   deals with dishonour of a cheque ..."
+SFT row: instruction plus the ideal response
+  {"instruction": "Explain Section 138 simply.",
+   "response": "It covers cheque bounce cases ..."}
+Usual order: base model -> CPT -> SFT
+""",
+        lang="text",
+        trap="Expecting CPT to produce a helpful assistant. After CPT alone the model writes fluent domain "
+             "text but may ignore instructions and run past the end of its turn. It still needs SFT."),
+    "preference": lesson(
+        "Some qualities, such as helpfulness or safety, are easier to judge by comparing two answers than "
+        "by writing one perfect answer. Preference tuning trains on those comparisons.",
+        ["A preference example is a prompt with two answers: the better one is called chosen and the worse "
+         "one rejected.",
+         "RLHF (reinforcement learning from human feedback) first trains a reward model that gives a "
+         "(prompt, response) pair one score, then uses RL to push the LLM towards high scores.",
+         "DPO (direct preference optimisation) skips the reward model and the RL loop. It trains directly "
+         "on the pairs with a simple loss, which is simpler and more stable.",
+         "DPO compares the model being trained with a frozen copy of the starting model, called the "
+         "reference. This anchor stops the model drifting far from where it began.",
+         "The DPO loss is `-log(sigmoid(beta * gap))`, where the gap is how much more the model now "
+         "favours chosen over rejected than the reference does. At the start the gap is 0 and the loss "
+         "is ln 2."],
+        example="""
+import math
+beta = 0.1
+def dpo(pc, pr, rc, rr):
+    # log-probs of chosen and rejected answers:
+    # pc, pr from the model; rc, rr from the reference
+    gap = (pc - rc) - (pr - rr)
+    return -math.log(1 / (1 + math.exp(-beta * gap)))
+print(round(dpo(-10, -12, -10, -12), 3))  # 0.693 at start
+print(round(dpo(-8, -15, -10, -12), 3))   # 0.474 gap = 5
+""",
+        trap="DPO only sees the gap between the two answers. The loss can fall while the chosen answer "
+             "itself becomes less likely, as long as the rejected one falls faster. Check real outputs, "
+             "not only the loss."),
+    "hyperparams": lesson(
+        "A few numbers decide whether a fine-tune learns, stalls or blows up. You should be able to work "
+        "out the effective batch size and the step count before you start a run.",
+        ["One epoch is one full pass over the training set. One step is one optimizer update, made from "
+         "one effective batch of examples.",
+         "Gradient accumulation adds up the gradients of several small batches before one optimizer step. "
+         "It gives a large batch's update on a small GPU.",
+         "Effective batch size = per-device batch * accumulation steps * number of GPUs. Steps per epoch = "
+         "examples / effective batch, rounded up.",
+         "1 to 3 epochs is the usual range for SFT. Beyond that the model tends to memorise its training "
+         "answers, so choose the count from the eval curve.",
+         "LoRA uses a much higher learning rate (about 1e-4 to 2e-4) than full fine-tuning (about 1e-5). "
+         "Runs usually warm the rate up for a few steps and then decay it."],
+        example="""
+import math
+examples, epochs = 6000, 3
+per_gpu, accum, gpus = 8, 4, 1
+eff = per_gpu * accum * gpus
+steps = math.ceil(examples / eff) * epochs
+print(eff)     # 32 examples per optimizer step
+print(steps)   # 564 = 188 steps per epoch * 3
+""",
+        trap="Leaving accumulation or the GPU count out of the effective batch size gives wrong step "
+             "counts. A warmup written as a fixed number of steps can then outlast the whole run, so the "
+             "learning rate never reaches its peak."),
+    "eval-forgetting": lesson(
+        "A fine-tune is only better if you can show it on examples the model has not seen, and show that "
+        "it did not lose what it could already do.",
+        ["Hold some examples out of training as an eval set. A score on data the model trained on shows "
+         "memory, not skill.",
+         "Training loss almost always falls. Overfitting shows up when eval loss starts to rise while "
+         "training loss keeps falling, so pick the checkpoint from the eval curve.",
+         "Catastrophic forgetting means a narrow fine-tune makes the model worse at general things it "
+         "used to do well.",
+         "Measure before and after on two things: your task eval set and a general-ability check. "
+         "Compare with the well-prompted base model too.",
+         "Loss is an early warning and not the goal. A lower eval loss does not always mean a better "
+         "task metric, so choose by the metric you ship on."],
+        example="""
+train = [1.9, 1.2, 0.8, 0.5]      # loss after each epoch
+evals = [1.8, 1.4, 1.5, 1.9]      # held-out loss
+best = evals.index(min(evals)) + 1
+print(best)                       # 2, later is overfit
+general = {"before": 0.70, "after": 0.58}
+drop = general["after"] - general["before"]
+print(round(drop, 2))             # -0.12, forgetting
+""",
+        trap="Testing only the target task. The task score climbs, everyone is happy, and the loss of "
+             "general ability goes unnoticed until users hit it. Always re-run a general check."),
+    "memory": lesson(
+        "Before renting a GPU you should be able to estimate on paper whether the model fits. The sum is "
+        "parameters times bytes per parameter, plus the extras that training adds.",
+        ["Weight memory = number of parameters * bytes per parameter. fp32 takes 4 bytes, fp16 or bf16 "
+         "takes 2, int8 takes 1 and 4-bit takes half a byte.",
+         "So a 7B-parameter model needs about 14 GB for its weights in 16-bit and about 3.5 GB in 4-bit.",
+         "Training needs far more than the weights. Full fine-tuning with Adam in mixed precision costs "
+         "about 16 bytes per parameter: weights, gradients, an fp32 copy and two Adam states.",
+         "With LoRA the frozen base needs no gradients or optimizer state. Only the tiny adapter pays the "
+         "training cost, so the budget is roughly the base weights plus activations.",
+         "Activations (the intermediate values kept for the backward pass) come on top and grow with "
+         "batch size and sequence length, so every estimate is a lower bound."],
+        example="""
+params = 8e9
+for name, b in [("fp32", 4), ("bf16", 2), ("4-bit", 0.5)]:
+    print(name, params * b / 1e9)
+# fp32 32.0 / bf16 16.0 / 4-bit 4.0   (GB, weights only)
+full = 2 + 2 + 4 + 4 + 4   # w, grad, fp32 copy, Adam m, v
+print(full, params * full / 1e9)   # 16 128.0
+""",
+        trap="Sizing a fine-tune from the weights alone. \"7B in 16-bit is 14 GB, so a 16 GB card will "
+             "do\" ignores gradients, optimizer state and activations, which together are much larger "
+             "in full fine-tuning."),
+    "distill-serve": lesson(
+        "After training comes serving. Two choices cut cost there: copying a big model's skill into a "
+        "small one, and deciding whether an adapter is merged into the base or kept separate.",
+        ["Knowledge distillation trains a smaller student model to imitate a larger teacher model's "
+         "outputs, which cuts serving cost and latency for one task.",
+         "For LLMs the common form is simple: let the teacher generate answers, then fine-tune the student "
+         "on them.",
+         "Merging an adapter folds the LoRA update into the base weights, `W + (alpha / r) * B @ A`. The "
+         "result is one ordinary set of weights with the base model's latency.",
+         "Kept unmerged, an adapter adds a little work per layer, but one base model in GPU memory can "
+         "swap small adapters per request. That suits many tasks or customers on one base.",
+         "Merge when one adapter serves a latency-critical endpoint. Keep adapters separate when many "
+         "share a base."],
+        example="""
+import numpy as np
+W = np.array([[1., 0.], [0., 1.]])
+B = np.array([[1.], [2.]])       # d x r
+A = np.array([[0.5, 0.5]])       # r x k
+scale = 2.0                      # alpha / r
+x = np.array([1., 3.])
+unmerged = W @ x + scale * (B @ (A @ x))
+merged = (W + scale * B @ A) @ x
+print(unmerged.tolist(), merged.tolist())
+# [5.0, 11.0] [5.0, 11.0]
+""",
+        trap="Distillation is not quantisation. Quantising keeps the same model and stores its weights in "
+             "fewer bits; distilling trains a different, smaller model to behave like the big one."),
+    "lora-pytorch": lesson(
+        "Every PEFT setup rests on freezing parameters correctly in PyTorch. One wrong flag and you "
+        "either train nothing or train the whole model without noticing.",
+        ["`p.requires_grad = False` freezes a parameter: it still takes part in the forward pass, but it "
+         "gets no gradient and the optimizer never updates it.",
+         "`module.requires_grad_(False)` freezes every parameter of a module at once. `named_parameters()` "
+         "yields (name, parameter) pairs, so you can print the names that are still trainable.",
+         "`model.train()` and `model.eval()` only switch layer behaviour such as dropout. They never "
+         "change `requires_grad`.",
+         "A LoRA layer wraps a frozen `nn.Linear` and adds two `nn.Parameter` matrices: `A` of shape "
+         "(r, in_features), small random, and `B` of shape (out_features, r), all zeros.",
+         "Its forward pass returns `base(x) + (x @ A.T @ B.T) * (alpha / r)`. With `B` at zero the output "
+         "equals the base output at step 0, and the trainable count is `r * (in + out)`."],
+        example="""
+import torch.nn as nn
+m = nn.Linear(4, 2)
+m.requires_grad_(False)       # freeze weight and bias
+m.train()                     # does not unfreeze
+print(sum(p.requires_grad for p in m.parameters()))  # 0
+m.bias.requires_grad_(True)
+names = [n for n, p in m.named_parameters()
+         if p.requires_grad]
+print(names)                  # ['bias']
+""",
+        trap="Setting both `A` and `B` to zeros. Each one's gradient is multiplied by the other, so both "
+             "gradients stay zero and the adapter never learns. One of them must start random; LoRA "
+             "uses random `A` and zero `B`."),
+    "special-tokens": lesson(
+        "A model that never stops talking, or that ignores a new marker token, usually has a special-token "
+        "problem. These tokens are few, but training depends on them.",
+        ["EOS (end-of-sequence) is a special token that marks the end of the text. Generation stops when "
+         "the model produces it, or an end-of-turn token.",
+         "Stopping is learned. Every training answer must end with EOS and that position must be scored, "
+         "or the model runs on to the token limit and may invent the next user turn.",
+         "Padding tokens fill short examples up to the batch length. They carry no meaning, so their "
+         "labels are set to -100.",
+         "Adding tokens to the tokenizer makes the vocabulary bigger, so the model's embedding matrix and "
+         "output head must be resized to match. Otherwise the new ids point at rows that do not exist.",
+         "The new rows start untrained. A LoRA on attention layers alone cannot fix them, so the "
+         "embeddings and head must be trained as well, which is a large number of parameters."],
+        example="""
+eos = pad = 2                 # pad token reuses the EOS id
+ids = [5, 6, 7, 2, 2, 2]      # answer, real EOS, 2 pads
+real_len = 4
+by_id = [-100 if t == pad else t for t in ids]
+by_len = [t if i < real_len else -100
+          for i, t in enumerate(ids)]
+print(by_id)    # [5, 6, 7, -100, -100, -100]  EOS lost
+print(by_len)   # [5, 6, 7, 2, -100, -100]     EOS kept
+""",
+        trap="Setting the pad token equal to EOS and then masking labels wherever the id is the pad id. "
+             "The real EOS is masked too, so the model never learns to stop. Mask padding by position or "
+             "by the attention mask."),
+    "train-efficiency": lesson(
+        "Three tricks make a fine-tune fit and run faster: 16-bit numbers, gradient checkpointing and less "
+        "padding. Each one trades something, and you should know what.",
+        ["Training in 16-bit uses 2 bytes per number instead of 4 and runs faster on modern GPUs. Mixed "
+         "precision keeps a few sensitive values, such as optimizer state, in fp32.",
+         "bf16 has the same huge range as fp32 with fewer digits of precision. fp16 overflows to infinity "
+         "above 65,504, which turns the loss into NaN, so bf16 is the usual choice for LLMs.",
+         "Gradient checkpointing stores fewer activations and recomputes them in the backward pass. It "
+         "trades extra time per step for much less memory. It is unrelated to saving checkpoints to disk.",
+         "Gradient accumulation saves memory only. The number of forward and backward passes stays the "
+         "same, so training does not finish sooner.",
+         "A batch is padded to its longest example, so one long row wastes compute on padding. Grouping "
+         "by length or packing several examples into one sequence fixes that."],
+        example="""
+import torch
+print(torch.finfo(torch.float16).max)    # 65504.0
+x = torch.tensor(100000.0)
+print(x.half().item())                   # inf
+print(x.bfloat16().item())               # 99840.0
+lengths = [50, 60, 40, 850]
+slots = len(lengths) * max(lengths)
+print(slots, sum(lengths))               # 3400 1000
+print(round(100 * sum(lengths) / slots)) # 29 % real tokens
+""",
+        trap="Packing examples into one sequence with a plain causal mask lets each example attend to the "
+             "unrelated ones before it, and quality drops. Packing needs a mask that keeps examples apart."),
+}
+
 QUESTIONS = [
     # ------------------------------------------------------------------ L1
     mcq("What does fine-tuning change that prompting does not?",
-        ["The model's weights (the learned numbers inside it)",
-         "Only the text you send",
-         "The tokenizer's vocabulary, always",
-         "The API's price"], 0,
+        ["The model's weights",
+         "The text you send to it",
+         "The tokenizer's vocabulary",
+         "The length of its context"], 0,
         "Which one produces a new model file?",
         "Fine-tuning keeps training an existing model on your examples, so the weights change. Prompting only changes the input.",
         topic="when-to-finetune", level=1,
         analogy="Prompting = passing different arguments; fine-tuning = recompiling the function."),
     mcq("Your support bot must always reply in a strict 3-part format and the brand's tone, across thousands of calls. A long prompt with examples works but is expensive. Which tool is designed for this?",
         ["Fine-tuning on examples in that format and tone",
-         "RAG over the brand guidelines",
-         "A higher temperature",
-         "A bigger context window"], 0,
+         "RAG over the brand guidelines and old replies",
+         "A higher temperature, so the tone sounds natural",
+         "A bigger context window, to hold more examples"], 0,
         "Is this missing knowledge or a behaviour?",
         "Consistent format/tone is behaviour, which fine-tuning bakes in, letting you drop the long prompt. RAG is for knowledge the model must look up.",
         topic="when-to-finetune", level=1),
     mcq("What does PEFT (parameter-efficient fine-tuning) mean?",
-        ["Training only a small number of new or selected parameters while the rest of the model stays frozen",
-         "Training every parameter faster",
-         "Fine-tuning with less data",
-         "Pruning the model before training"], 0,
+        ["Training a small set of parameters while the rest stay frozen",
+         "Training every parameter, but with a faster optimizer",
+         "Training every parameter, but on far fewer examples",
+         "Removing weak parameters first, then training the rest"], 0,
         "'Efficient' in parameters, not in data.",
         "PEFT methods (LoRA is the most common) freeze the base model and train a tiny fraction of parameters, so memory and storage drop sharply.",
         topic="full-vs-peft", level=1),
@@ -57,24 +442,23 @@ QUESTIONS = [
          "r is the rank of the update B @ A. Small r (8, 16) = few parameters; bigger r = more capacity.",
          topic="lora", level=1),
     mcq("In QLoRA, what is stored in 4-bit?",
-        ["The frozen base model's weights",
-         "The LoRA adapters being trained",
-         "The training data",
-         "The gradients only"], 0,
-        "Which part doesn't change during training?",
+        ["The weights of the frozen base model",
+         "The LoRA adapters that are being trained",
+         "The gradients of the LoRA adapters",
+         "The optimizer states of the adapters"], 0,
+        "Which part doesn't need fine-grained updates?",
         "QLoRA quantises the frozen base to 4-bit to save memory; the small LoRA adapters still train in 16-bit precision.",
         topic="qlora", level=1),
     mcq("What does one supervised fine-tuning (SFT) example usually look like?",
-        ["An instruction (or chat) plus the ideal response you want the model to give",
-         "A single unlabelled sentence",
-         "Two model answers ranked by a human",
-         "A list of model weights"], 0,
+        ["An instruction plus the ideal response to it",
+         "An unlabelled passage of text from the web",
+         "An instruction plus two responses, ranked by people",
+         "An instruction plus a score from 1 to 10 for its reply"], 0,
         "Show the model the right answer to a request.",
-        "SFT data pairs a prompt with the target answer, e.g. {\"instruction\": \"Summarise...\", \"response\": \"...\"}, often stored as JSONL.",
+        "SFT data pairs a prompt with the target answer, e.g. {\"instruction\": \"Summarise...\", \"response\": \"...\"}, often stored as JSONL. Ranked pairs belong to preference tuning, and raw text to pre-training.",
         topic="sft-data", level=1,
-        code='{"instruction": "Classify the ticket: \'App crashes on login\'", "response": "bug"}\n'
-             '{"instruction": "Classify the ticket: \'Please add dark mode\'", "response": "feature"}',
-        lang="text"),
+        diagram='{"instruction": "Classify the ticket: \'App crashes on login\'", "response": "bug"}\n'
+             '{"instruction": "Classify the ticket: \'Please add dark mode\'", "response": "feature"}'),
     out('rows = ["reset password", "Reset password ", "refund policy", "reset password"]\n'
         'clean = {r.strip().lower() for r in rows}\nprint(len(rows), len(clean))',
         ["4 2", "4 3", "4 4", "2 4"], 0,
@@ -82,28 +466,28 @@ QUESTIONS = [
         "After normalising, three rows are the same example, so 4 rows hold only 2 unique ones. Duplicates make the model over-learn those cases.",
         topic="data-quality", level=1),
     mcq("What does a preference-tuning example look like?",
-        ["A prompt with two answers, one marked as preferred (chosen) and one as worse (rejected)",
-         "A prompt with one perfect answer",
-         "Raw text from a website",
-         "A list of banned words"], 0,
-        "Preference = which of two is better.",
+        ["A prompt with two answers, one marked as the better one",
+         "A prompt with one ideal answer written by an expert",
+         "A long passage of raw text, with no prompt in it at all",
+         "A prompt with a list of the words an answer must avoid"], 0,
+        "What can people give you when judging an answer is easier than writing one?",
         "Preference data (for RLHF or DPO) teaches the model which of two answers people prefer, e.g. more helpful or safer.",
         topic="preference", level=1),
     mcq("In training, what is one \"epoch\"?",
-        ["One full pass over the whole training dataset",
-         "One optimizer step",
-         "One example",
-         "One hour of GPU time"], 0,
+        ["One pass over the whole training set",
+         "One update of the weights by the optimizer",
+         "One batch sent through the model",
+         "One check of the model on held-out data"], 0,
         "How many times has the model seen each example?",
         "3 epochs = every example was seen 3 times. Too many epochs on a small set makes the model memorise.",
         topic="hyperparams", level=1),
     mcq("Why keep some examples out of training as a held-out evaluation set?",
-        ["To check the model works on examples it hasn't memorised",
-         "To make training faster",
-         "Because GPUs can't load all the data",
-         "To use them as the system prompt"], 0,
+        ["To check the model on examples it hasn't memorised",
+         "To make each epoch shorter, so that training is cheaper",
+         "To have spare examples in case some turn out to be wrong",
+         "To let the optimizer learn from them after the last epoch"], 0,
         "A test you've seen the answers to proves nothing.",
-        "Held-out data measures generalisation. Training loss always goes down; eval loss and eval scores tell you if the model actually got better.",
+        "Held-out data measures generalisation. Training loss usually falls either way; eval loss and eval scores tell you if the model actually got better.",
         topic="eval-forgetting", level=1,
         analogy="Tests must not be hard-coded to the fixtures they check."),
     out('params = 7_000_000_000\nbytes_per_param = 2   # fp16\nprint(params * bytes_per_param / 1e9)',
@@ -122,28 +506,28 @@ QUESTIONS = [
        "This is catastrophic forgetting. Always check general abilities after fine-tuning, not just the new task.",
        topic="eval-forgetting", level=1),
     mcq("Your fine-tune's training loss is dropping nicely. Is that enough to say the model improved?",
-        ["No: check held-out eval loss and task metrics; training loss can fall while the model just memorises",
-         "Yes: lower training loss always means a better model",
-         "Yes, if the loss is below 1.0",
-         "No, loss is meaningless for LLMs"], 0,
+        ["No: the model may only be memorising, so check held-out data",
+         "Yes: a lower training loss always means a better model",
+         "Yes: as long as the training loss ends up below 1.0",
+         "No: the loss of a language model carries no information"], 0,
         "Passing tests you wrote the answers for.",
         "Training loss measures fit to seen data. Overfitting shows up as eval loss rising while training loss falls.",
         topic="eval-forgetting", level=1),
 
     # ------------------------------------------------------------------ L2
     mcq("A teammate wants to fine-tune on the HR handbook so the bot \"knows\" the policies, which change every quarter. Best advice?",
-        ["Use RAG for the policies (updateable, citable); fine-tune only if you also need a specific behaviour or format",
-         "Fine-tune every quarter",
-         "Fine-tune once; models generalise to new policies",
-         "Put the handbook in the tokenizer"], 0,
+        ["Use RAG for the policies, and fine-tune only for behaviour",
+         "Fine-tune again each quarter, so the model stays up to date",
+         "Fine-tune once, since the model will adapt to new policies",
+         "Fine-tune with more epochs, so that the policies are kept"], 0,
         "What happens next quarter?",
         "Fine-tuning stores facts unreliably, can't cite them, and needs retraining on every change. RAG updates by re-indexing.",
         topic="when-to-finetune", level=2),
     mcq("Before fine-tuning, what's the cheapest experiment to run first?",
-        ["A strong prompt with a few examples, measured on your eval set; it sets the baseline the fine-tune must beat",
-         "Full fine-tuning of the largest model",
-         "Collecting 1M examples",
-         "Switching tokenizers"], 0,
+        ["Test a strong prompt with a few examples on your eval set",
+         "Fine-tune the largest model you can, to see the upper limit",
+         "Collect a million examples, so data is not the bottleneck",
+         "Run a small LoRA first, as prompts tell you nothing useful"], 0,
         "Fine-tuning needs a baseline to beat.",
         "Prompting takes hours, not days. If a well-prompted base model already meets the bar, fine-tuning isn't worth it; if not, you now have the baseline.",
         topic="when-to-finetune", level=2),
@@ -187,26 +571,26 @@ QUESTIONS = [
         "A chat template turns messages into one string with special role tokens, ending with an open assistant turn for the model to complete. Train and serve with the same template.",
         topic="sft-data", level=2),
     mcq("You have 50,000 auto-scraped Q&A pairs (many duplicates, some wrong) or 2,000 carefully reviewed ones. Which is the better starting point?",
-        ["The 2,000 reviewed examples; quality and diversity matter more than raw count",
-         "The 50,000, more data always wins",
-         "Mix them 1:1 without cleaning",
-         "Neither; fine-tuning needs 1M+ examples"], 0,
+        ["The 2,000 reviewed ones, since quality matters more than count",
+         "The 50,000 scraped ones, since errors cancel out in large sets",
+         "Both sets mixed as they are, since duplicates do no harm",
+         "Neither one, since fine-tuning needs a million examples"], 0,
         "The model learns every mistake you show it.",
         "Fine-tuning copies the data's patterns, including errors. A small clean, diverse set usually beats a large noisy one; clean the big set before using it.",
         topic="data-quality", level=2),
     mcq("Continued pre-training (CPT) vs SFT: what's the difference?",
-        ["CPT trains next-token prediction on raw domain text (e.g. legal documents); SFT trains on instruction -> response examples",
-         "They are the same thing",
-         "CPT uses preference pairs, SFT uses raw text",
-         "CPT only changes the tokenizer"], 0,
+        ["CPT trains on raw domain text; SFT trains on prompts with answers",
+         "CPT trains on prompts with answers; SFT trains on raw domain text",
+         "CPT trains on ranked pairs of answers; SFT trains on single answers",
+         "CPT trains only the tokenizer; SFT trains only the model's weights"], 0,
         "Reading a textbook vs practising exam answers.",
         "CPT adapts the model to a domain's language and knowledge; SFT teaches it how to respond. CPT usually comes before SFT, and costs much more data and compute.",
         topic="cpt", level=2),
     mcq("RLHF vs DPO, in one line each?",
-        ["RLHF: train a reward model on preferences, then optimise the LLM with RL against it. DPO: optimise directly on chosen/rejected pairs, no separate reward model",
-         "RLHF uses no human data; DPO needs a reward model",
-         "Both are names for SFT",
-         "DPO trains the tokenizer, RLHF trains the weights"], 0,
+        ["RLHF trains a reward model and then uses RL; DPO trains on the pairs directly",
+         "DPO trains a reward model and then uses RL; RLHF trains on the pairs directly",
+         "RLHF works without any human data; DPO needs people to rank all the answers",
+         "RLHF changes only the prompt; DPO changes the weights of the model itself"], 0,
         "Which one skips a whole model?",
         "DPO turns preference learning into a simple loss on pairs against a frozen reference model, which is simpler and more stable than the reward-model + RL loop.",
         topic="preference", level=2),
@@ -234,12 +618,12 @@ QUESTIONS = [
         "Weight memory = params * bytes/param: 14 GB, 7 GB, 3.5 GB. Quantisation is the main reason big models fit on small GPUs.",
         topic="memory", level=2),
     mcq("What is knowledge distillation?",
-        ["Training a smaller \"student\" model to imitate a larger \"teacher\" model's outputs",
-         "Removing duplicate training data",
-         "Compressing weights to 4-bit",
-         "Summarising documents before RAG"], 0,
+        ["Training a small model to imitate a larger one",
+         "Storing a model's weights with fewer bits each",
+         "Removing the weights that matter least to a model",
+         "Averaging the weights of several trained models"], 0,
         "Teacher and student.",
-        "Distillation transfers a big model's behaviour into a small one, cutting serving cost and latency for a specific task.",
+        "Distillation transfers a big model's behaviour into a small one, cutting serving cost and latency for a specific task. Fewer bits is quantisation, and removing weights is pruning.",
         topic="distill-serve", level=2),
     tf("A LoRA adapter's parameter count for a d x k weight matrix is r * d * k.", False,
        "Count the entries of A (r x k) and B (d x r).",
@@ -248,18 +632,18 @@ QUESTIONS = [
 
     # ------------------------------------------------------------------ L3
     mcq("A legal-assistant product needs answers grounded in the latest case documents and in a precise firm-specific citation style. Best design?",
-        ["RAG for the case documents, plus fine-tuning (or strong prompting) for the citation style",
-         "Fine-tune on all case documents only",
-         "RAG only, ignore the style",
-         "Bigger model, no RAG"], 0,
+        ["RAG for the case documents, fine-tuning for the style",
+         "Fine-tuning for the case documents, RAG for the style",
+         "Fine-tuning for both, repeated when a new case comes in",
+         "RAG for both, since a retrieved style is always followed"], 0,
         "Knowledge and behaviour are separate problems.",
         "RAG and fine-tuning are complementary: RAG supplies changing facts, fine-tuning makes behaviour consistent. Many production systems use both.",
         topic="when-to-finetune", level=3),
     mcq("When is full fine-tuning (all weights) worth it over LoRA?",
-        ["Large domain shifts with lots of data and compute (e.g. teaching a new language or deep domain), where low-rank updates underfit",
-         "For every small formatting task",
-         "When you have only 500 examples",
-         "When you want to serve many tasks on one base"], 0,
+        ["For a large domain shift with plenty of data and compute",
+         "For a small formatting task with a few hundred examples",
+         "For serving many separate tasks on one shared base model",
+         "For a GPU that has too little memory to train an adapter"], 0,
         "When is a low-rank update too small?",
         "LoRA matches full fine-tuning on most instruction/format tasks. Big shifts (new languages, CPT-scale data) can need full-rank capacity and its memory cost.",
         topic="full-vs-peft", level=3),
@@ -298,10 +682,10 @@ QUESTIONS = [
         "QLoRA: 3.5 GB of frozen 4-bit weights plus ~0.64 GB of adapter weights/grads/optimizer state, then activations. That's how a 7B fine-tune fits a 16 GB GPU.",
         topic="qlora", level=3),
     mcq("What problem do QLoRA's \"paged optimisers\" solve?",
-        ["Sudden GPU memory spikes (e.g. long sequences) are absorbed by paging optimizer state to CPU RAM instead of crashing out of memory",
-         "They make the optimizer converge faster",
-         "They quantise the optimizer to 1-bit",
-         "They page training data from disk"], 0,
+        ["Short GPU memory spikes that would otherwise crash the run",
+         "Slow convergence when the learning rate is set too low",
+         "Loss of precision when the base is stored in 4 bits",
+         "Slow loading of training data that is read from disk"], 0,
         "Think OS virtual memory.",
         "Paged optimisers use unified memory so optimizer states can spill to CPU when the GPU briefly runs out, avoiding OOM at the cost of some speed.",
         topic="qlora", level=3),
@@ -312,26 +696,26 @@ QUESTIONS = [
         "cross_entropy's default ignore_index is -100: the third row is dropped and the mean is over 2 tokens: log(1 + e^-2) = 0.1269. Dividing by 3 would give 0.0846.",
         topic="sft-data", level=3),
     mcq("You fine-tuned with a plain \"### Instruction / ### Response\" format, but serve through an API that applies the model's official chat template. Outputs become rambling and ignore the format. Why?",
-        ["Train/serve template mismatch: the model learned to respond after tokens it never sees at serving time",
-         "The learning rate was too low",
-         "LoRA can't learn formats",
-         "The serving GPU is different"], 0,
+        ["The model learned to answer after markers it no longer sees",
+         "The learning rate was too low for it to learn any format",
+         "LoRA can change what a model knows but not how it formats",
+         "The official template always makes a model's answers longer"], 0,
         "The model learned a pattern of tokens, not an abstract idea.",
         "The exact template (role markers, special tokens, end-of-turn token) is part of what the model learns. Render training data with the same template you serve with.",
         topic="sft-data", level=3),
     mcq("Your eval accuracy jumps from 60% to 95% after fine-tuning. You then find many eval questions also appear (lightly reworded) in the training data. What is this?",
-        ["Train/eval leakage (contamination): the score measures memorisation, not generalisation",
-         "A great fine-tune",
-         "Catastrophic forgetting",
-         "Normal; overlap is expected"], 0,
+        ["Leakage: the score rewards memorised answers",
+         "Forgetting: the model lost its older skills",
+         "Underfitting: the model needs more epochs",
+         "Real progress: rewording makes them new questions"], 0,
         "Did the model see the answers?",
         "Dedup across splits (including near-duplicates) before training. Leaked evals give inflated numbers that collapse in production.",
         topic="data-quality", level=3),
     mcq("When is continued pre-training (CPT) worth it before SFT?",
-        ["When the domain's language is far from what the base model saw (e.g. a niche language, dense clinical or chip-design jargon) and you have lots of raw text",
-         "For any customer-support bot",
-         "When you have 300 labelled examples",
-         "To make answers shorter"], 0,
+        ["The domain's language is far from what the model knows, and raw text is plentiful",
+         "The model knows the domain well, but its answers are too long for the users",
+         "There are 300 labelled examples, which are too few for supervised fine-tuning",
+         "The facts change every week, so the model has to be refreshed all the time"], 0,
         "SFT teaches format; what teaches vocabulary?",
         "CPT needs a lot of unlabelled text and compute; it's justified when the base model genuinely doesn't 'speak' the domain. Otherwise SFT (+RAG) is enough.",
         topic="cpt", level=3),
@@ -354,20 +738,20 @@ QUESTIONS = [
       0  100          1000
 """),
     mcq("You reuse a full fine-tuning recipe (lr = 1e-5) for a LoRA run. After 2 epochs the outputs barely changed. Most likely cause?",
-        ["LoRA usually needs a much higher learning rate (around 1e-4 to 2e-4); at 1e-5 the zero-initialised adapters hardly move",
-         "LoRA can't change outputs",
-         "Too many epochs",
-         "The rank is too high"], 0,
-        "The adapter starts at zero and has few parameters.",
-        "LoRA learning rates are typically ~10x higher than full fine-tuning. The opposite mistake (LoRA lr on full fine-tuning) tends to diverge.",
+        ["The learning rate is too low for an adapter that starts at zero",
+         "The rank is too high, so each update is spread over many weights",
+         "Two epochs are too many, so the adapter went back to the base",
+         "The base weights are frozen, so the outputs can never change much"], 0,
+        "Which part of the recipe was tuned for a different method?",
+        "LoRA learning rates are typically about 10x higher than for full fine-tuning (around 1e-4 to 2e-4); at 1e-5 the zero-initialised adapters hardly move. The opposite mistake (a LoRA learning rate on full fine-tuning) tends to diverge.",
         topic="hyperparams", level=3),
     mcq("Training loss keeps falling; held-out eval loss bottoms out after epoch 2 and rises during epochs 3-5. What should you do?",
-        ["Keep the checkpoint from around epoch 2 (early stopping) and/or reduce epochs; the later model is overfitting",
-         "Train for 10 more epochs",
-         "Use the epoch 5 checkpoint because its training loss is lowest",
-         "Raise the learning rate"], 0,
+        ["Keep the checkpoint from epoch 2, where eval loss was lowest",
+         "Keep the checkpoint from epoch 5, as its training loss is lowest",
+         "Train for 10 more epochs, until the eval loss falls again",
+         "Raise the learning rate, so that both losses fall together"], 0,
         "Which curve reflects unseen data?",
-        "Rising eval loss with falling train loss is overfitting. Save checkpoints, evaluate each, and pick by eval metrics, not training loss.",
+        "Rising eval loss with falling train loss is overfitting. Save checkpoints, evaluate each, and pick by eval metrics, not training loss. This is early stopping.",
         topic="eval-forgetting", level=3,
         diagram="""
  loss ^ train \\___
@@ -385,20 +769,20 @@ QUESTIONS = [
         question="Memory for FULL fine-tuning of a 7B model with mixed-precision Adam, in GB (no activations)?",
         topic="memory", level=3),
     mcq("You have 30 customer-specific LoRA adapters for the same 8B base model. What's the most efficient way to serve them?",
-        ["Load the base once and apply the right adapter per request (multi-adapter serving), batching requests across adapters",
-         "Merge each adapter and run 30 separate full model copies",
-         "Merge all 30 adapters into one model",
-         "Re-train one model on all customers' data"], 0,
+        ["Load the base once, and apply the right adapter for each request",
+         "Merge each adapter into its own copy, and run 30 full models",
+         "Merge all 30 adapters into the base, and serve that one model",
+         "Load the base from disk again each time the customer changes"], 0,
         "Adapters are ~tens of MB; the base is ~16 GB.",
-        "Multi-LoRA serving keeps one base in GPU memory and swaps tiny adapters per request. Merging is best when you serve one adapter and want zero extra latency.",
+        "Multi-LoRA serving keeps one base in GPU memory and swaps tiny adapters per request. Merging is best when you serve one adapter and want zero extra latency. Merging all 30 into one would mix the customers' behaviours. One batch can even mix requests for different adapters.",
         topic="distill-serve", level=3),
     mcq("Which LoRA target modules are the common default for a decoder LLM, and what does adding the MLP layers do?",
-        ["Attention projections (q, k, v, o) are the classic targets; also adapting the MLP (gate/up/down) adds parameters and often improves quality on harder tasks",
-         "Only the embedding layer",
-         "Only the final output layer",
-         "LayerNorm weights only"], 0,
+        ["Attention projections; adding the MLP layers costs more but often helps",
+         "The embedding layer; adding the MLP layers makes the adapter smaller",
+         "The LayerNorm weights; adding the MLP layers has no effect on quality",
+         "The output head; adding the MLP layers means the base must be unfrozen"], 0,
         "Where are the big weight matrices?",
-        "LoRA attaches to large linear layers. Targeting all linear layers is a strong default when memory allows; attention-only is cheaper.",
+        "LoRA attaches to large linear layers: the classic targets are q, k, v and o, and the MLP adds gate, up and down. Targeting all linear layers is a strong default when memory allows; attention-only is cheaper.",
         topic="lora", level=3),
 
     # ------------------------------------------------------------------ L4
@@ -410,12 +794,12 @@ QUESTIONS = [
         "q and o: 16*(4096+4096) = 131,072 each; k and v: 16*(1024+4096) = 81,920 each. 425,984 per layer, 13.6M total. Assuming square k/v overcounts by ~23%.",
         topic="lora", level=4),
     mcq("You double LoRA rank from 16 to 32 but keep alpha = 16. Results get worse at the same learning rate. A likely explanation?",
-        ["The scale alpha / r halved (1.0 -> 0.5), so the effective update size changed; re-tune lr/alpha (or use a rank-stabilised scale) when changing r",
-         "Higher rank always overfits",
-         "Rank above 16 is not supported",
-         "Rank doesn't affect the update at all"], 0,
+        ["The scale alpha / r was halved, so each update is smaller",
+         "The scale alpha / r was doubled, so the training diverges",
+         "A higher rank always overfits, whatever the scale is set to",
+         "A rank above 16 is cut to 16, so half of the adapter is lost"], 0,
         "Look at the multiplier, not just the capacity.",
-        "Changing r with fixed alpha silently changes the update scale. Many recipes set alpha = r or 2r; rsLoRA uses alpha / sqrt(r) to keep scales stable across ranks.",
+        "The scale went from 16/16 = 1.0 to 16/32 = 0.5. Changing r with a fixed alpha silently changes the size of the update, so re-tune alpha or the learning rate with it. Many recipes set alpha = r or 2r; rsLoRA uses alpha / sqrt(r) to keep scales stable across ranks.",
         topic="lora", level=4),
     out('block = 64\nplain = 32 / block                        # one fp32 scale per 64 weights\n'
         'double = 8 / block + 32 / (block * 256)   # 8-bit scales, re-quantised in groups of 256\n'
@@ -426,18 +810,18 @@ QUESTIONS = [
         question="Extra bits per weight for quantisation scales, without and with QLoRA's double quantisation?",
         topic="qlora", level=4),
     mcq("After QLoRA training you merge the adapter directly into the 4-bit base and re-save it in 4-bit. Quality drops vs the unmerged adapter. Why, and what's the fix?",
-        ["Adding a small 16-bit update into 4-bit weights and re-quantising rounds much of it away; dequantise the base to 16-bit, merge there, then quantise the merged model (and re-evaluate)",
-         "Merging is mathematically impossible",
-         "The adapter must be retrained after merging",
-         "4-bit models can't run LoRA"], 0,
+        ["Rounding to 4 bits lost much of the small update; merge in 16-bit, then quantise",
+         "The adapter was applied twice in the merge; halve its scale, then merge it again",
+         "The adapter only fits the 16-bit base; train it again after the model is merged",
+         "The merge unfroze the base weights; freeze them again before saving the model"], 0,
         "How many distinct values can a 4-bit weight hold?",
-        "4-bit weights take only 16 levels per block; a fine-grained update gets lost in rounding. Merge in higher precision; if serving 4-bit, keep the adapter unmerged or quantise after merging and test.",
+        "4-bit weights take only 16 levels per block, so a fine-grained update gets lost in rounding. Dequantise the base to 16-bit, merge there, quantise the merged model and evaluate it again. If you serve in 4-bit, keeping the adapter unmerged also avoids the loss.",
         topic="qlora", level=4),
     mcq("With gradient accumulation, each micro-batch's loss is the mean over its non-masked tokens, and you average those means. Micro-batch 1 has 50 answer tokens, micro-batch 2 has 2,000. What's the subtle problem?",
-        ["Tokens in the short micro-batch get ~40x more weight than tokens in the long one, so the result differs from a true per-token mean over the whole batch",
-         "None: the mean of means always equals the overall mean",
-         "The masked tokens are counted twice",
-         "Gradient accumulation doesn't work with masking"], 0,
+        ["Each token in the short micro-batch counts about 40 times as much",
+         "Each token in the long micro-batch counts about 40 times as much",
+         "The masked tokens are counted, which pulls both of the means down",
+         "There is none, since a mean of means is equal to the overall mean"], 0,
         "Mean of means vs mean of all.",
         "Averaging per-micro-batch means breaks equivalence with a large batch when token counts differ. Sum token losses and divide by total tokens across the accumulated batch.",
         topic="sft-data", level=4),
@@ -450,60 +834,60 @@ QUESTIONS = [
         "margin = 0.1 * (2 - (-2)) = 0.4; loss = -log sigmoid(0.4) = 0.513, below log 2. DPO rewards raising chosen and lowering rejected relative to the reference.",
         topic="preference", level=4),
     mcq("In DPO, what is the job of the frozen reference model and of beta?",
-        ["The reference anchors the policy (rewards are measured relative to it); beta controls how far the policy may drift from it: small beta = more drift allowed",
-         "The reference model generates the training data; beta is the learning rate",
-         "The reference is the reward model; beta is the batch size",
-         "Neither matters; DPO is plain SFT on chosen answers"], 0,
+        ["The reference anchors the model; beta sets how strongly it is held there",
+         "The reference writes the rejected answers; beta is the learning rate",
+         "The reference scores each answer as a reward model; beta is the batch size",
+         "The reference is a copy that is averaged in at the end; beta is its weight"], 0,
         "What stops the policy from just inflating chosen log-probs without limit?",
-        "DPO's implicit reward is beta * log(policy/reference). Without the reference term the model can degenerate; beta trades preference fit against staying close to the SFT model.",
+        "DPO's implicit reward is beta * log(policy/reference). Without the reference term the model can degenerate; beta trades preference fit against staying close to the SFT model. A small beta allows more drift from the reference, a large one less.",
         topic="preference", level=4),
     mcq("You fine-tuned a 7B model on 20k medical Q&A. Task accuracy is up, but it now fails simple maths and coding it used to handle. Which mitigation is most effective?",
-        ["Mix in a slice of general instruction data (replay), use LoRA with modest rank/lr and fewer epochs, and track a general benchmark every checkpoint",
-         "Train more epochs on medical data",
-         "Raise the learning rate",
-         "Remove the eval set"], 0,
+        ["Mix in some general instruction data, and use gentler updates",
+         "Train for more epochs on the medical data, until maths returns",
+         "Raise the learning rate, so the model passes the bad region",
+         "Raise the LoRA rank, so the adapter has room for the old skills"], 0,
         "Forgetting comes from only ever seeing the new distribution.",
         "Replay of general data, gentler updates (PEFT, lower lr, fewer steps) and checkpoint selection on both task and general evals limit catastrophic forgetting.",
         topic="eval-forgetting", level=4),
     mcq("You did CPT on 2B tokens of legal text, starting from an instruct (chat) model. It now writes fluent legalese but ignores instructions and doesn't stop at turn ends. Why, and the fix?",
-        ["Raw-text next-token training overwrote the chat/instruction behaviour; follow CPT with SFT (or start CPT from the base model and then SFT, or merge with the instruct weights)",
-         "The tokenizer changed",
-         "The learning rate was too low",
-         "CPT always improves instruction following"], 0,
+        ["Raw text overwrote the chat behaviour; run SFT after the CPT",
+         "Raw text changed the tokenizer; restore the original vocabulary",
+         "The learning rate was too low; repeat the CPT with a higher one",
+         "2B tokens is too few; chat behaviour returns with more legal text"], 0,
         "CPT data has no instructions or turn markers.",
-        "Continued pre-training teaches the domain distribution, not chat behaviour. The usual pipeline is base -> CPT -> SFT (-> preference tuning).",
+        "Continued pre-training teaches the domain distribution, not chat behaviour. The usual pipeline is base -> CPT -> SFT (-> preference tuning). Merging the result with the instruct weights is another repair people use.",
         topic="cpt", level=4),
     mcq("Your SFT data was written by 5 annotators; one of them (30% of rows) writes curt, sometimes wrong answers. Fine-tuned outputs are randomly curt. What's the senior move?",
-        ["Measure per-annotator quality, relabel or drop the bad slice, and write a style guide; noise in 30% of targets gets learned as a valid mode",
-         "Add more epochs so the good data wins",
-         "Increase LoRA rank",
-         "Ignore it; models average out noise"], 0,
+        ["Check quality per annotator, then relabel or drop the bad rows",
+         "Train for more epochs, so that the good 70% of the rows wins",
+         "Raise the LoRA rank, so the model can hold all five styles",
+         "Leave the data alone, since a model averages out label noise"], 0,
         "The model imitates every target you give it.",
-        "SFT learns the mixture of styles it sees. Label noise isn't averaged away; it becomes behaviour. Audit by source and fix the data, not the hyperparameters.",
+        "SFT learns the mixture of styles it sees. Label noise isn't averaged away; it becomes behaviour. Audit by source and fix the data, not the hyperparameters. A short style guide keeps new rows consistent.",
         topic="data-quality", level=4),
     mcq("Why does a 7B LoRA fine-tune with sequence length 4,096 run out of memory on a 24 GB GPU even though weights (14 GB bf16) plus adapter states (~1 GB) seem to fit?",
-        ["Activations stored for backprop grow with batch size x sequence length x layers x hidden size; use gradient checkpointing, a smaller micro-batch with accumulation, or shorter sequences",
-         "LoRA doubles the base weights in memory",
-         "The tokenizer uses most of the GPU",
-         "bf16 actually uses 4 bytes per parameter"], 0,
+        ["Activations kept for the backward pass grow with sequence length",
+         "LoRA keeps a second full copy of the base weights for the update",
+         "The frozen weights still get gradients, which double their size",
+         "bf16 weights are expanded to 32 bits as soon as training starts"], 0,
         "Weights aren't the only thing kept during training.",
-        "Weight + optimizer estimates are a lower bound. Activations (plus temporary buffers) often dominate at long sequence lengths; checkpointing trades extra compute for memory.",
+        "Weight + optimizer estimates are a lower bound. Activations grow with batch size, sequence length, layers and hidden size, and (plus temporary buffers) they often dominate at long sequence lengths; checkpointing trades extra compute for memory. A smaller micro-batch with accumulation, or shorter sequences, also helps.",
         topic="memory", level=4),
     mcq("In distillation with soft targets, why soften the teacher's probabilities with a temperature T > 1?",
-        ["It reveals the teacher's relative preferences among wrong answers (\"dark knowledge\"), giving the student a richer signal than the one-hot top answer; losses are scaled by T^2 to keep gradients comparable",
-         "It makes the teacher more accurate",
-         "It speeds up the teacher",
-         "It removes the need for the student to have a softmax"], 0,
-        "A one-hot label hides which wrong answers were 'almost right'.",
-        "Softened distributions carry similarity structure between classes/tokens. For LLMs, sequence-level distillation (training on teacher-generated outputs) is the common practical variant.",
+        ["It shows which wrong answers the teacher finds almost right",
+         "It makes the teacher's top answer correct more often",
+         "It makes the teacher faster, since fewer tokens are scored",
+         "It turns the teacher's output into a clean one-hot label"], 0,
+        "What does the student miss if it sees only the teacher's top answer?",
+        "Softened distributions carry the similarity structure between classes or tokens (\"dark knowledge\"), a richer signal than the one-hot top answer. The soft loss is usually multiplied by T^2 to keep its gradients comparable. For LLMs, sequence-level distillation (training on teacher-generated outputs) is the common practical variant.",
         topic="distill-serve", level=4),
     mcq("For a latency-critical single-tenant endpoint, should you merge the LoRA adapter or serve it unmerged?",
-        ["Merge: one weight matrix per layer, no extra matmuls; keep unmerged when serving many adapters on a shared base",
-         "Always unmerged, merging changes the outputs",
-         "Merging is only possible for full fine-tunes",
-         "It makes no difference in any setting"], 0,
+        ["Merge it: the extra work in each layer disappears",
+         "Keep it unmerged: a merge wipes out the base's skills",
+         "Keep it unmerged: a merged model needs twice the memory",
+         "Either one: the adapter's work is free on a modern GPU"], 0,
         "Extra matmuls per layer vs flexibility.",
-        "Merged weights cost exactly the base model's latency. Unmerged adapters add small per-layer matmuls but allow hot-swapping and multi-tenant batching.",
+        "Merged weights cost exactly the base model's latency. Unmerged adapters add small per-layer matmuls but allow hot-swapping and multi-tenant batching. A merged model has the same size and shape as the base.",
         topic="distill-serve", level=4),
 
     # ================================================================ round 2
@@ -535,19 +919,19 @@ QUESTIONS = [
          "With accumulation 8 and batch 4, the optimizer steps once per 32 examples. You save memory, but you don't save time.",
          topic="hyperparams", level=1),
     mcq("In PyTorch, what does `p.requires_grad = False` do to a parameter?",
-        ["Freezes it: no gradient is computed for it, so the optimizer never changes it",
-         "Deletes it from the model",
-         "Sets its value to zero",
-         "Makes it train faster"], 0,
+        ["Freezes it, so the optimizer never changes it",
+         "Removes it, so the forward pass skips it",
+         "Sets it to zero, so it adds nothing to the output",
+         "Hides it, so it is left out of the saved model"], 0,
         "'grad' = gradient.",
         "Frozen parameters still take part in the forward pass. They just get no gradient and no update. PEFT methods freeze the base this way and train only the new parameters.",
         topic="lora-pytorch", level=1,
         analogy="Like marking a config file read-only: the app still reads it, but nothing can write to it."),
     mcq("What is the EOS (end-of-sequence) token for?",
-        ["It marks where a text ends, so the model learns when to stop generating",
-         "It separates words inside a sentence",
-         "It marks the start of the prompt",
-         "It pads short sequences"], 0,
+        ["It marks where a text ends, so the model learns to stop",
+         "It marks where a prompt starts, so the model can find it",
+         "It separates the words, so the model can count them",
+         "It replaces rare words, so the vocabulary stays small"], 0,
         "E-O-S.",
         "Generation stops when the model emits EOS (or an end-of-turn token). If training answers lack it, the fine-tuned model doesn't know when to stop and rambles.",
         topic="special-tokens", level=1),
@@ -556,11 +940,11 @@ QUESTIONS = [
          "1e9 * 4 bytes = 4 GB. In bf16 it would be 2 GB and in 4-bit 0.5 GB. Training needs several times more than the weights alone.",
          topic="memory", level=1),
     mcq("Why do most LLM fine-tunes train in bf16 (16-bit) instead of fp32?",
-        ["It halves the memory for weights and activations, and modern GPUs run 16-bit maths much faster",
-         "bf16 is more accurate than fp32",
-         "fp32 can't do backpropagation",
-         "bf16 removes the need for an optimizer"], 0,
-        "Half the bits.",
+        ["It halves the memory per value, and GPUs run it faster",
+         "It is more precise, so the loss reaches a lower value",
+         "It makes backpropagation possible, which fp32 does not",
+         "It removes the optimizer states, so only weights remain"], 0,
+        "How many bytes does each value take?",
         "16-bit uses 2 bytes instead of 4 and runs on the GPU's fast tensor cores. Mixed precision keeps a few sensitive things (like optimizer states) in fp32 for stability.",
         topic="train-efficiency", level=1),
     fill("In a DPO preference pair, the better answer is called 'chosen' and the worse one is called ____.", "rejected",
@@ -599,10 +983,10 @@ QUESTIONS = [
        "train() / eval() only switch layer behaviour like dropout. Freezing is per parameter and stays until you change requires_grad. Mixing these two up is a classic bug.",
        topic="lora-pytorch", level=2),
     mcq("Why must every SFT answer end with the EOS (or end-of-turn) token?",
-        ["The model learns to emit it after a complete answer; without it the fine-tune keeps generating past the answer",
-         "It makes the loss smaller",
-         "The tokenizer crashes otherwise",
-         "It tells the model where the prompt starts"], 0,
+        ["Without it the model never learns to stop after the answer",
+         "Without it the tokenizer cannot encode the answer at all",
+         "Without it the model cannot tell where the prompt begins",
+         "Without it the loss is computed on the prompt as well"], 0,
         "What signal ends generation?",
         "Stopping is learned behaviour too. If EOS is missing from the targets (or masked out), outputs run on until max_tokens, often inventing another 'User:' turn.",
         topic="special-tokens", level=2),
@@ -611,12 +995,12 @@ QUESTIONS = [
        "The new ids index rows that don't exist yet, so the embedding lookup fails with an index error until you resize. The new rows also start untrained.",
        topic="special-tokens", level=2),
     mcq("What does gradient checkpointing trade?",
-        ["Less activation memory for extra compute: it saves only some activations and recomputes the rest during the backward pass",
-         "Less compute for more memory",
-         "Accuracy for speed: it drops gradients",
-         "Disk space for GPU memory: it writes checkpoints to disk"], 0,
+        ["More compute for less activation memory",
+         "More memory for less compute in each step",
+         "Lower accuracy for a faster backward pass",
+         "More disk space for less optimizer memory"], 0,
         "It's not about saving model files.",
-        "Recomputing activations usually costs ~20-30% more time per step but can cut activation memory several-fold. It's often what makes long sequences fit. Don't confuse it with saving checkpoints to disk.",
+        "It saves only some activations and recomputes the rest during the backward pass. That usually costs about 20-30% more time per step but can cut activation memory several-fold, and it's often what makes long sequences fit. Don't confuse it with saving checkpoints to disk.",
         topic="train-efficiency", level=2,
         analogy="Like caching only every 10th page and recomputing the rest on demand: less RAM, more CPU."),
     tf("Gradient accumulation makes training finish faster.", False,
@@ -630,10 +1014,10 @@ QUESTIONS = [
         question="Weight size in GB at 4-bit vs bf16 for 7B, 13B and 70B models. What does this print?",
         topic="qlora", level=2),
     mcq("For a typical SFT run on a few thousand examples, how many epochs is a sensible default?",
-        ["About 1-3; more epochs on a small set quickly memorise it",
-         "50-100, until training loss hits zero",
-         "Exactly 1 always",
-         "As many as the GPU budget allows"], 0,
+        ["About 1 to 3, checked against the eval loss",
+         "About 50 to 100, until the training loss is near zero",
+         "Exactly 1, since a second pass always overfits",
+         "As many as fit in the time and GPU budget you have"], 0,
         "Watch what eval loss does after the first few passes.",
         "Instruction tuning learns format fast. Past ~3 epochs, eval loss usually rises and outputs start copying training answers word for word. Choose the epoch count from the eval curve.",
         topic="hyperparams", level=2),
@@ -650,11 +1034,11 @@ QUESTIONS = [
        "Exact hashes miss near-duplicates (case, spaces, small rewordings, templated text). Normalise first, then use fuzzy methods like MinHash on n-grams to catch near-copies.",
        topic="data-quality", level=2),
     mcq("In RLHF, what does the reward model output for a (prompt, response) pair?",
-        ["A single scalar score of how good humans would find the response",
-         "A corrected version of the response",
-         "A probability for every vocabulary token",
-         "The chosen/rejected label as text"], 0,
-        "RL needs a number to maximise.",
+        ["One number that says how good the response is",
+         "A better version of the response, ready to train on",
+         "A probability for each token in the vocabulary",
+         "A short text that explains what is wrong with it"], 0,
+        "What does RL need from it to know which way to improve?",
         "The reward model is usually the LLM with its vocabulary head replaced by a scalar head. It's trained on preference pairs so that chosen scores above rejected; then RL maximises that score.",
         topic="preference", level=2),
     tf("A lower eval loss always means better accuracy on your task metric.", False,
@@ -671,12 +1055,12 @@ QUESTIONS = [
        "CPT is plain next-token prediction on raw domain text (manuals, papers, code). No labels needed, but you need a lot of it, typically millions to billions of tokens.",
        topic="cpt", level=2),
     mcq("You want to LoRA-fine-tune a 7B model in bf16 with short sequences. Roughly what does the memory budget look like?",
-        ["~14 GB frozen weights + well under 1 GB of adapter weights/grads/Adam states + activations: a 24 GB GPU usually works",
-         "~112 GB, same as full fine-tuning",
-         "~3.5 GB total",
-         "~28 GB because LoRA doubles the weights"], 0,
+        ["About 14 GB of weights, under 1 GB for the adapter, plus activations",
+         "About 28 GB of weights, as LoRA keeps a second copy, plus activations",
+         "About 112 GB in total, as each of the weights has gradients and states",
+         "About 3.5 GB in total, as LoRA stores the base weights in 4 bits"], 0,
         "Frozen weights cost only their own bytes.",
-        "The base needs no gradients or optimizer state, so only the tiny adapter pays the ~16 bytes/param. Activations come on top, and at long sequence lengths they decide whether it fits.",
+        "The base needs no gradients or optimizer state, so only the tiny adapter pays the ~16 bytes/param. Activations come on top, and at long sequence lengths they decide whether it fits. A 24 GB GPU usually works.",
         topic="memory", level=2,
         diagram="""
  7B LoRA, bf16         GB
@@ -701,12 +1085,12 @@ QUESTIONS = [
  scored :  -   -   Y   Y   Y    -> 3 tokens
 """),
     mcq("You set pad_token = eos_token (the base model had no pad token), then mask labels with `labels[input_ids == pad_id] = -100`. After training the model never stops generating. Why?",
-        ["The real EOS at the end of each answer has the same id as padding, so it got masked too; the model was never trained to emit EOS",
-         "pad_token must always be 0",
-         "The learning rate was too high",
-         "EOS tokens are never trained"], 0,
+        ["The real EOS shares the padding's id, so it was masked as well",
+         "The pad token must have the id 0, so the mask did nothing here",
+         "The value -100 makes the model avoid a token, so it avoids EOS",
+         "The EOS is added only at generation time, so it is never learned"], 0,
         "Which tokens share pad_id?",
-        "Mask padding by the attention mask or by position (everything after the real length), not by token id. Or add a dedicated pad token. Check that each example's final EOS label is not -100.",
+        "Mask padding by the attention mask or by position (everything after the real length), not by token id. Or add a dedicated pad token. Check that each example's final EOS label is not -100. A label of -100 means 'ignore this position in the loss', not 'avoid this token'.",
         topic="special-tokens", level=3),
     out('hidden = 4096\nfor vocab in (32_000, 128_256):\n    print(vocab, round(2 * vocab * hidden / 1e9, 2))   # input embeddings + untied output head',
         ["32000 0.26\n128256 1.05", "32000 0.13\n128256 0.53", "32000 0.26\n128256 0.53", "32000 262.14\n128256 1050.67"], 0,
@@ -715,12 +1099,12 @@ QUESTIONS = [
         question="Billions of parameters in the input embeddings plus an untied output head, for two vocabulary sizes?",
         topic="special-tokens", level=3),
     mcq("What is sequence packing in SFT, and why use it?",
-        ["Concatenating several short examples into one full-length sequence so little compute is wasted on padding",
-         "Compressing the dataset with gzip",
-         "Sorting examples alphabetically",
-         "Splitting long examples into single tokens"], 0,
+        ["Joining short examples into full sequences, to waste less on padding",
+         "Cutting long examples into short ones, so that no text is truncated",
+         "Sorting examples by length, so that each batch needs little padding",
+         "Compressing examples on disk, so that they load faster in training"], 0,
         "Think about a batch of 100-token examples padded to 2,048.",
-        "With mixed lengths, most of a padded batch is padding. Packing fills each sequence with real tokens and can speed SFT up several times, as long as examples can't attend to each other (see the cross-contamination trap).",
+        "With mixed lengths, most of a padded batch is padding. Packing fills each sequence with real tokens and can speed SFT up several times, as long as examples can't attend to each other. Sorting by length is a different trick, called length grouping.",
         topic="train-efficiency", level=3,
         analogy="Like packing several small parcels into one truck instead of sending a half-empty truck for each."),
     out('lengths = [100, 2000, 150, 120]\npadded = len(lengths) * max(lengths)\nprint(padded, round(100 * sum(lengths) / padded, 1))',
@@ -730,12 +1114,12 @@ QUESTIONS = [
         question="A batch padded to its longest example: total token slots and % that are real tokens?",
         topic="train-efficiency", level=3),
     mcq("Why is bf16 usually preferred to fp16 for LLM training?",
-        ["bf16 keeps fp32's exponent range, so large values and tiny gradients don't overflow/underflow and no loss scaling is needed; fp16 has more precision but a tiny range",
-         "bf16 is more precise than fp16",
-         "fp16 uses more memory",
-         "fp16 can't be used on GPUs"], 0,
+        ["It has a much wider range, so values rarely overflow or underflow",
+         "It has more precision, so small differences are kept more exactly",
+         "It takes less memory, so a larger batch fits on the same GPU",
+         "It is computed exactly like fp32, so the results are identical"], 0,
         "Range vs precision: 8 exponent bits vs 5.",
-        "fp16 tops out at 65,504, so activations or losses can become inf and training needs dynamic loss scaling. bf16 trades mantissa bits for range. That's why runs blow up with NaN loss in fp16 but not in bf16.",
+        "Both take 16 bits. bf16 keeps fp32's exponent range and gives up mantissa bits (precision) for it. fp16 is more precise but tops out at 65,504, so activations or losses can become inf and training needs dynamic loss scaling. That's why some runs blow up with NaN loss in fp16 but not in bf16.",
         topic="train-efficiency", level=3),
     out('import torch\nx = torch.tensor(70000.0)\nprint(x.half().item(), x.bfloat16().item())',
         ["inf 70144.0", "70000.0 70000.0", "inf inf", "70000.0 70144.0"], 0,
@@ -759,12 +1143,12 @@ QUESTIONS = [
         question="KV cache for ONE 4,096-token sequence in bf16, in GiB?",
         topic="memory", level=3),
     mcq("You move a run from 1 GPU to 4 GPUs and keep the same per-device batch and accumulation steps. What changes?",
-        ["Effective batch grows 4x, so steps per epoch drop 4x; step-based warmup/decay and the learning rate may need re-tuning",
-         "Nothing; it just runs 4x faster with identical updates",
-         "The effective batch stays the same",
-         "Each GPU now sees the whole dataset each step"], 0,
+        ["The effective batch is 4x larger, with 4x fewer steps per epoch",
+         "The effective batch is the same, and each step is 4x faster",
+         "The effective batch is 4x smaller, with 4x more steps per epoch",
+         "The updates are identical, and only the memory per GPU changes"], 0,
         "Effective batch = per-device x accumulation x GPUs.",
-        "Same data, bigger optimizer steps, fewer of them. A 500-step warmup that fit in a 1-GPU run can now take up a large share of the run. To keep the recipe, divide accumulation by 4 instead.",
+        "Same data, bigger optimizer steps, fewer of them. A 500-step warmup that fit in a 1-GPU run can now take up a large share of the run. To keep the recipe, divide accumulation by 4 instead. The learning rate may need re-tuning too.",
         topic="hyperparams", level=3),
     out('import math\nexamples, per_device, accum, epochs, warmup = 12_800, 4, 4, 2, 500\nfor gpus in (1, 8):\n'
         '    steps = math.ceil(examples / (per_device * accum * gpus)) * epochs\n'
@@ -788,10 +1172,10 @@ QUESTIONS = [
     0        500     1000
 """),
     mcq("Checkpoint 3 has the lowest eval loss, but checkpoint 5 scores best on your task's exact-match eval. Which do you ship?",
-        ["Checkpoint 5, after checking general benchmarks; the task metric measures what users get, and eval loss is only a proxy",
-         "Checkpoint 3, eval loss is the ground truth",
-         "Average the two checkpoints' scores and ship checkpoint 4",
-         "Neither; retrain from scratch"], 0,
+        ["Checkpoint 5, if it also holds up on general benchmarks",
+         "Checkpoint 3, since eval loss is what users notice",
+         "Checkpoint 4, since it is a compromise between the two",
+         "Neither, since the two measures should always agree"], 0,
         "What does the product actually need?",
         "Loss rewards calibrated token probabilities; exact match rewards the right final answer. They can diverge, especially as the model grows more confident. Decide on the shipped metric plus a regression suite.",
         topic="eval-forgetting", level=3),
@@ -807,21 +1191,21 @@ QUESTIONS = [
         question="Reward-model pairwise loss for two preference pairs. What does this print?",
         topic="preference", level=3),
     mcq("After RLHF, answers got longer and wordier but not more helpful. A likely cause?",
-        ["Reward hacking: the reward model learned that raters liked longer answers, and the policy exploited that bias",
-         "The tokenizer changed",
-         "DPO was used instead of SFT",
-         "The learning rate was too low"], 0,
+        ["The reward model favours long answers, and the policy exploits it",
+         "The KL penalty was too strong, and the policy could not improve",
+         "The policy was trained on too few prompts, and it forgot to stop",
+         "The SFT model was too good, and there was nothing left to learn"], 0,
         "The policy maximises the reward model, not true quality.",
-        "Any flaw in the reward model gets optimised hard. Fixes: length-controlled evals, reward penalties for length, a KL penalty to the reference, and better-balanced preference data.",
+        "This is reward hacking: raters tended to like longer answers, the reward model learned that, and any flaw in it gets optimised hard. Fixes: length-controlled evals, reward penalties for length, a KL penalty to the reference, and better-balanced preference data.",
         topic="preference", level=3,
         analogy="Like rewarding developers by lines of code: you get more lines, not better software."),
     mcq("Why is DPO usually run on top of an SFT model, with that SFT model as the reference?",
-        ["DPO only reweights answers the model already finds plausible; SFT first puts the model in the right format/distribution, and the reference anchors it there",
-         "DPO can't run on any other model",
-         "The SFT model generates the rejected answers by rule",
-         "SFT makes DPO not need preference data"], 0,
+        ["Then the chosen answers are already plausible to the model",
+         "Then no preference data is needed, only the SFT examples",
+         "Then the reference can write the rejected answers by itself",
+         "Then beta can be zero, since the model has nothing to drift from"], 0,
         "What does DPO measure each log-prob relative to?",
-        "DPO's loss is relative to the reference's log-probs. Starting from a base model that can't follow instructions makes chosen answers very unlikely and training unstable. The standard pipeline is SFT -> DPO.",
+        "DPO's loss is relative to the reference's log-probs. Starting from a base model that can't follow instructions makes chosen answers very unlikely and training unstable. The standard pipeline is SFT -> DPO. The reference then holds the model near that good starting behaviour.",
         topic="preference", level=3),
     out('import torch, torch.nn.functional as F\npol_c, ref_c = torch.tensor(-11.0), torch.tensor(-12.0)\n'
         'pol_r, ref_r = torch.tensor(-13.0), torch.tensor(-12.0)\nfor beta in (0.1, 0.5):\n'
@@ -831,12 +1215,12 @@ QUESTIONS = [
         "Same log-probs, but a larger beta makes the margin 1.0 instead of 0.2, so the loss is already lower. Beta sets how strongly each nat of drift from the reference counts. Tune it per dataset, don't copy it blindly.",
         topic="preference", level=3),
     mcq("What makes NF4 better than plain 4-bit integers for LLM weights?",
-        ["Its 16 levels sit at quantiles of a normal distribution, matching how pretrained weights are spread, so each level is used about equally",
-         "It uses 5 bits secretly",
-         "It stores weights as text",
-         "It needs no scale constants"], 0,
-        "Weights cluster near zero in a bell curve.",
-        "Evenly spaced int4 levels waste resolution on rare large values. NF4 is information-theoretically matched to normal data (after per-block scaling), so it loses less quality at the same 4 bits.",
+        ["Its levels follow a bell curve, as the weights roughly do",
+         "Its levels are evenly spaced, so that no weight is favoured",
+         "It keeps a fifth bit for the sign, so the range is doubled",
+         "It needs no scale per block, so that more memory is saved"], 0,
+        "Think of a histogram of the weights.",
+        "Pretrained weights cluster near zero. NF4 puts its 16 levels at quantiles of a normal distribution, so each level is used about equally, while evenly spaced int4 levels waste resolution on rare large values. After per-block scaling it loses less quality at the same 4 bits.",
         topic="qlora", level=3,
         diagram="""
  weights:        .:|||||:.        (bell curve)
@@ -873,12 +1257,12 @@ QUESTIONS = [
         "At step 0, A's gradient is exactly zero because it flows through B = 0, while B gets a real gradient from A x. After one step B is non-zero and A starts learning. If A were zero too, both gradients would stay zero forever.",
         topic="lora-pytorch", level=4),
     mcq("A teammate 'simplifies' your LoRA layer by initialising BOTH A and B to zeros. What happens in training?",
-        ["Nothing learns: B's gradient depends on A x = 0 and A's on B = 0, so both stay zero forever and the model equals the base",
-         "Training works, just slower",
-         "It diverges to NaN",
-         "It's the standard initialisation"], 0,
+        ["Nothing is learned: each matrix's gradient is zero while the other is zero",
+         "It learns more slowly at first, then it catches up with the usual start",
+         "It diverges within a few steps, because the scale alpha / r is undefined",
+         "It learns as usual, because this is how LoRA layers normally start out"], 0,
         "Write out both gradients.",
-        "One of the two must be random so the symmetry breaks. LoRA uses random A and zero B: the output is unchanged at start, but B can still learn. It's the same reason you never zero-init all layers of an MLP.",
+        "One of the two must start non-zero, or no gradient can flow. LoRA uses random A and zero B: the output is unchanged at start, but B can still learn. It's the same reason you never zero-init all layers of an MLP.",
         topic="lora-pytorch", level=4),
     out('import torch, torch.nn.functional as F\ntorch.manual_seed(0)\nlogits = torch.randn(4, 10)\n'
         'labels = torch.full((4,), -100)   # whole answer truncated away\nprint(F.cross_entropy(logits, labels).item())',
@@ -887,20 +1271,20 @@ QUESTIONS = [
         "If max_length truncation cuts off the entire answer, every label is -100 and the mean loss is NaN, which can poison the whole run. Filter out examples whose prompt fills the context, or truncate the prompt side first.",
         topic="sft-data", level=4),
     mcq("You add 5 new special tokens, resize the embeddings, then train LoRA only on q, k, v, o. The model never uses the new tokens properly. Why, and what's the fix?",
-        ["The new embedding and LM-head rows are random and frozen, since LoRA didn't touch them; also train embed_tokens and lm_head (e.g. as fully trained extra modules) or initialise new rows as the mean of existing ones",
-         "LoRA can't see special tokens",
-         "The rank was too low",
-         "New tokens need a higher temperature"], 0,
+        ["Their embedding rows are random and frozen; train those rows too",
+         "Their ids are above the old vocabulary; map them to old ids",
+         "The rank is too low for 5 extra tokens; raise it by at least 5",
+         "The tokens are masked by attention; add them to the mask by hand"], 0,
         "Which matrices hold the new tokens' vectors?",
-        "Attention adapters can't fix an input vector that's noise or an output row that's never learned. Training the embeddings costs GBs (vocab x hidden x 2), so first ask whether existing tokens in a template would do.",
+        "LoRA on q, k, v and o never touches embed_tokens or lm_head, and attention adapters can't fix an input vector that's noise or an output row that's never learned. Train those two matrices as well, or at least start the new rows at the mean of the existing ones. Training the embeddings costs GBs (vocab x hidden x 2), so first ask whether existing tokens in a template would do.",
         topic="special-tokens", level=4),
     mcq("You pack many SFT examples into each 4k sequence with a plain causal mask. Quality drops vs unpacked training. The most likely cause?",
-        ["Cross-contamination: tokens attend to earlier, unrelated examples in the same pack; use per-example attention masks (varlen attention) and reset position ids",
-         "Packing changes the tokenizer",
-         "Packed sequences can't use LoRA",
-         "Packing always lowers quality, whatever you do"], 0,
+        ["Tokens can attend to earlier, unrelated examples in the pack",
+         "Tokens at the end of each pack are cut off and never trained on",
+         "Packing leaves out the EOS tokens, so all examples run together",
+         "Packing raises the learning rate, since each batch has more text"], 0,
         "What can token 3,000 see under a plain causal mask?",
-        "Without document boundaries, example 7 is conditioned on examples 1-6, which teaches spurious context-dependence. Packing with correct boundary masking keeps the speedup without the leakage.",
+        "This is cross-contamination. Without document boundaries, example 7 is conditioned on examples 1-6, which teaches spurious context-dependence. Use a per-example attention mask and reset the position ids: packing then keeps its speedup without the leakage.",
         topic="train-efficiency", level=4,
         diagram="""
  pack: [ex1 ....][ex2 ......][ex3 ...]
@@ -934,10 +1318,10 @@ QUESTIONS = [
         "Updates smaller than half the spacing vanish and the others snap to a full step. An unmerged adapter computes x@BA separately, so its small effect survives in the activations. Merged bf16 weights can therefore differ from unmerged serving: re-run evals after merging.",
         topic="lora", level=4),
     mcq("Research comparing LoRA with full fine-tuning on large code/maths training runs found a consistent pattern. Which?",
-        ["LoRA learned less of the new domain but also forgot less of the base model's general skills",
-         "LoRA beat full fine-tuning on both learning and forgetting",
-         "LoRA and full fine-tuning were identical at every rank",
-         "LoRA forgot more because its learning rate is higher"], 0,
+        ["LoRA learned less of the new domain but also forgot less",
+         "LoRA learned more of the new domain and also forgot less",
+         "LoRA learned as much of the new domain but forgot more",
+         "LoRA learned less of the new domain and also forgot more"], 0,
         "Low-rank update = smaller move away from the base.",
         "At CPT-like data scale the target update has high rank, which low-rank adapters can't fully capture. That same limit acts as a regulariser against forgetting. Pick LoRA for behaviour/format work; consider full fine-tuning for big domain shifts.",
         topic="lora", level=4),
@@ -950,26 +1334,26 @@ QUESTIONS = [
         "Chosen dropped by 1 nat and rejected by 4, so the margin is positive and the loss falls below log 2, even though the chosen answer got LESS likely. Falling chosen log-probs are a known DPO failure; watch them and add an SFT/NLL term on chosen when they collapse.",
         topic="preference", level=4),
     mcq("In PPO-based RLHF, why is a KL penalty to the reference (SFT) model added to the reward?",
-        ["Without it the policy drifts into odd text that games the imperfect reward model; the KL term keeps outputs close to fluent, in-distribution text",
-         "It speeds up the GPU",
-         "It replaces the reward model",
-         "It makes the loss convex"], 0,
+        ["It stops the policy drifting into odd text that fools the reward model",
+         "It stops the reward model from changing while the policy is trained",
+         "It makes the policy explore more, so it finds higher rewards sooner",
+         "It makes the reward the same for all prompts, so training is stable"], 0,
         "The reward model is only accurate near the data it was trained on.",
         "Far from the SFT distribution, reward scores stop meaning anything and the policy finds exploits. The KL coefficient plays the same role as DPO's beta: how far from the reference you allow the model to move.",
         topic="preference", level=4),
     mcq("Your DPO data's chosen/rejected answers were all generated by a different, older model. Gains on your policy are small. A principled explanation?",
-        ["DPO is off-policy: it pushes probabilities on text your model rarely produces; sample responses from your own policy, label them, and iterate (on-policy / iterative DPO)",
-         "DPO needs at least 1M pairs",
-         "Beta must be exactly 1",
-         "The reference model should be the older model"], 0,
-        "Whose mistakes is the model learning to avoid?",
-        "Preference signals help most where your policy actually puts probability mass. Off-distribution pairs teach the model to avoid another model's errors, not its own.",
+        ["The pairs show another model's mistakes, not those of your model",
+         "The pairs are too few, since DPO needs at least a million of them",
+         "The older model should have been the reference during training",
+         "The chosen answers should have been written by people instead"], 0,
+        "Would your model ever write those answers?",
+        "DPO on such data is off-policy: it pushes probabilities on text your model rarely produces. Preference signals help most where your policy actually puts probability mass, so sample responses from your own model, label them, and repeat (iterative DPO).",
         topic="preference", level=4),
     mcq("You use an LLM judge to compare base vs fine-tuned answers, always showing the fine-tune's answer second. The fine-tune wins 70%. What should worry you?",
-        ["Position bias: judges often favour one slot; run each pair in both orders, count ties when verdicts flip, and check the judge against human labels",
-         "Nothing, 70% is significant",
-         "Length never matters to judges",
-         "Judges can only compare identical answers"], 0,
+        ["Judges often favour one position, so run each pair in both orders",
+         "Judges cannot compare two answers, so score each one on its own",
+         "Judges always prefer the base model, so the true rate is higher",
+         "Judges need a temperature above 0, so sample each verdict once"], 0,
         "Would the result survive swapping the order?",
         "LLM judges have position, length and self-preference biases. Swap order, control for length, and measure agreement with a small human-labelled set before trusting the win rate.",
         topic="eval-forgetting", level=4),
@@ -978,12 +1362,12 @@ QUESTIONS = [
        "As the model sharpens, a few overconfident misses inflate the mean loss while accuracy still climbs. Use loss to detect overfitting trends, but pick the checkpoint with task + general evals.",
        topic="eval-forgetting", level=4),
     mcq("Training loss drops in a sharp staircase at the start of each epoch (epoch 2, 3...), while eval loss creeps up. What does that show?",
-        ["The model memorises specific examples: loss drops when it sees the same examples again; cut epochs, add data or dedup",
-         "The learning-rate schedule has a bug",
-         "Gradient accumulation is misconfigured",
-         "Healthy generalisation"], 0,
+        ["The model is memorising the examples it has already seen",
+         "The learning rate restarts at the beginning of each epoch",
+         "The gradients are accumulated over the end of each epoch",
+         "The model is generalising better with each pass over the data"], 0,
         "What's different about the start of epoch 2?",
-        "A step at each epoch boundary means 'I've seen this exact text before', which is memorisation, not generalisation. It's a common sign that a multi-epoch LLM fine-tune is overfitting.",
+        "A step at each epoch boundary means 'I've seen this exact text before', which is memorisation, not generalisation. It's a common sign that a multi-epoch LLM fine-tune is overfitting. Cut the epochs, add data or remove duplicates. A restarted learning rate would not explain the rising eval loss.",
         topic="hyperparams", level=4,
         diagram="""
  train loss
@@ -994,18 +1378,18 @@ QUESTIONS = [
      ep1    ep2   ep3
 """),
     mcq("You split train/eval at random by row, then dedup within each split. Eval still looks inflated. Why?",
-        ["Near-copies from the same source (same document, ticket thread or template) land on both sides; dedup across splits and split by group (source/user/doc)",
-         "Random splits are always correct",
-         "Dedup should happen after training",
-         "The eval set is too large"], 0,
+        ["Near-copies from one source sit on both sides of the split",
+         "A random split always gives the eval set the easier rows",
+         "The dedup removed the hard rows from the training set only",
+         "The eval set is too large, which pushes its score upwards"], 0,
         "Dedup inside a split doesn't look across splits.",
-        "Rows from one source share facts and phrasing. Group-aware splitting (like GroupKFold) and cross-split near-dup checks are the only way to get honest numbers.",
+        "Rows from one source share facts and phrasing. Group-aware splitting (like GroupKFold) and cross-split near-dup checks are needed to get honest numbers.",
         topic="data-quality", level=4),
     mcq("A team fine-tunes on Q&A about niche facts the base model mostly didn't know, hoping to reduce hallucinations. Hallucinations rise on other questions. Why?",
-        ["Training the model to state facts it can't ground in its existing knowledge teaches it to answer confidently even when it doesn't know; use RAG for new facts and fine-tune on known-knowledge behaviour",
-         "The dataset was too small",
-         "Fine-tuning always removes facts",
-         "The temperature was too low during training"], 0,
+        ["It learned to answer confidently even when it does not know",
+         "It lost its older facts to make room for the new ones",
+         "It saw too few examples to store each new fact correctly",
+         "It was trained at a low temperature, so it stopped guessing"], 0,
         "What behaviour does the model really learn from these targets?",
         "SFT teaches style more than facts. Examples of 'confidently answer what you don't know' generalise into making things up. That's the deep reason behind 'RAG for knowledge, fine-tuning for behaviour'.",
         topic="when-to-finetune", level=4),

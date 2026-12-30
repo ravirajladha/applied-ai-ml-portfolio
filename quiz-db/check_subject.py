@@ -124,6 +124,16 @@ def check(slugs):
                 print(f"{label}\n      expected {q['answer']!r}\n      actual   {got!r}"); bad += 1
             elif q["qtype"] != "code_output" and raised:
                 print(f"{label}\n      snippet raised {got.splitlines()[-1]}"); bad += 1
+    # Every question must stand on its own (STANDARD.md, writing rule 11): no "the slides", "in class", "the course".
+    import generic_wording
+    for slug in slugs:
+        try:
+            found = generic_wording.subject_hits(slug)
+        except StopIteration:   # no file for this subject yet
+            continue
+        for i, text, hits in found:
+            words = "; ".join(sorted({f"{field}: {w!r}" for field, _, w in hits}))
+            print(f"  [{slug} q{i}] {text!r}\n      tied to one class: {words}"); bad += 1
     print(f"snippets checked: {len(run_a)}, problems: {bad}")
     return ok and bad == 0
 

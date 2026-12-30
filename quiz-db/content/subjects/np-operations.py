@@ -1,6 +1,6 @@
 from textwrap import dedent
 
-from helpers import mcq, tf, out, fill
+from helpers import mcq, tf, out, fill, lesson
 
 
 def C(s):
@@ -30,6 +30,351 @@ TOPICS = [
     ("ml-numpy", "ML from scratch in NumPy: linear models, k-NN, mini-batches"),
 ]
 
+LESSONS = {
+    "ufuncs": lesson(
+        "NumPy does maths on a whole array in one expression, with no loop. Almost every ML formula is "
+        "built from these element-wise operations.",
+        ["Arithmetic between an array and a number applies to every element: `a + 10` adds 10 to each one.",
+         "Between two arrays of the same shape, `+`, `-`, `*` and `/` pair up elements in the same position, "
+         "so `a * a` squares each element. It is not a matrix product.",
+         "A ufunc (universal function) such as `np.sqrt`, `np.exp` or `np.abs` works on each element in fast "
+         "compiled code. Maths ufuncs like `np.sqrt` return floats even for integer input.",
+         "`/` is true division and always gives floats; `//` is floor division, which rounds down, so "
+         "`-5 // 2` is `-3`.",
+         "`np.maximum(a, b)` compares two arrays pair by pair, while `np.max(a)` reduces one array to its "
+         "largest value."],
+        example="""
+import numpy as np
+a = np.array([1, 4, 9])
+print(a + 10)            # [11 14 19]
+print(a * a)             # [ 1 16 81]
+print(np.sqrt(a))        # [1. 2. 3.]
+print(a / 2)             # [0.5 2.  4.5]
+print(a // 2)            # [0 2 4]
+print(np.maximum(a, 5))  # [5 5 9]
+""",
+        trap="`a ^ 2` is not a square. `^` is bitwise XOR, so it runs without an error and returns the wrong "
+             "numbers (`5 ^ 2` is 7). Use `a ** 2` for powers."),
+    "broadcasting": lesson(
+        "Broadcasting lets arrays of different shapes work together, such as subtracting one row of column "
+        "means from a whole table. Knowing the rule lets you predict the result shape, or the error, before "
+        "you run the code.",
+        ["A number combined with an array is treated as if it were repeated for every element. This is the "
+         "simplest broadcast.",
+         "For two arrays, write the shapes one under the other, aligned on the right. Each pair of sizes "
+         "must be equal, or one of them must be 1.",
+         "A missing axis on the left counts as 1, and a size-1 axis is stretched to match the other, so "
+         "`(4, 3)` with `(3,)` gives `(4, 3)`.",
+         "A `(2, 1)` column with a `(3,)` row gives a `(2, 3)` table of every combination. `a[:, None]` "
+         "turns a 1D array into such a column.",
+         "Only the per-axis rule matters, not the total number of elements. The stretched inputs are never "
+         "copied, but the full result is allocated."],
+        example="""
+import numpy as np
+X = np.ones((2, 3))
+row = np.array([10, 20, 30])       # shape (3,)
+print((X + row).shape)             # (2, 3)
+col = np.array([[0], [10]])        # shape (2, 1)
+print(col + np.array([1, 2, 3]))
+# [[ 1  2  3]
+#  [11 12 13]]
+print(np.broadcast_shapes((4, 1), (3,)))   # (4, 3)
+""",
+        trap="`(2, 3)` with `(2,)` raises ValueError: from the right, 3 is compared with 2. To use one "
+             "value per row, make it a `(2, 1)` column with `keepdims=True` or `v[:, None]`."),
+    "aggregation": lesson(
+        "Aggregations squash many numbers into a few: a total, an average, the best score. The `axis` "
+        "argument decides whether you get one answer for the whole array, one per column or one per row.",
+        ["`sum`, `mean`, `min` and `max` with no axis use every element and return one value. `mean` always "
+         "gives a float, even for integers.",
+         "`axis` names the axis that disappears: on a `(rows, cols)` array, `axis=0` collapses the rows and "
+         "leaves one value per column, and `axis=1` leaves one value per row.",
+         "`argmax` and `argmin` return the position of the largest or smallest value, not the value itself.",
+         "With no axis, `argmax` gives a position in the flattened array (rows laid end to end), not a "
+         "(row, column) pair.",
+         "`keepdims=True` keeps the collapsed axis with size 1, so a `(2, 3)` array summed over `axis=1` "
+         "gives `(2, 1)` and can divide the original row by row."],
+        example="""
+import numpy as np
+m = np.array([[70, 80, 90],     # marks: 2 students,
+              [50, 60, 100]])   # 3 subjects
+print(m.mean(axis=1))           # [80. 70.]  per student
+print(m.max(axis=0))            # [ 70  80 100]  per subject
+print(m.argmax())               # 5  (flattened position)
+print(m.argmax(axis=1))         # [2 2]
+print(m.sum(axis=1, keepdims=True).shape)   # (2, 1)
+""",
+        trap="Reading `axis=0` as \"per row\". `axis=0` runs down the rows and removes them, so you get one "
+             "result per column. Ask which axis should disappear, then name that one."),
+    "compare-where": lesson(
+        "Comparisons turn an array into a mask of True and False values. With `np.where` and `np.clip` you "
+        "can then pick, replace or limit values without writing a loop.",
+        ["A comparison such as `a > 2` or `a == b` works element by element and returns a boolean array of "
+         "the same shape, not a single True or False.",
+         "Reduce a mask to one answer with `.any()` (at least one True) or `.all()` (every one True). "
+         "`.sum()` counts the True values.",
+         "`np.where(cond, x, y)` takes `x` where the condition is True and `y` elsewhere. With only a "
+         "condition, it returns a tuple of index arrays that say where the condition is True.",
+         "`np.clip(a, lo, hi)` raises values below `lo` to `lo` and lowers values above `hi` to `hi`. Pass "
+         "`None` for a side that needs no limit.",
+         "`np.array_equal(a, b)` gives one bool and needs the shapes to match too, while `(a == b).all()` "
+         "broadcasts first."],
+        example="""
+import numpy as np
+a = np.array([-5, 2, 8, -1])
+print(a > 0)                  # [False  True  True False]
+print((a > 0).any(), (a > 0).all())   # True False
+print(np.where(a > 0, a, 0))  # [0 2 8 0]
+print(np.where(a > 0)[0])     # [1 2]
+print(np.clip(a, 0, 5))       # [0 2 5 0]
+""",
+        trap="`if a > 0:` raises ValueError when `a` has more than one element, because a mask has no "
+             "single truth value. Say which you mean: `(a > 0).any()` or `(a > 0).all()`."),
+    "sorting": lesson(
+        "Sorting tells you the smallest and largest values, and `argsort` tells you in what order to visit "
+        "the rows. Rankings, top scores and class counts are all built on these.",
+        ["`np.sort(a)` returns a new array in ascending order and leaves `a` unchanged. `a.sort()` sorts `a` "
+         "itself and returns `None`.",
+         "There is no descending option: reverse the sorted result with `[::-1]`.",
+         "`np.argsort(a)` returns the positions that would sort the array, so its first entry is the "
+         "position of the smallest value and `a[np.argsort(a)]` is sorted.",
+         "To order a table by one column and keep each row together, index the rows with that column's "
+         "argsort: `X[X[:, 1].argsort()]`.",
+         "`np.unique(a)` returns the distinct values in sorted order, and `return_counts=True` also gives "
+         "how many times each one appears."],
+        example="""
+import numpy as np
+runs = np.array([45, 102, 7, 63])
+print(np.sort(runs))          # [  7  45  63 102]
+print(np.sort(runs)[::-1])    # [102  63  45   7]
+order = np.argsort(runs)
+print(order)                  # [2 0 3 1]
+print(runs[order])            # [  7  45  63 102]
+vals, counts = np.unique([4, 6, 4, 4], return_counts=True)
+print(vals, counts)           # [4 6] [3 1]
+""",
+        trap="`a = a.sort()` leaves `a` as `None`, because the method sorts in place and returns nothing. "
+             "Call `a.sort()` on its own line, or write `a = np.sort(a)`."),
+    "linalg": lesson(
+        "A linear layer, a prediction and a similarity score are all matrix products. Knowing `@` and its "
+        "shape rule lets you read model code and fix shape errors quickly.",
+        ["`A * B` multiplies matching positions. `A @ B` is matrix multiplication, where each output is a "
+         "row of `A` dotted with a column of `B`.",
+         "The dot product of two 1D arrays multiplies the pairs and adds them up into one number: `a @ b` "
+         "or `np.dot(a, b)`.",
+         "Shape rule: `(m, k) @ (k, n)` gives `(m, n)`. The inner sizes must match, otherwise NumPy raises "
+         "ValueError.",
+         "`@` is the operator form of `np.matmul`, and `.T` swaps the rows and columns of a matrix, which "
+         "is often what fixes an inner-size mismatch.",
+         "`np.linalg.norm(v)` is the length of a vector, the square root of `v @ v`. `np.linalg.solve(A, b)` "
+         "finds `x` in `A @ x = b` without computing an inverse."],
+        example="""
+import numpy as np
+A = np.array([[1, 2], [3, 4]])
+B = np.array([[0, 1], [1, 0]])
+print(A * B)     # [[0 2]
+                 #  [3 0]]
+print(A @ B)     # [[2 1]
+                 #  [4 3]]
+v = np.array([3.0, 4.0])
+print(v @ v, np.linalg.norm(v))        # 25.0 5.0
+print((np.ones((2, 3)) @ np.ones((3, 4))).shape)  # (2, 4)
+""",
+        trap="Writing `A * B` where `A @ B` was meant. When the shapes match or broadcast, `*` returns "
+             "element-wise numbers with no error and the model is quietly wrong. Check the result shape."),
+    "vectorisation": lesson(
+        "Vectorising means writing the maths on whole arrays so that NumPy runs the loop in compiled code. "
+        "It is the main reason NumPy code is both short and fast.",
+        ["A loop that computes `c[i]` from `a[i]` and `b[i]` at the same index becomes one element-wise "
+         "expression on the arrays.",
+         "A loop that adds up products, `s += w[i] * x[i]`, is a dot product: `np.dot(w, x)` or `w @ x`.",
+         "A Python `for` loop over an array is slow because every step runs interpreter code and builds a "
+         "new NumPy scalar object. It is often slower than looping over a plain list.",
+         "Reductions take an axis, so `X.mean(axis=1)` replaces a loop over the rows.",
+         "`np.vectorize(f)` only hides the loop: it still calls the Python function once per element, so "
+         "it gives no real speed-up."],
+        example="""
+import numpy as np
+price = np.array([100.0, 250.0, 40.0])   # rupees
+qty = np.array([2.0, 1.0, 5.0])
+total = 0.0
+for i in range(len(price)):      # one step at a time
+    total += price[i] * qty[i]
+print(total)                     # 650.0
+print(price @ qty)               # 650.0  one compiled loop
+print(price * qty)               # [200. 250. 200.]
+""",
+        trap="Replacing an element-wise loop with `a @ b`. The loop `c[i] = a[i] * b[i]` keeps one result "
+             "per element, which is `a * b`. `@` adds everything into a single number."),
+    "inplace": lesson(
+        "`a += 1` and `a = a + 1` look the same but treat memory differently. The difference decides whether "
+        "other variables, and the code that called your function, see the change.",
+        ["`a += b` writes the result into the existing array, so every other name or view of that array "
+         "sees the new values.",
+         "`a = a + b` builds a new array and rebinds the name `a`. Other names still point to the old, "
+         "unchanged array.",
+         "An in-place operation cannot change the dtype: adding a float to an int array in place raises a "
+         "casting error (`UFuncTypeError`, a kind of `TypeError`).",
+         "It cannot change the shape either: if broadcasting would make the result bigger than `a`, "
+         "`a += b` raises ValueError.",
+         "`out=` tells a ufunc where to write, as in `np.add(a, b, out=a)`. No new array is allocated and "
+         "the call returns that same array."],
+        example="""
+import numpy as np
+a = np.array([10, 20, 30])
+b = a                 # second name, same array
+a += 5
+print(b)              # [15 25 35]
+a = a + 5             # new array; b keeps the old one
+print(a, b)           # [20 30 40] [15 25 35]
+x = np.array([1.0, 2.0])
+r = np.multiply(x, 3, out=x)
+print(r is x, x)      # True [3. 6.]
+""",
+        trap="A function that does `v -= v.mean()` also changes the caller's array, because the argument "
+             "is the same array, not a copy. Write `v = v - v.mean()`, or copy first, when the caller "
+             "should keep the original."),
+    "precision": lesson(
+        "Computers store numbers in a fixed number of bits, so integers can overflow and decimals get "
+        "rounded. Knowing this saves you from checks that fail for no visible reason and from totals that "
+        "are silently wrong.",
+        ["Most decimals, such as 0.1, have no exact binary form, so `0.1 + 0.2` is `0.30000000000000004` "
+         "and comparing it with `0.3` using `==` gives False.",
+         "Compare floats with a tolerance: `np.isclose(a, b)` works element by element, and "
+         "`np.allclose(a, b)` gives one True only if every pair is close.",
+         "An integer dtype has a fixed range, for example int8 holds -128 to 127. Array arithmetic that "
+         "goes past the end wraps around silently, with no error or warning.",
+         "`np.isclose` accepts a difference up to `atol + rtol * abs(b)`, with defaults `atol=1e-8` and "
+         "`rtol=1e-5`, so very tiny numbers all look close unless you set `atol=0`.",
+         "float32 keeps about 7 significant digits and stores whole numbers exactly only up to 2**24 "
+         "(16,777,216). float64 keeps about 16 digits."],
+        example="""
+import numpy as np
+print(0.1 + 0.2)                     # 0.30000000000000004
+print(0.1 + 0.2 == 0.3)              # False
+print(np.isclose(0.1 + 0.2, 0.3))    # True
+a = np.array([120], dtype=np.int8)
+print(a + 10)                        # [-126]
+print(np.float32(16777217))          # 16777216.0
+""",
+        trap="Filtering with `x == 0.3` on computed floats, such as a grid from `np.arange(0, 1, 0.1)`, can "
+             "match nothing, with no error. Use `np.isclose(x, 0.3)` instead."),
+    "random": lesson(
+        "Splits, shuffles and starting weights all use random numbers. A seed makes them repeat exactly, so "
+        "you and others can reproduce a result.",
+        ["`rng = np.random.default_rng(42)` creates a generator. The seed fixes the whole sequence of "
+         "numbers, so every run of the script draws the same values.",
+         "Each call moves along the sequence, so two calls in a row give different numbers. What repeats "
+         "from run to run is the sequence.",
+         "`rng.integers(low, high)` leaves out `high`, like `range`. `rng.random(n)` gives floats from 0 up "
+         "to but not including 1. `rng.normal(loc, scale)` has mean `loc` and standard deviation `scale`.",
+         "`rng.shuffle(a)` reorders `a` in place and returns `None`. `rng.permutation(n)` returns a new "
+         "shuffled array. `rng.choice(a, size, replace=False)` never picks the same item twice.",
+         "To shuffle features and labels together, draw one permutation of the row numbers and index both "
+         "arrays with it."],
+        example="""
+import numpy as np
+rng = np.random.default_rng(42)
+print(rng.integers(1, 7, size=5))    # [1 5 4 3 3]  dice
+again = np.random.default_rng(42)
+print(again.integers(1, 7, size=5))  # [1 5 4 3 3]  same
+X = np.array([[0, 0], [1, 1], [2, 2], [3, 3]])
+y = np.array([0, 10, 20, 30])
+idx = rng.permutation(len(X))        # one order for both
+print(idx)                           # [3 0 1 2]
+print(X[idx][:, 0], y[idx])   # [3 0 1 2] [30  0 10 20]
+""",
+        trap="Calling `default_rng(0)` again inside a loop or a per-batch function restarts the same "
+             "sequence, so every batch gets identical \"random\" numbers. Create the generator once and "
+             "pass it around."),
+    "ml-idioms": lesson(
+        "A handful of one-line NumPy patterns appear in almost every ML script: accuracy, feature scaling, "
+        "one-hot labels. Learn to read each one and you can follow most data-preparation code.",
+        ["Accuracy is `(y_true == y_pred).mean()`: the comparison gives a mask, and the mean of a mask is "
+         "the fraction of True values.",
+         "`scores.argmax(axis=1)` gives the predicted class for each row, which is the column holding the "
+         "largest score.",
+         "Min-max scaling, `(x - x.min()) / (x.max() - x.min())`, maps the smallest value to 0 and the "
+         "largest to 1.",
+         "Standardising, `(X - X.mean(axis=0)) / X.std(axis=0)`, gives every column mean 0 and standard "
+         "deviation 1. `axis=0` matters, because each feature needs its own statistics.",
+         "`np.eye(k)[y]` one-hot encodes integer labels by picking row `y[i]` of the identity matrix. "
+         "Dividing by `np.linalg.norm(X, axis=1, keepdims=True)` gives every row length 1."],
+        example="""
+import numpy as np
+scores = np.array([[0.1, 0.7, 0.2],
+                   [0.8, 0.1, 0.1],
+                   [0.3, 0.3, 0.4]])
+pred = scores.argmax(axis=1)
+print(pred)                      # [1 0 2]
+y = np.array([1, 0, 0])
+print((pred == y).mean())        # 0.6666666666666666
+print(np.eye(3, dtype=int)[y])
+# [[0 1 0]
+#  [1 0 0]
+#  [1 0 0]]
+""",
+        trap="`(X - X.mean()) / X.std()` with no axis uses one mean and one std for the whole table, so a "
+             "large-scale column such as price swamps a small one such as rating. Pass `axis=0`, and take "
+             "the statistics from the training data only."),
+    "stability": lesson(
+        "A formula that is correct on paper can still return `inf` or `nan` on a computer, because floats "
+        "have a largest value and limited digits. A few standard rewrites keep softmax and log-losses safe.",
+        ["`np.exp` overflows to `inf` for inputs above about 709 in float64, and `inf / inf` is `nan`, so a "
+         "plain softmax breaks on large scores (logits).",
+         "Subtracting the largest score first is exact, not an approximation: softmax of `x - c` equals "
+         "softmax of `x` for any constant `c`, because the factor `exp(-c)` cancels top and bottom.",
+         "After the shift every exponent is 0 or negative, so the largest term is `exp(0) = 1` and nothing "
+         "can overflow.",
+         "The log of a sum of exponentials (logsumexp) is computed as `m + np.log(np.exp(x - m).sum())` "
+         "with `m = x.max()`.",
+         "`np.log(0)` is `-inf`, which turns a loss into `inf` or `nan`. Get log-probabilities directly as "
+         "`x - logsumexp(x)` instead of taking the log of probabilities."],
+        example="""
+import numpy as np
+x = np.array([1000.0, 1001.0])       # two large logits
+with np.errstate(over="ignore", invalid="ignore"):
+    print(np.exp(x) / np.exp(x).sum())   # [nan nan]
+m = x.max()
+e = np.exp(x - m)
+print((e / e.sum()).round(3))        # [0.269 0.731]
+lse = m + np.log(e.sum())            # logsumexp
+print(round(float(lse), 3))          # 1001.313
+print((x - lse).round(3))            # [-1.313 -0.313]
+""",
+        trap="A naive softmax works on small scores, then returns `nan` once training pushes a logit past "
+             "about 709. NumPy only warns, so it is easy to miss. Always subtract the max first, or work "
+             "in log space."),
+    "ml-numpy": lesson(
+        "With dot products, broadcasting and reductions you can write a linear model from scratch: predict, "
+        "measure the error and improve the weights. Seeing it in plain NumPy shows what ML libraries do "
+        "underneath.",
+        ["A linear model's prediction for one input is the dot product `w @ x`: multiply each feature by "
+         "its weight and add the results.",
+         "For a batch `X` of shape `(n, d)` and weights `w` of shape `(d,)`, `X @ w + b` has shape `(n,)`: "
+         "one prediction per row, with the bias `b` broadcast to all of them.",
+         "Mean squared error is `((pred - y) ** 2).mean()`: subtract, square, average.",
+         "Adding a column of ones to `X` folds the bias into the weights, because the extra weight "
+         "multiplies 1 in every sample.",
+         "One gradient-descent step for MSE is `w = w - lr * grad` with "
+         "`grad = (2 / n) * X.T @ (X @ w - y)`, and `grad` must have the same shape as `w`."],
+        example="""
+import numpy as np
+X = np.array([[2.0, 1.0],      # 3 samples, 2 features
+              [0.0, 3.0],
+              [1.0, 1.0]])
+w = np.array([1.5, -0.5])
+b = 1.0
+pred = X @ w + b
+print(pred)                        # [ 3.5 -0.5  2. ]
+y = np.array([3.0, 0.0, 2.0])
+print(((pred - y) ** 2).mean())    # 0.16666666666666666
+""",
+        trap="Mixing a `(n,)` label array with `(n, 1)` predictions. `pred - y` then broadcasts to an "
+             "`(n, n)` table with no error, and the loss and gradient are wrong. Check that both shapes "
+             "match before you subtract."),
+}
+
 QUESTIONS = [
     # ------------------------------------------------------------------ ufuncs
     out(C("""
@@ -51,10 +396,10 @@ QUESTIONS = [
         "* is element-wise: 1*1, 2*2, 3*3. It is NOT the dot product (that would be 14, via @).",
         topic="ufuncs", level=1),
     mcq("What is a NumPy 'ufunc' (universal function), such as `np.sqrt` or `np.exp`?",
-        ["A function that applies element by element to a whole array, in fast compiled code",
-         "A function that only works on single numbers",
-         "A function you must call inside a for-loop",
-         "A function that returns a Python list"], 0,
+        ["A function that works on each element, looping in compiled code",
+         "A function that works on single numbers, one call per element",
+         "A function that works on any Python object, strings included",
+         "A function that works on whole arrays, returning a Python list"], 0,
         "Universal = works on any shape.",
         "A ufunc takes arrays of any shape and works on each element, running the loop in C. "
         "np.sqrt(np.array([4, 9])) gives [2. 3.] in one call.",
@@ -87,7 +432,7 @@ QUESTIONS = [
         print(a // 2, a % 2)
         """),
         ["[ 2 -3] [1 1]", "[ 2 -2] [ 1 -1]", "[ 2 -2] [1 1]", "[ 2 -3] [ 1 -1]"], 0,
-        "Floor division rounds DOWN, toward minus infinity.",
+        "Which whole number is the floor of -2.5?",
         "-5 // 2 = floor(-2.5) = -3, and -5 % 2 = 1 so that (-3)*2 + 1 = -5. Same as Python, unlike C/Java/JS, which give -2 and -1.",
         topic="ufuncs", level=2),
     out(C("""
@@ -115,7 +460,7 @@ QUESTIONS = [
         print(np.add.outer(np.array([1, 2]), np.array([10, 20, 30])))
         """),
         ["[[11 21 31]\n [12 22 32]]", "[11 22]", "[[11 12]\n [21 22]\n [31 32]]", "ValueError"], 0,
-        "outer combines EVERY element of the first with EVERY element of the second.",
+        "Think of a multiplication table, but with + in place of *.",
         "ufunc.outer builds a table: row i, column j = a[i] + b[j], shape (2, 3). Same as a[:, None] + b.",
         topic="ufuncs", level=3),
     ask("Which pair of calls give identical results for `a = np.array([1, 2, 3, 4])`?",
@@ -125,11 +470,11 @@ QUESTIONS = [
         print(np.add.reduce(a), np.add.accumulate(a))
         print(a.sum(), a.cumsum())
         """),
-        ["np.add.reduce(a) == a.sum() and np.add.accumulate(a) == a.cumsum()",
-         "np.add.reduce(a) == a.cumsum()",
-         "np.add.accumulate(a) == a.sum()",
-         "None of them; reduce and accumulate only exist for multiply"], 0,
-        "reduce gives one answer, accumulate gives the running answer.",
+        ["np.add.reduce(a) with a.sum(), np.add.accumulate(a) with a.cumsum()",
+         "np.add.reduce(a) with a.cumsum(), np.add.accumulate(a) with a.sum()",
+         "np.add.reduce(a) with a.max(), np.add.accumulate(a) with a.cumsum()",
+         "np.add.reduce(a) with a.sum(), np.add.accumulate(a) with a.cumprod()"], 0,
+        "Which of the two names suggests one number, and which suggests four?",
         "Every binary ufunc has .reduce (fold to one value) and .accumulate (running fold). sum and cumsum are "
         "add.reduce and add.accumulate; prod and cumprod are the multiply versions.",
         analogy="reduce is JS array.reduce; accumulate is a 'scan' that keeps every intermediate value.",
@@ -158,11 +503,11 @@ QUESTIONS = [
        "without actually copying it.",
        topic="broadcasting", level=1),
     mcq("What is the broadcasting rule for two shapes?",
-        ["Line the shapes up from the RIGHT; each pair of sizes must be equal or one of them must be 1",
-         "Line the shapes up from the LEFT; sizes must be equal",
-         "The arrays must have the same number of dimensions",
-         "The smaller array is repeated until it has the same total size"], 0,
-        "Start from the last axis.",
+        ["Right to left, each pair of sizes must be equal or include a 1",
+         "Left to right, each pair of sizes must be equal or include a 1",
+         "Right to left, each pair of sizes must be equal, 1s included",
+         "In any order, both shapes must hold the same number of elements"], 0,
+        "(3, 4) works with (4,) but not with (3,). What does that tell you?",
         "Compare trailing dimensions first. A missing dimension counts as 1, and a 1 stretches to match the other size.",
         diagram="""
 A:      4 x 3
@@ -262,13 +607,12 @@ keepdims=True  4 x 1   -> 1 stretches to 3  OK
        topic="broadcasting", level=3),
     mcq("You compute pairwise differences `A[:, None, :] - B[None, :, :]` with A of shape (20000, 512) and B of "
         "shape (20000, 512), both float64. What happens?",
-        ["It tries to allocate a (20000, 20000, 512) result, about 1.6 TB, and fails with a memory error",
-         "It returns a (20000, 512) array",
-         "It raises ValueError because the shapes don't broadcast",
-         "It runs fine because broadcasting never allocates memory"], 0,
-        "The inputs are free; the RESULT is not.",
-        "20000 x 20000 x 512 x 8 bytes is about 1.6e12 bytes. Broadcasting avoids copying inputs but must store the "
-        "output. Use the ||a||^2 + ||b||^2 - 2 a.b trick (a matrix multiply) or process in chunks.",
+        ["It asks for a result of about 1.6 TB and runs out of memory",
+         "It asks for a result of about 80 MB and finishes quickly",
+         "It raises a ValueError, as these shapes do not broadcast",
+         "It uses no extra memory, as broadcasting makes no copies"], 0,
+        "Write down the shape of the result and multiply it out in bytes.",
+        "The result has shape (20000, 20000, 512): 20000 x 20000 x 512 x 8 bytes is about 1.6e12 bytes, so the allocation fails with a memory error. Broadcasting avoids copying inputs but must store the output. Use the ||a||^2 + ||b||^2 - 2 a.b trick (a matrix multiply) or process in chunks.",
         topic="broadcasting", level=4),
     out(C("""
         import numpy as np
@@ -312,8 +656,10 @@ result (3, 3): every pred vs every label
         "sum of ints stays int (10), mean is always float (2.5), max returns an element (4).",
         topic="aggregation", level=1),
     mcq("For a 2D array of shape (rows, cols), what does `a.sum(axis=0)` give?",
-        ["One total per COLUMN (the rows are collapsed)", "One total per ROW", "The total of everything",
-         "The first row"], 0,
+        ["One total per column",
+         "One total per row",
+         "One total for the whole array",
+         "The first row of the array"], 0,
         "axis=0 is the axis that disappears.",
         "The axis you name gets squashed. axis=0 runs down the rows, leaving one value per column.",
         diagram="""
@@ -351,7 +697,7 @@ sum(axis=0) -> [3 5 7]    sum(axis=1) -> [ 3 12]
         print(a.sum(axis=1).shape, a.sum(axis=1, keepdims=True).shape)
         """),
         ["(2,) (2, 1)", "(2, 1) (2, 1)", "(3,) (1, 3)", "(2,) (2,)"], 0,
-        "keepdims leaves a length-1 axis where the reduced one was.",
+        "Which axis is added up, and does anything stay in its place?",
         "axis=1 removes the column axis: (2,). keepdims=True keeps it as size 1: (2, 1), which broadcasts back "
         "against (2, 3) correctly.",
         diagram="""
@@ -382,7 +728,7 @@ keepdims     (2, 1)   axis 1 kept as size 1
         """),
         ["1.118033988749895 1.2909944487358056", "1.2909944487358056 1.118033988749895",
          "1.25 1.6666666666666667", "1.118033988749895 1.118033988749895"], 0,
-        "NumPy's default divides by n, not n - 1.",
+        "Which of the two divides by the smaller number?",
         "np.std uses ddof=0 (population std, divide by n). ddof=1 divides by n - 1 (sample std), which is "
         "what pandas' .std() uses by default, so the two libraries disagree unless you set ddof.",
         topic="aggregation", level=3),
@@ -576,7 +922,7 @@ keepdims     (2, 1)   axis 1 kept as size 1
         print(vals, counts)
         """),
         ["[1 2 3] [2 1 3]", "[3 1 2] [3 2 1]", "[1 2 3] [3 1 2]", "[3 1 3 2 1 3] [1 1 1 1 1 1]"], 0,
-        "unique returns the values SORTED.",
+        "In what order does unique list the values it finds?",
         "np.unique sorts the distinct values and return_counts gives how often each appears: a quick class-balance check.",
         topic="sorting", level=2),
     fill("Reverse a sorted array to get descending order: `np.sort(a)[____]`", "::-1",
@@ -609,7 +955,7 @@ keepdims     (2, 1)   axis 1 kept as size 1
         print(a.argsort().argsort())
         """),
         ["[3 0 2 1]", "[1 3 2 0]", "[0 1 2 3]", "[10 20 30 40]"], 0,
-        "argsort of an argsort turns positions into ranks.",
+        "The first argsort gives [1 3 2 0]. Now sort those positions.",
         "The rank of each element (0 = smallest): 40 is rank 3, 10 rank 0, 30 rank 2, 20 rank 1.",
         topic="sorting", level=3),
     ask("How does np.unique encode these labels?", C("""
@@ -646,13 +992,12 @@ keepdims     (2, 1)   axis 1 kept as size 1
         "('introsort') does not promise this.",
         topic="sorting", level=4),
     mcq("You need the 10 highest-scoring items out of 50 million scores, in order. What is the best approach?",
-        ["argpartition to get the top 10 in O(n), then argsort just those 10",
-         "np.argsort(scores)[::-1][:10]: sorting is always fastest in NumPy",
-         "A Python loop keeping a running top-10 list",
-         "np.unique(scores)[-10:]"], 0,
-        "You don't need the other 49,999,990 in order.",
-        "A full sort is O(n log n) for information you throw away. argpartition is O(n), then sorting 10 items is "
-        "trivial. np.unique also drops tied scores.",
+        ["np.argpartition for the top 10, then np.argsort on just those 10",
+         "np.argsort on all the scores, then a slice of the last 10",
+         "A Python loop over the scores that keeps a running top-10 list",
+         "np.unique on all the scores, then a slice of the last 10"], 0,
+        "How much of the ordering work would you throw away?",
+        "argpartition finds the top 10 in O(n), then sorting 10 items is trivial. A full argsort gives the right items too, but costs O(n log n) for an order you throw away, and a Python loop over 50 million scores runs at interpreter speed. np.unique also drops tied scores and returns values, not items.",
         topic="sorting", level=4),
     out(C("""
         import numpy as np
@@ -667,10 +1012,10 @@ keepdims     (2, 1)   axis 1 kept as size 1
 
     # ------------------------------------------------------------------ linalg
     mcq("For two arrays `A` and `B`, what is the difference between `A * B` and `A @ B`?",
-        ["* multiplies element by element; @ is matrix multiplication (rows times columns, summed)",
-         "They are the same",
-         "* is matrix multiplication; @ is element-wise",
-         "@ only works on 1D arrays"], 0,
+        ["* works element by element; @ is the matrix product",
+         "* is the matrix product; @ works element by element",
+         "* works on any shapes; @ works on 1D arrays only",
+         "* and @ give the same result for square matrices"], 0,
         "One of them is how linear layers work.",
         "* pairs up matching positions. @ is the matrix product: each output is a dot product of a row of A with a column of B.",
         topic="linalg", level=1),
@@ -692,7 +1037,7 @@ keepdims     (2, 1)   axis 1 kept as size 1
         print((A @ B).shape)
         """),
         ["(2, 4)", "(3, 3)", "(2, 3, 4)", "(4, 2)"], 0,
-        "The inner sizes must match and then disappear.",
+        "Which two of the four sizes have to agree?",
         "(2, 3) @ (3, 4): the 3s match and cancel, leaving (2, 4).",
         diagram="""
  (2, 3) @ (3, 4)
@@ -719,7 +1064,7 @@ keepdims     (2, 1)   axis 1 kept as size 1
         """),
         ["[[1 0]\n [0 4]]\n[[1 2]\n [3 4]]", "[[1 2]\n [3 4]]\n[[1 2]\n [3 4]]",
          "[[1 0]\n [0 4]]\n[[1 0]\n [0 4]]", "[[1 2]\n [3 4]]\n[[1 0]\n [0 4]]"], 0,
-        "Multiplying by the identity MATRIX leaves A unchanged, but only with @.",
+        "What is A[0, 1] times I[0, 1]?",
         "A * I zeroes everything off the diagonal (element-wise). A @ I is the matrix product, which returns A.",
         topic="linalg", level=2),
     out(C("""
@@ -742,13 +1087,12 @@ keepdims     (2, 1)   axis 1 kept as size 1
         "solve finds x with A @ x = b: x = 0.8, y = 1.4. allclose confirms A @ x reproduces b.",
         topic="linalg", level=3),
     mcq("Why prefer `np.linalg.solve(A, b)` over `np.linalg.inv(A) @ b`?",
-        ["solve factorises A once and is faster and more numerically accurate; forming the inverse adds work and error",
-         "inv does not exist in NumPy 2",
-         "solve works for any shape, inv only for 2x2",
-         "They are identical internally"], 0,
-        "Computing the inverse is an extra step you didn't need.",
-        "solve uses an LU factorisation and back-substitution. inv computes the full inverse (more work) and then "
-        "multiplies, compounding rounding error, especially for badly conditioned matrices.",
+        ["solve does less work and adds less rounding error than inv",
+         "solve works for any shape of A, while inv needs a square A",
+         "solve is still in NumPy 2, while inv has been removed from it",
+         "solve returns exact fractions, while inv returns rounded floats"], 0,
+        "Count the steps each one takes to reach x.",
+        "solve uses an LU factorisation and back-substitution. inv computes the full inverse (more work) and then multiplies, compounding rounding error, especially for badly conditioned matrices. Both need a square A; for other shapes use lstsq.",
         topic="linalg", level=3),
     ask("What shapes result from mixing 1D vectors and 2D matrices with @?",
         C("""
@@ -788,7 +1132,7 @@ keepdims     (2, 1)   axis 1 kept as size 1
         print((A @ B).shape)
         """),
         ["(5, 2, 4)", "(5, 2, 5, 4)", "(2, 4)", "ValueError"], 0,
-        "@ treats leading axes as a batch.",
+        "Which two axes hold each single matrix?",
         "matmul multiplies the last two axes and broadcasts the rest: 5 independent (2,3) @ (3,4) products -> (5, 2, 4).",
         diagram="""
 A: (5,  2, 3)
@@ -831,13 +1175,12 @@ A @ B: (5, 2, 4)
         "column sums. einsum is a tiny language for these contractions.",
         topic="linalg", level=4),
     mcq("`np.linalg.cond(A)` returns about 1e16 for a float64 matrix. What should you conclude?",
-        ["A is numerically singular: solving A x = b may lose all ~16 significant digits",
-         "A is perfectly conditioned",
-         "A has 1e16 elements",
-         "A is guaranteed to be invertible with full accuracy"], 0,
+        ["A is nearly singular: the solution may have no correct digits",
+         "A is well conditioned: the solution has about 16 correct digits",
+         "A is very large: the solver will need about 1e16 steps to finish",
+         "A is safely invertible: a large cond means a large determinant"], 0,
         "float64 carries about 16 significant digits.",
-        "The condition number estimates how much input error is amplified. Around 1e16 you can lose all 16 digits, "
-        "so the solution is meaningless. Use regularisation (e.g. ridge) or lstsq/pinv.",
+        "The condition number estimates how much input error is amplified. Around 1e16 you can lose all ~16 significant digits of float64, so A is numerically singular and the solution of A x = b may be meaningless. Use regularisation (e.g. ridge) or lstsq/pinv.",
         topic="linalg", level=4),
 
     # ------------------------------------------------------------------ vectorisation
@@ -871,13 +1214,12 @@ A @ B: (5, 2, 4)
          "np.dot(w, x) (or w @ x) is the weighted sum: exactly what a neuron computes before its activation.",
          topic="vectorisation", level=2),
     mcq("Why is a Python loop over a million floats typically 50-100x slower than the NumPy equivalent?",
-        ["Each iteration runs bytecode, boxes/unboxes a Python float and dispatches dynamically; NumPy runs one tight typed C loop (often SIMD)",
-         "Python loops are single-threaded and NumPy always uses all cores",
-         "NumPy precomputes results at import time",
-         "Python floats are less precise than NumPy floats"], 0,
+        ["Each step runs bytecode and unboxes objects; NumPy runs one typed C loop",
+         "Each step runs on one core; NumPy spreads the work over all the cores",
+         "Each step compiles the loop body again; NumPy compiles its loop once",
+         "Each step uses more precise floats; NumPy rounds them to save time"], 0,
         "Count the work done per element in each case.",
-        "Interpreter overhead per element is tens of nanoseconds; a C loop over packed doubles is about a nanosecond "
-        "or less. Most NumPy ufuncs are single-threaded; the win is removing per-element overhead.",
+        "In Python each iteration runs bytecode, boxes and unboxes a float and looks up the operation dynamically: tens of nanoseconds per element. A C loop over packed doubles (often SIMD) takes about a nanosecond or less. Most NumPy ufuncs are single-threaded; the win is removing per-element overhead.",
         topic="vectorisation", level=3),
     tf("`np.vectorize(f)` compiles `f` to C, so it runs as fast as a built-in ufunc.", False,
        "Read the docs' note on performance.",
@@ -885,13 +1227,12 @@ A @ B: (5, 2, 4)
        "come from rewriting f with array operations (or numba).",
        topic="vectorisation", level=3),
     mcq("Which loop CANNOT be replaced by a single element-wise expression like `a * b`?",
-        ["x[i] = x[i-1] * 0.9 + a[i]  (each step depends on the previous result)",
-         "c[i] = a[i] + b[i]",
+        ["x[i] = x[i-1] * 0.9 + a[i]",
+         "c[i] = a[i] * 0.9 + b[i]",
          "c[i] = max(a[i], 0)",
          "c[i] = a[i] ** 2 if a[i] > 0 else 0"], 0,
         "Look for a dependency between iterations.",
-        "A recurrence needs the previous output, so it is sequential. Some have special tools (cumsum, ufunc.accumulate, "
-        "scipy.signal.lfilter); the others are plain a + b, np.maximum and np.where.",
+        "A recurrence needs the previous output, so it is sequential. Some have special tools (cumsum, ufunc.accumulate, scipy.signal.lfilter); the others are plain a * 0.9 + b, np.maximum and np.where.",
         topic="vectorisation", level=3),
     out(C("""
         import numpy as np
@@ -905,20 +1246,20 @@ A @ B: (5, 2, 4)
         "The first element returns int 0, so the output array is int and 1.5 is truncated to 1. Pass otypes to fix it.",
         topic="vectorisation", level=4),
     mcq("You vectorise k-NN with a full (n_test, n_train) distance matrix and it runs out of memory. What is the standard fix?",
-        ["Process test points in chunks (batches) so each chunk's distance matrix fits in memory",
-         "Go back to a pure Python double loop",
-         "Use float128 for more precision",
-         "Call np.vectorize on the distance function"], 0,
+        ["Process the test points in chunks that fit in memory",
+         "Build the full matrix, then delete the far pairs from it",
+         "Go back to a plain Python double loop over the points",
+         "Wrap the distance function in np.vectorize to save memory"], 0,
         "Vectorisation trades memory for speed.",
-        "Chunking keeps most of the vectorised speed while bounding the size of intermediates. This is exactly what "
-        "batch sizes are for in deep learning.",
+        "Chunking keeps most of the vectorised speed while bounding the size of each distance matrix. Trimming the matrix afterwards is too late: the full one has to fit first. A double loop, or np.vectorize, which is one in disguise, could avoid the big intermediate arrays but gives up the speed. This is exactly what batch sizes are for in deep learning.",
         topic="vectorisation", level=4),
     mcq("Which version computes the mean of every row of a (n, d) array most efficiently?",
-        ["X.mean(axis=1)", "np.array([row.mean() for row in X])", "np.vectorize(np.mean)(X)",
+        ["X.mean(axis=1)",
+         "X.mean(axis=0)",
+         "np.array([row.mean() for row in X])",
          "np.apply_along_axis(np.mean, 1, X)"], 0,
-        "Only one of these avoids a Python-level loop over rows.",
-        "X.mean(axis=1) is a single C reduction. The comprehension and apply_along_axis loop in Python over rows; "
-        "np.vectorize would even call np.mean per ELEMENT.",
+        "Check two things: which axis is averaged, and where the loop runs.",
+        "X.mean(axis=1) is a single C reduction with one mean per row. axis=0 is just as fast but gives one mean per column. The comprehension and apply_along_axis give the right values, but loop in Python over the rows.",
         topic="vectorisation", level=3),
 
     # ------------------------------------------------------------------ inplace
@@ -971,10 +1312,10 @@ A @ B: (5, 2, 4)
         "copied first: every element just adds the original 1. For a running total use cumsum.",
         topic="inplace", level=3),
     mcq("Why do training loops on big arrays use `np.add(a, b, out=a)` or `a += b` instead of `a = a + b`?",
-        ["They avoid allocating a new large temporary array on every step, reducing memory use and allocator time",
-         "They are more precise",
-         "They work for any dtype combination",
-         "a = a + b is not allowed on arrays larger than 1 GB"], 0,
+        ["They reuse a's memory instead of allocating a new array each step",
+         "They keep more digits of precision, because nothing is copied",
+         "They accept any mix of dtypes, while a = a + b needs a match",
+         "They run on several cores, while a = a + b runs on only one"], 0,
         "What does a + b have to create?",
         "a + b allocates a full-size result each time. In-place versions reuse a's buffer, which matters for "
         "multi-GB arrays. (Autograd frameworks may forbid in-place ops on tensors they need for backprop.)",
@@ -990,13 +1331,12 @@ A @ B: (5, 2, 4)
         "The product 2.5 is computed in float and then cast (truncated) into the int64 output: 2. You asked for it explicitly.",
         topic="inplace", level=3),
     mcq("What is wrong with `r = np.divide(a, b, where=b != 0)` (no `out=`)?",
-        ["Positions where b == 0 are left uninitialised, so r contains arbitrary leftover values there",
-         "It raises ZeroDivisionError",
-         "It returns NaN where b == 0",
-         "Nothing; it returns 0 where b == 0"], 0,
+        ["Where b == 0, r holds leftover values from uninitialised memory",
+         "Where b == 0, r holds NaN, which then spreads to later sums",
+         "Where b == 0, the division still runs and raises an error",
+         "Where b == 0, r holds 0, which hides the missing divisions"], 0,
         "where= skips positions. What is in the skipped slots?",
-        "Without out=, NumPy allocates a fresh (np.empty-like) result and never writes the skipped positions. "
-        "Always pair where= with out=np.zeros_like(a) (or another default).",
+        "Without out=, NumPy allocates a fresh (np.empty-like) result and never writes the skipped positions. Always pair where= with out=np.zeros_like(a) (or another default). The leftovers can happen to be zeros in a quick test, which hides the bug.",
         topic="inplace", level=4),
     out(C("""
         import numpy as np
@@ -1049,10 +1389,10 @@ int8 is a ring:   ... 126  127 | -128 -127 ...
 """,
         topic="precision", level=2),
     mcq("Why should you never test floats with `==` in ML code (e.g. `if loss == 0.3`)?",
-        ["Rounding errors make mathematically equal results differ in the last bits",
-         "== is not defined for floats",
-         "== on floats is slow",
-         "Floats are random"], 0,
+        ["Rounding makes results that should be equal differ slightly",
+         "Comparing floats with == raises a TypeError in NumPy",
+         "Comparing floats with == is far slower than np.isclose",
+         "Comparing floats with == ignores the digits after the point"], 0,
         "Think 0.1 + 0.2.",
         "Different operation orders give slightly different results. Use np.isclose / np.allclose or compare with a tolerance.",
         topic="precision", level=2),
@@ -1123,11 +1463,11 @@ int8 is a ring:   ... 126  127 | -128 -127 ...
 
     # ------------------------------------------------------------------ random
     mcq("Why do ML notebooks set a random seed, e.g. `rng = np.random.default_rng(42)`?",
-        ["So the 'random' numbers are the same on every run, making results reproducible",
-         "To make the numbers more random",
-         "To speed up random number generation",
-         "Because NumPy refuses to make random numbers without one"], 0,
-        "Think: can someone else get your exact results?",
+        ["So every run draws the same numbers and can be repeated",
+         "So every run draws better spread and less biased numbers",
+         "So every run draws its numbers faster than without a seed",
+         "So every run draws new numbers that nobody can predict"], 0,
+        "Without a seed, what changes when you restart the notebook?",
         "A seed fixes the starting point of the pseudo-random sequence, so splits, initial weights and shuffles repeat exactly.",
         topic="random", level=1),
     out(C("""
@@ -1149,7 +1489,7 @@ int8 is a ring:   ... 126  127 | -128 -127 ...
         """),
         ["Shape (3,), every value in [0, 1)", "Shape (3,), values in [0, 3)", "Shape (1, 3), values in [-1, 1]",
          "One float, between 0 and 3"], 0,
-        "random() is uniform on the unit interval.",
+        "Look at the check in the code: which end of the range is left out?",
         "rng.random(size) returns floats uniform on [0, 1): 0 included, 1 excluded.",
         topic="random", level=2),
     out(C("""
@@ -1209,27 +1549,26 @@ int8 is a ring:   ... 126  127 | -128 -127 ...
         """),
         ["Yes: the generator produces the same stream either way", "No: batch draws use a different algorithm",
          "No: the second generator is reseeded on every call", "It is random each run"], 0,
-        "The generator's state advances by the same amount.",
+        "How far does the generator's state move with each number drawn?",
         "A Generator is a deterministic stream: three single draws consume the same numbers as one draw of size 3. "
         "Any extra call in between, though, shifts everything after it.",
         topic="random", level=3),
     mcq("A data pipeline creates `rng = np.random.default_rng(0)` inside a function called once per batch. What goes wrong?",
-        ["Every batch gets the SAME random numbers (same augmentations / same shuffle)",
-         "Nothing; each call is independent and random",
-         "It raises because a seed can be used only once",
-         "Batches get different numbers, but only after the first epoch"], 0,
+        ["Every batch gets the same numbers, so the same augmentations",
+         "Every batch gets correlated numbers, since 0 is a weak seed",
+         "The second call raises, since a seed can be used only once",
+         "Batches get new numbers, but only after the first epoch"], 0,
         "What state does a freshly seeded generator start in?",
         "Re-creating the generator with the same seed restarts the same sequence each time. Create it once and pass it "
         "around, or derive child generators with rng.spawn / SeedSequence.",
         topic="random", level=3),
     mcq("You start 8 worker processes for a simulation. What is the recommended way to give each its own random stream?",
-        ["Spawn child seeds from one SeedSequence (e.g. np.random.SeedSequence(42).spawn(8)) and build a Generator from each",
-         "Use default_rng(42) in every worker",
-         "Use seeds 42, 43, ..., 49 and hope streams don't overlap",
-         "Call np.random.seed() in each worker"], 0,
+        ["Spawn one child seed per worker from a single SeedSequence",
+         "Use default_rng(42) in each worker so that runs repeat",
+         "Create one Generator and send a copy of it to each worker",
+         "Seed each worker with the current time in whole seconds"], 0,
         "You want independent AND reproducible streams.",
-        "SeedSequence.spawn produces statistically independent child seeds from one root seed, so the run is reproducible "
-        "and workers don't share or correlate streams. Identical seeds would make every worker do the same thing.",
+        "np.random.SeedSequence(42).spawn(8) produces statistically independent child seeds from one root seed; build a Generator from each. The run is reproducible and workers don't share or correlate streams. Identical seeds, a copied Generator or the same clock second would make every worker do the same thing.",
         topic="random", level=4),
     out(C("""
         import numpy as np
@@ -1386,12 +1725,12 @@ norm(axis=-1)  (5, 4)    D[i, j] = |A[i] - B[j]|
         "Ascending order of indexes is [0 2 3 1]; reversed it is [1 3 2 0]; the top 2 classes are 1 and 3.",
         topic="ml-idioms", level=3),
     mcq("You standardise features before a train/test split, using the mean and std of ALL the data. What is the problem?",
-        ["Data leakage: test-set statistics influence training. Fit mean/std on the training set and apply them to test",
-         "None; more data gives better statistics",
-         "Standardisation must be done after training",
-         "std must be computed with ddof=1 for test data"], 0,
-        "In production you won't know the future data's mean.",
-        "The test set must act like unseen data. Compute the mean and std on train only, then reuse those exact numbers on test.",
+        ["Test-set statistics leak into the training features",
+         "Test-set features end up scaled twice by the same mean",
+         "Training features lose their units, so the model can't fit",
+         "Training needs ddof=1, while the test set needs ddof=0"], 0,
+        "In production, what would you know about future rows?",
+        "This is data leakage: the test set must act like unseen data, but here it influences training. Compute the mean and std on train only, then reuse those exact numbers on test.",
         topic="ml-idioms", level=3),
     ask("What shapes do the batched attention-score computations give?",
         C("""
@@ -1447,13 +1786,12 @@ norm(axis=-1)  (5, 4)    D[i, j] = |A[i] - B[j]|
         "so nothing overflows and the answer is unchanged.",
         topic="stability", level=3),
     mcq("Why is subtracting the max before softmax safe, i.e. why doesn't it change the answer?",
-        ["softmax(x - c) = softmax(x) for any constant c: the e^-c factor cancels between top and bottom",
-         "It changes the answer slightly, but nobody notices",
-         "Because the max element is always 0",
-         "Because exp(x - c) = exp(x) - exp(c)"], 0,
-        "Write exp(x_i - c) as exp(x_i) * exp(-c).",
-        "Every term in numerator and denominator gets the same factor e^-c, which cancels. Choosing c = max(x) keeps "
-        "every exponent <= 0, so nothing overflows and at least one term is exactly 1.",
+        ["The factor exp(-max) appears above and below, so it cancels",
+         "The largest element becomes 0, so it drops out of the sum",
+         "The shift changes the result by less than rounding error",
+         "The identity exp(x - max) = exp(x) - exp(max) keeps the order"], 0,
+        "Use the rule for exponents to split exp(x_i - max).",
+        "exp(x_i - c) = exp(x_i) * exp(-c), so every term in the numerator and denominator gets the same factor exp(-c), which cancels for any constant c. Choosing c = max(x) keeps every exponent <= 0, so nothing overflows and at least one term is exactly 1.",
         topic="stability", level=3),
     out(C("""
         import numpy as np
@@ -1517,22 +1855,20 @@ norm(axis=-1)  (5, 4)    D[i, j] = |A[i] - B[j]|
         "form gives -inf at -1000 instead of the correct -1000. This is why frameworks offer 'with logits' losses.",
         topic="stability", level=4),
     mcq("A model trained in float16 suddenly shows `loss = nan`. Which is the most likely cause, and fix?",
-        ["Values exceeded float16's max (~65504) or underflowed; use loss scaling / bfloat16 / keep reductions in float32",
-         "float16 cannot represent negative numbers",
-         "NaN means the learning rate is too small",
-         "np.random was not seeded"], 0,
-        "float16 has a tiny range.",
-        "float16 overflows above 65504 to inf, and inf - inf or 0 * inf gives nan. Mixed-precision training keeps "
-        "master weights and sums in float32, scales the loss, or uses bfloat16 (float32's range with fewer digits).",
+        ["Values overflowed float16's small range: keep sums in float32",
+         "Negative values don't exist in float16: shift weights above 0",
+         "The learning rate is too low for float16: raise it tenfold",
+         "The random seed was never set for float16: fix it, then retrain"], 0,
+        "What is the largest number float16 can hold?",
+        "float16 overflows above about 65,504 to inf, and inf - inf or 0 * inf gives nan. Mixed-precision training keeps master weights and sums in float32, or uses bfloat16 (float32's range with fewer digits). Loss scaling guards the other end, where tiny gradients underflow to 0.",
         topic="stability", level=4),
     mcq("Why do numerically careful libraries compute the norm of a vector without simply doing `np.sqrt(np.sum(x**2))`?",
-        ["x**2 can overflow (or underflow) even when the norm itself is representable, so they rescale by max|x| first",
-         "np.sqrt is inaccurate",
-         "Summation in NumPy is not deterministic",
-         "Squaring is slower than taking absolute values"], 0,
+        ["x**2 can overflow even when the norm itself would fit",
+         "np.sqrt loses about half of the digits of its input",
+         "np.sum adds in random order, so the norm varies by run",
+         "x**2 drops the sign of each x, which the norm needs"], 0,
         "Try x = 1e200.",
-        "(1e200)**2 = inf in float64, yet the norm 1e200 is fine. Scaling by s = max|x| gives s * sqrt(sum((x/s)**2)), "
-        "which never overflows (the idea behind hypot).",
+        "(1e200)**2 = inf in float64, yet the norm 1e200 is fine; tiny values can underflow to 0 in the same way. Scaling by s = max|x| gives s * sqrt(sum((x/s)**2)), which avoids both (the idea behind hypot).",
         topic="stability", level=4),
 
     # ------------------------------------------------------------------ extra concept checks
@@ -1663,7 +1999,7 @@ norm(axis=-1)  (5, 4)    D[i, j] = |A[i] - B[j]|
         print(np.einsum("ii", A), np.einsum("ij->ji", A).tolist(), np.einsum("ij->", A))
         """),
         ["3 [[0, 2], [1, 3]] 6", "[0 3] [[0, 1], [2, 3]] 6", "3 [[0, 1], [2, 3]] 3", "6 [[0, 2], [1, 3]] 3"], 0,
-        "A repeated index walks the diagonal; an empty output sums everything.",
+        "Which letters are missing after the arrow? With no arrow, a repeated letter is summed.",
         "'ii' sums the diagonal (trace: 0 + 3). 'ij->ji' reorders axes (transpose). 'ij->' drops both indices, "
         "so it sums every element (6). One notation covers trace, transpose, sums, dot, outer and batched matmul.",
         topic="linalg", level=3),
@@ -1690,14 +2026,14 @@ norm(axis=-1)  (5, 4)    D[i, j] = |A[i] - B[j]|
         print((X @ W).shape)
         """),
         ["(32, 10, 64)", "(32, 64)", "ValueError", "(32, 10, 16)"], 0,
-        "The 2D matrix broadcasts across the batch axis.",
+        "@ works on the last two axes of X. What happens to the first one?",
         "matmul treats W as (1, 16, 64) and broadcasts it over the 32 batch items: every token's 16 features are "
         "projected to 64. This is exactly a Linear layer applied to a sequence. No loop, no reshape needed.",
         topic="linalg", level=3),
     ask("For two (n, d) arrays of embeddings A and B, which computes the n row-by-row dot products (a_i . b_i) without building an n x n matrix?",
         None,
         ["np.einsum('ij,ij->i', A, B)", "A @ B.T", "np.dot(A, B.T).diagonal()", "(A @ B).sum(axis=1)"], 0,
-        "Keep i in the output, sum over j.",
+        "How many numbers does each expression compute before it returns n of them?",
         "einsum('ij,ij->i') (or (A * B).sum(axis=1)) does O(n*d) work. A @ B.T computes all n^2 pairs and the "
         "diagonal throws away all but n, a huge waste for big n. A @ B fails unless d == n.",
         topic="linalg", level=3),
@@ -1705,16 +2041,14 @@ norm(axis=-1)  (5, 4)    D[i, j] = |A[i] - B[j]|
     # ------------------------------------------------------------------ round 2 depth: broadcasting
     ask("x is a batch of images in NCHW layout, shape (8, 3, 4, 4). Which line subtracts the per-channel mean?", C("""
         import numpy as np
-        x = np.ones((8, 3, 4, 4))
-        m = x.mean(axis=(0, 2, 3), keepdims=True)
-        print(m.shape, (x - m).shape)
+        x = np.ones((8, 3, 4, 4))   # (batch, channels, height, width)
         """),
-        ["x - x.mean(axis=(0, 2, 3), keepdims=True)", "x - x.mean(axis=(0, 2, 3))",
-         "x - x.mean(axis=1)", "x - x.mean(axis=(0, 1))"], 0,
-        "The channel axis is not last, so the (3,) mean lines up with the wrong axis.",
-        "Without keepdims the mean has shape (3,) and broadcasts against the LAST axis (width 4): ValueError, or a "
-        "silent bug when width happens to be 3. keepdims=True gives (1, 3, 1, 1), which lines up with channels. "
-        "In NHWC layout the plain (3,) mean would work, because channels are last.",
+        ["x - x.mean(axis=(0, 2, 3), keepdims=True)",
+         "x - x.mean(axis=(0, 1), keepdims=True)",
+         "x - x.mean(axis=1, keepdims=True)",
+         "x - x.mean(axis=(0, 2, 3))"], 0,
+        "How many numbers should the mean have, and which axis must they line up with?",
+        "Without keepdims the mean has shape (3,) and broadcasts against the LAST axis (width 4): ValueError, or a silent bug when width happens to be 3. keepdims=True gives (1, 3, 1, 1), which lines up with channels. The axes you name are the ones averaged away, so naming axis 1 removes the channels. In NHWC layout the plain (3,) mean would work, because channels are last.",
         diagram=C("""
             x       : 8  3  4  4     (N, C, H, W)
             mean    :       3        no keepdims -> lines up with W
@@ -1754,12 +2088,12 @@ norm(axis=-1)  (5, 4)    D[i, j] = |A[i] - B[j]|
         a = np.array([5, 9, 1, 7, 3])
         print(np.argpartition(a, -3)[-3:].tolist())
         """),
-        ["The indexes of 5, 9 and 7, in no guaranteed order", "[1, 3, 0], sorted from best to worst",
-         "[0, 3, 1], sorted from worst to best, always", "The indexes of the 3 smallest values"], 0,
-        "Partition only promises which side of the k-th element each value lands on.",
-        "argpartition puts the 3 largest in the last 3 slots but does not sort them (here [0, 3, 1]). If you need "
-        "a ranked top-k, sort just those k afterwards: idx = idx[np.argsort(-a[idx])]. Treating the raw output as "
-        "ranked is a classic recommender bug.",
+        ["The indexes of 5, 9 and 7, in no guaranteed order",
+         "The indexes of 5, 9 and 7, from largest to smallest",
+         "The indexes of 5, 9 and 7, from first to last in a",
+         "The indexes of 5, 1 and 3, in no guaranteed order"], 0,
+        "How much of the sorting work does a partition skip?",
+        "argpartition puts the 3 largest in the last 3 slots but does not sort them. Here it gives [0, 3, 1], which happens to run from smallest to largest, but that is not promised. If you need a ranked top-k, sort just those k afterwards: idx = idx[np.argsort(-a[idx])]. Treating the raw output as ranked is a classic recommender bug.",
         diagram=C("""
             a        : 5  9  1  7  3
             partition: [ 3  1 | 5  7  9 ]   (one possible order)
@@ -1805,7 +2139,7 @@ norm(axis=-1)  (5, 4)    D[i, j] = |A[i] - B[j]|
         print(np.lexsort((score, team)).tolist())
         """),
         ["[3, 1, 2, 0]", "[1, 3, 0, 2]", "[2, 3, 0, 1]", "[0, 2, 1, 3]"], 0,
-        "lexsort's LAST key is the primary one.",
+        "Which key decides first: the first one you pass, or the last?",
         "lexsort sorts by team first (the last key), then by score: a/1 (index 3), a/3 (1), b/1 (2), b/2 (0). "
         "Passing the keys in 'natural' order gives the opposite priority, a frequent multi-column sort bug. "
         "It's ORDER BY team, score written backwards.",
@@ -1928,15 +2262,12 @@ norm(axis=-1)  (5, 4)    D[i, j] = |A[i] - B[j]|
         topic="vectorisation", level=3),
     mcq("You compute k-NN for 100,000 test points against 1,000,000 training points (float32). Which approach fits in "
         "memory AND stays vectorised?",
-        ["Process test points in chunks of, say, 1,000 and keep only each chunk's top-k with argpartition",
-         "Build the full (100000, 1000000) distance matrix once and argsort it",
-         "Loop over every test point in Python and call np.linalg.norm per training point",
-         "Use np.vectorize on the distance function"], 0,
+        ["Take 1,000 test points at a time and keep each one's top-k neighbours",
+         "Build the full distance matrix once, then run argsort along each row",
+         "Loop in Python over the test points and over the training points",
+         "Wrap the distance function in np.vectorize and call it on all pairs"], 0,
         "How big is a 1e5 x 1e6 float32 matrix?",
-        "The full matrix is 1e11 floats = 400 GB. Chunking keeps each block at 1,000 x 1,000,000 x 4 bytes = 4 GB "
-        "(smaller chunks for less), each still a single matmul, and you only store k results per point. A pure "
-        "Python loop and np.vectorize are both interpreter-speed. It's batching a big SQL export instead of one "
-        "giant SELECT into memory.",
+        "The full matrix is 1e11 floats = 400 GB. Chunking keeps each block at 1,000 x 1,000,000 x 4 bytes = 4 GB (smaller chunks for less), each still a single matmul; argpartition then finds the top k per point, and only those are stored. A pure Python loop and np.vectorize are both interpreter-speed. It's batching a big SQL export instead of one giant SELECT into memory.",
         analogy="Like paginating a huge query result instead of loading the whole table into RAM at once.",
         topic="vectorisation", level=4),
 
@@ -1993,10 +2324,10 @@ norm(axis=-1)  (5, 4)    D[i, j] = |A[i] - B[j]|
         "idiom for 'each row's own label'. This is cross-entropy from logits, the stable form frameworks use.",
         topic="stability", level=3),
     mcq("Why do frameworks compute cross-entropy from logits (log-softmax) instead of `np.log(softmax(z))`?",
-        ["softmax can underflow to exactly 0 for very negative logits, and log(0) = -inf; log-softmax stays finite",
-         "log-softmax is a different loss that trains faster",
-         "softmax can't be computed for more than two classes",
-         "np.log is slower than subtracting logsumexp"], 0,
+        ["softmax can underflow to 0, whose log is -inf",
+         "softmax can return values above 1, whose log is positive",
+         "softmax can return negative values, whose log is NaN",
+         "softmax can drop small classes, whose log is missing"], 0,
         "What is softmax of a logit 800 below the max, in float64?",
         "exp(-800) underflows to 0.0, so log(softmax) gives -inf and the loss becomes inf (and the gradient NaN). "
         "log_softmax = z - logsumexp(z) computes the same value directly: -800 - small, perfectly finite. "
@@ -2082,7 +2413,7 @@ norm(axis=-1)  (5, 4)    D[i, j] = |A[i] - B[j]|
         print(round(float(draws.mean()), 2))
         """),
         ["0.4", "1.0", "0.33", "1.5"], 0,
-        "Expected value = 0 * 0.7 + 1 * 0.2 + 2 * 0.1.",
+        "With this many draws the mean lands close to the expected value.",
         "choice with p samples classes with those probabilities; the expected mean is 0.4 and 10,000 draws land "
         "right on it. This is how you sample the next token from a softmax distribution, or oversample a rare "
         "class. p must sum to 1, or choice raises ValueError.",
@@ -2093,9 +2424,10 @@ norm(axis=-1)  (5, 4)    D[i, j] = |A[i] - B[j]|
         print(np.random.default_rng(0).permuted(M, axis=1).tolist())
         print(np.random.default_rng(0).permutation(M, axis=1).tolist())
         """),
-        ["permuted shuffles each row independently; permutation reorders whole columns, the same way for every row",
-         "Both shuffle whole columns", "Both shuffle each row independently",
-         "permuted works in place and returns None"], 0,
+        ["permuted shuffles each row separately; permutation moves whole columns",
+         "permuted moves whole columns; permutation shuffles each row separately",
+         "permuted and permutation both move whole columns together",
+         "permuted and permutation both shuffle each row separately"], 0,
         "One of them keeps the columns lined up across rows.",
         "permutation(M, axis=1) applies ONE column order to all rows ([2, 0, 1] here), keeping rows aligned, like "
         "shuffling features. permuted(M, axis=1) shuffles every row on its own, which breaks the column "
@@ -2215,7 +2547,7 @@ norm(axis=-1)  (5, 4)    D[i, j] = |A[i] - B[j]|
          "for i in range(0, n, bs): idx = rng.integers(0, n, bs); xb, yb = X[idx], y[idx]",
          "rng.shuffle(X); rng.shuffle(y); then slice both in order",
          "for i in range(0, n, bs): xb, yb = X[i:i + bs], y[i:i + bs] with the data sorted by label"], 0,
-        "You need one permutation, shared by X and y, sliced in order.",
+        "How often may one sample appear in an epoch, and which label must go with it?",
         "Slicing one permutation visits each sample once and keeps X and y aligned. rng.integers samples with "
         "replacement (some samples repeat, some are skipped). Shuffling X and y separately scrambles labels. "
         "Sorted-by-label batches give the model one class at a time and wreck SGD.",
@@ -2268,14 +2600,12 @@ norm(axis=-1)  (5, 4)    D[i, j] = |A[i] - B[j]|
         X = np.array([[1.0, 1.0], [1.0, 1.0001]])
         print(f"{np.linalg.cond(X):.1e}", f"{np.linalg.cond(X.T @ X):.1e}")
         """),
-        ["Forming X.T @ X squares the condition number (here 4e4 -> 1.6e9), so far more digits are lost",
-         "lstsq is just a faster implementation of the same formula with the same accuracy",
-         "The normal equations only work for square X",
-         "inv cannot handle matrices with more than two columns"], 0,
-        "Compare the two condition numbers printed.",
-        "The condition number roughly says how many digits of accuracy you lose. X.T @ X has cond(X)**2, so "
-        "nearly collinear features (like two almost-identical columns) push it towards 1e16 and float64 gives "
-        "garbage weights. lstsq works on X directly via SVD/QR. Interview line: never invert X.T @ X in production.",
+        ["Forming X.T @ X squares the condition number, so more digits are lost",
+         "Forming X.T @ X takes longer, though the accuracy stays the same",
+         "Forming X.T @ X is only possible when X is a square matrix",
+         "Forming X.T @ X gives a matrix larger than X, so memory runs out"], 0,
+        "The snippet computes one number for X and one for X.T @ X. How are they related?",
+        "The condition number roughly says how many digits of accuracy you lose. X.T @ X has cond(X)**2 (here 4e4 becomes 1.6e9), so nearly collinear features (like two almost-identical columns) push it towards 1e16 and float64 gives garbage weights. lstsq works on X directly via SVD/QR. Interview line: never invert X.T @ X in production.",
         topic="ml-numpy", level=4),
     tf("With the default `optimize=False`, `np.einsum('bqd,bkd->bqk', Q, K)` uses its own C loops rather than BLAS, so the equivalent `Q @ K.transpose(0, 2, 1)` is often much faster for big arrays.",
        True,
@@ -2338,9 +2668,9 @@ norm(axis=-1)  (5, 4)    D[i, j] = |A[i] - B[j]|
     # ------------------------------------------------------------------ round 3: conceptual mix
     mcq("In plain Python, `[1, 2, 3] * 2` gives `[1, 2, 3, 1, 2, 3]`. What does `np.array([1, 2, 3]) * 2` give?",
         ["[2 4 6]: every element is doubled",
-         "[1 2 3 1 2 3]: the array is repeated, like a list",
-         "A TypeError, because arrays can't be multiplied by an int",
-         "12: the elements are summed and then doubled"], 0,
+         "[1 2 3 1 2 3]: the array is repeated",
+         "TypeError: an array can't take * 2",
+         "12: the elements are summed, then doubled"], 0,
         "Arrays do maths; lists do sequence operations.",
         "On a NumPy array, * is element-wise arithmetic, so each element is multiplied by 2. The list behaviour "
         "(repetition) is the trap: converting a list to an array silently changes what * and + mean, so "
@@ -2370,7 +2700,7 @@ norm(axis=-1)  (5, 4)    D[i, j] = |A[i] - B[j]|
        topic="random", level=1),
     mcq("`X` holds 100 samples with 3 features, shape (100, 3), and `w` is a (3,) weight vector. What shape is `X @ w`?",
         ["(100,): one prediction per sample", "(3,): one value per feature", "(100, 3)", "(1,): a single number"], 0,
-        "The 3s match and disappear.",
+        "Which axis do X and w have in common?",
         "(100, 3) @ (3,) contracts the feature axis, leaving one weighted sum per row: 100 predictions. "
         "If you got (100, 3), you used * instead of @.",
         topic="ml-numpy", level=1),
@@ -2420,14 +2750,12 @@ norm(axis=-1)  (5, 4)    D[i, j] = |A[i] - B[j]|
        topic="aggregation", level=2),
     mcq("`if losses > 0:` raises `ValueError: The truth value of an array with more than one element is ambiguous`. "
         "What is the right fix?",
-        ["Say what you mean: `if (losses > 0).any():` or `if (losses > 0).all():`",
-         "Wrap it: `if bool(losses > 0):`",
-         "Use `if losses > 0 == True:`",
-         "Use `and`: `if losses and losses > 0:`"], 0,
+        ["Reduce the mask first with .any() or .all()",
+         "Convert the mask first with bool(losses > 0)",
+         "Compare the mask first: losses > 0 == True",
+         "Join two tests with and: losses and losses > 0"], 0,
         "A mask of many booleans has no single truth value.",
-        "losses > 0 is a whole boolean array, and Python's if needs ONE bool. NumPy refuses to guess whether you "
-        "meant 'any' or 'all'. bool(...) raises the same error, and `and` / `or` call bool() too. (A size-1 array "
-        "is allowed, which is why the bug can hide until the batch grows.)",
+        "losses > 0 is a whole boolean array, and Python's if needs ONE bool. NumPy refuses to guess whether you meant 'any' or 'all', so say it: if (losses > 0).any(): or if (losses > 0).all():. bool(...) raises the same error, and so do the chained comparison and `and`, which call bool() too. (A size-1 array is allowed, which is why the bug can hide until the batch grows.)",
         analogy="Like asking 'is the test suite green?' with a list of 50 results: you must say whether one pass "
                 "or all passes counts.",
         topic="compare-where", level=2),
@@ -2438,11 +2766,11 @@ norm(axis=-1)  (5, 4)    D[i, j] = |A[i] - B[j]|
          "True for (3,) vs (1, 3). For floats, use np.allclose instead.",
          topic="compare-where", level=2),
     mcq("A table `X` has rows of (user_id, score). To order it by score, a teammate writes `np.sort(X, axis=0)`. What goes wrong?",
-        ["Each column is sorted on its own, so ids and scores no longer belong to the same row",
-         "Nothing: axis=0 sorts the rows by their first column",
-         "It raises ValueError because sort needs a 1D array",
-         "It sorts the rows by score but in descending order"], 0,
-        "np.sort works on values along an axis, not on whole rows.",
+        ["Each column is sorted on its own, so ids and scores no longer match",
+         "Each row is sorted on its own, so ids and scores can swap places",
+         "Whole rows are sorted, but by user_id instead of by the score",
+         "Whole rows are sorted by score, but from the highest to the lowest"], 0,
+        "Follow one user_id: what keeps it next to its score?",
         "np.sort(X, axis=0) sorts every column independently, silently mixing records. To keep rows intact, sort "
         "by an index: X[X[:, 1].argsort()], the NumPy version of ORDER BY score.",
         diagram=C("""
@@ -2455,11 +2783,12 @@ norm(axis=-1)  (5, 4)    D[i, j] = |A[i] - B[j]|
         topic="sorting", level=2),
     mcq("A layer stores its weights PyTorch-style as `W` of shape (out_features, in_features) = (4, 3). The batch "
         "`X` has shape (5, 3). Which expression gives the (5, 4) outputs?",
-        ["X @ W.T", "X @ W", "W @ X", "X * W"], 0,
+        ["X @ W.T",
+         "W.T @ X",
+         "X @ W",
+         "X * W.T"], 0,
         "Line up the inner sizes.",
-        "(5, 3) @ (3, 4) = (5, 4), so W must be transposed. X @ W is (5, 3) @ (4, 3) and raises ValueError; "
-        "W @ X fails too; X * W tries element-wise broadcasting. This is exactly what torch.nn.Linear computes: "
-        "x @ W.T + b.",
+        "(5, 3) @ (3, 4) = (5, 4), so W must be transposed. X @ W is (5, 3) @ (4, 3) and raises ValueError; W.T @ X is (3, 4) @ (5, 3) and fails too; X * W.T tries element-wise broadcasting. This is exactly what torch.nn.Linear computes: x @ W.T + b.",
         topic="linalg", level=2),
     ask("What happens to the caller's array here?", C("""
         import numpy as np
@@ -2475,7 +2804,7 @@ norm(axis=-1)  (5, 4)    D[i, j] = |A[i] - B[j]|
          "data is unchanged; the function received a copy",
          "data is unchanged, because -= inside a function creates a local array",
          "It raises an error, because function arguments are read-only"], 0,
-        "Python passes a reference to the object, not a copy.",
+        "Do v and data name two arrays, or one?",
         "v and data name the same buffer, and -= writes into it, so the caller's data is mutated. Use "
         "v = v - v.mean() (new array) or copy first if callers don't expect it. With an int array, the same "
         "line raises UFuncTypeError, since the float mean can't be written into ints.",
@@ -2493,11 +2822,11 @@ norm(axis=-1)  (5, 4)    D[i, j] = |A[i] - B[j]|
          "results, like a mutable global singleton.",
          topic="random", level=2),
     mcq("Features are price (around 1000s) and rating (1-5). What is wrong with `Z = (X - X.mean()) / X.std()`?",
-        ["It uses one mean and std for ALL features, so the small-scale rating column ends up almost constant",
-         "Nothing: mean() and std() default to per-column statistics",
-         "It raises ValueError because the shapes don't broadcast",
-         "It standardises each row instead of each column"], 0,
-        "With no axis, a reduction covers the whole array.",
+        ["One mean and std cover both features, so rating barely varies",
+         "One mean and std per row mix each price with its own rating",
+         "One mean and std per column hide how the two features relate",
+         "One mean and std can't be subtracted from an array with 2 axes"], 0,
+        "How many numbers does X.mean() return here?",
         "X.mean() is one number across both columns, dominated by the prices. The rating column then has a "
         "std of about 0.001 instead of 1, so a model barely sees it. Use X.mean(axis=0) and X.std(axis=0): "
         "one statistic per feature, computed on the training set only.",
@@ -2509,11 +2838,11 @@ norm(axis=-1)  (5, 4)    D[i, j] = |A[i] - B[j]|
         counts[ids] += 1
         print(counts)          # [1 0 1], expected [2 0 1]
         """),
-        ["It computes counts[ids] + 1 from the OLD values, then assigns, so a repeated id just writes 1 twice",
-         "The int dtype overflows after the first add",
-         "Fancy indexing returns a copy, so nothing is written back at all",
-         "In-place operators are applied right to left, so the last id overwrites the first"], 0,
-        "Expand it: counts[ids] = counts[ids] + 1.",
+        ["It adds 1 to the old values first, then writes, so both zeros write 1",
+         "It overflows the int dtype, so the second add for token 0 is lost",
+         "It works on a copy of counts, so nothing is written back at all",
+         "It runs from right to left, so the last id overwrites the first"], 0,
+        "Write the += out in full, then follow the two entries for token 0.",
         "The line becomes counts[ids] = counts[ids] + 1: the right side is [1, 1, 1], and writing it to "
         "position 0 twice still leaves 1. np.add.at(counts, ids, 1) is unbuffered and counts every occurrence; "
         "np.bincount(ids, minlength=3) is faster for plain counting. Classic bug in histogram and gradient "
@@ -2542,16 +2871,14 @@ norm(axis=-1)  (5, 4)    D[i, j] = |A[i] - B[j]|
          "reduction, and a NaN mean then spreads into every standardised value. Still count the NaNs first: "
          "silently ignoring missing data is a modelling decision.",
          topic="aggregation", level=3),
-    mcq("`np.unique(['b', 'a', 'b', 'c'])` returns `['a' 'b' 'c']`. How do you get the distinct values in order of "
+    mcq("For `x = np.array(['b', 'a', 'b', 'c'])`, `np.unique(x)` returns `['a' 'b' 'c']`. How do you get the distinct values in order of "
         "FIRST appearance, `['b' 'a' 'c']`?",
-        ["u, i = np.unique(x, return_index=True), then x[np.sort(i)]",
-         "np.unique(x, sort=False)",
-         "np.unique(x)[::-1]",
-         "np.unique(x, return_counts=True)[0]"], 0,
+        ["x[np.sort(np.unique(x, return_index=True)[1])]",
+         "x[np.unique(x, return_inverse=True)[1]]",
+         "x[np.unique(x, return_index=True)[1]]",
+         "np.unique(x)[::-1]"], 0,
         "unique can also tell you where each value first appears.",
-        "return_index gives the first position of each unique value; sorting those positions restores the "
-        "original order. In NumPy 2.1, np.unique always sorts its output (there is no sort=False flag), and reversing a sorted result is not the same as "
-        "first-appearance order. (Python's list(dict.fromkeys(x)) does the same for small lists.)",
+        "With x as the input array, return_index gives the first position of each unique value; sorting those positions restores the original order. Without the sort you get the values in sorted order again. return_inverse maps every element to its unique value, and reversing a sorted result is not the same as first-appearance order. (Python's list(dict.fromkeys(x)) does the same for small lists.)",
         topic="sorting", level=3),
     fill("Bucket ages with edges `[18, 30, 50]` so that an age exactly on an edge (30) goes to the UPPER bucket: "
          "`np.searchsorted(edges, ages, side=\"____\")`",
@@ -2561,10 +2888,10 @@ norm(axis=-1)  (5, 4)    D[i, j] = |A[i] - B[j]|
          "side='left' would put 30 in bucket 1. np.digitize(ages, edges) gives the same as side='right' here.",
          topic="sorting", level=3),
     mcq("A and B are (n, n) matrices and v is an (n,) vector, with n = 5000. Which is much faster, and why?",
-        ["A @ (B @ v): two matrix-vector products, O(n^2), instead of a matrix-matrix product, O(n^3)",
-         "(A @ B) @ v: BLAS is optimised for matrix-matrix products",
-         "They take the same time, because @ is associative",
-         "A @ B @ v: Python evaluates it right to left automatically"], 0,
+        ["A @ (B @ v), since it needs only matrix-vector products",
+         "(A @ B) @ v, since BLAS is fastest on matrix products",
+         "A @ B @ v, since Python evaluates it from right to left",
+         "None of them, since @ is associative and the work is equal"], 0,
         "Count the multiply-adds for each bracketing.",
         "Both give the same answer (up to rounding), but A @ B costs about n^3 = 1.25e11 multiply-adds, while "
         "each matrix-vector product is n^2 = 2.5e7. A @ B @ v is evaluated LEFT to right, so it is the slow "
@@ -2602,10 +2929,10 @@ norm(axis=-1)  (5, 4)    D[i, j] = |A[i] - B[j]|
        topic="inplace", level=3),
     mcq("`np.arange(1, 1.3, 0.1)` returns 4 values, the last printing as `1.3`, even though the stop is meant to be "
         "excluded. What is the robust way to build a float grid?",
-        ["np.linspace(1, 1.2, 3): give the number of points, not a float step",
+        ["np.linspace(1, 1.2, 3)",
          "np.arange(1, 1.3, 0.1)[:-1]",
-         "np.arange(1, 1.3, 0.1, dtype=np.float32)",
-         "np.round(np.arange(1, 1.3, 0.1), 1)"], 0,
+         "np.round(np.arange(1, 1.3, 0.1), 1)",
+         "np.arange(1, 1.3, 0.1, dtype=\"f4\")"], 0,
         "The length of arange depends on (stop - start) / step in floating point.",
         "arange computes its length as ceil((stop - start) / step), and 0.3 / 0.1 is slightly above 3, so a 4th "
         "point (1.3000000000000003) sneaks in. Slicing off the last element breaks for other ranges, and float32 "
@@ -2625,14 +2952,12 @@ norm(axis=-1)  (5, 4)    D[i, j] = |A[i] - B[j]|
        topic="stability", level=3),
     mcq("A sequence model multiplies 1000 per-token probabilities of about 0.01 each and gets exactly 0.0. What is the "
         "standard fix?",
-        ["Work in log space: add the log-probabilities instead of multiplying the probabilities",
-         "Use float128 so the product doesn't underflow",
-         "Multiply by 100 after each step to keep the number large",
-         "Clip the product with np.clip(p, 1e-300, 1)"], 0,
+        ["Add the log-probabilities instead of multiplying",
+         "Average the probabilities instead of multiplying",
+         "Multiply in float32 so that rounding errors cancel",
+         "Clip the final product so it stays above 1e-300"], 0,
         "0.01 ** 1000 = 1e-2000, far below what float64 can store.",
-        "float64's smallest positive value is about 5e-324, so the product underflows to 0, and log(0) = -inf. "
-        "Summing logs gives about -4605, perfectly representable. Rescaling hacks and clipping lose the real "
-        "value; logsumexp then combines log-probabilities when you need a sum.",
+        "float64's smallest positive value is about 5e-324, so the product underflows to 0, and log(0) = -inf. Summing logs gives about -4605, perfectly representable. float32 underflows even sooner, clipping loses the real value, and an average is not the sequence's probability. logsumexp then combines log-probabilities when you need a sum.",
         diagram=C("""
             product:  0.01 x 0.01 x ... (1000)  -> 1e-2000 -> 0.0
             logs:     -4.6 + -4.6 + ... (1000)  -> -4605.2  OK
@@ -2640,33 +2965,30 @@ norm(axis=-1)  (5, 4)    D[i, j] = |A[i] - B[j]|
         topic="stability", level=3),
     mcq("A k-NN vote uses `np.bincount(neighbour_labels).argmax()`. With k = 2 and neighbour labels [2, 0], what "
         "does it predict, and what is the problem?",
-        ["0: on a tie, argmax returns the FIRST maximum, so ties always go to the smallest label",
-         "2: the label of the closest neighbour wins ties",
-         "A random choice between 0 and 2",
-         "It raises ValueError because the vote is tied"], 0,
+        ["Label 0: argmax takes the first maximum, so low labels win ties",
+         "Label 2: argmax takes the last maximum, so high labels win ties",
+         "Label 2: bincount keeps input order, so the nearest one wins ties",
+         "Label 0: argmax picks at random, so ties change from run to run"], 0,
         "argmax of [1, 0, 1].",
         "bincount gives [1, 0, 1] and argmax returns the first index with the max, so label 0 wins every tie, a "
         "quiet bias toward low class ids. Use an odd k for two classes, break ties by distance, or weight "
         "votes by 1 / distance.",
         topic="ml-numpy", level=3),
     mcq("Under NumPy 2's promotion rules (NEP 50), which of these results is float64?",
-        ["np.ones(3, dtype=np.float32) * np.float64(2.0)",
-         "np.ones(3, dtype=np.float32) * 2.0",
-         "np.float32(0.1) + 0.2",
-         "np.ones(3, dtype=np.float32) + 1"], 0,
+        ["np.ones(3, np.float32) * np.float64(2)",
+         "np.ones(3, np.float32) * np.float32(2)",
+         "np.ones(3, np.float32) * 2.0",
+         "np.float32(0.1) + 0.2"], 0,
         "Python numbers are 'weak'; NumPy scalars have a real dtype.",
-        "A plain Python int or float adapts to the array's dtype, so the last three stay float32. A NumPy scalar "
-        "like np.float64(2.0) is strongly typed, so float32 with float64 promotes to float64, even though it is a "
-        "scalar. NumPy 1 did the opposite in two places (value-based casting), which is why upgrades can change "
-        "dtypes, memory use and results in old code.",
+        "A plain Python int or float adapts to the array's dtype, so * 2.0 and + 0.2 stay float32. A NumPy scalar like np.float64(2) is strongly typed, so float32 with float64 promotes to float64, even though it is a scalar. NumPy 1 did the opposite in two places (value-based casting), which is why upgrades can change dtypes, memory use and results in old code.",
         topic="ufuncs", level=4),
     mcq("An activation is written as `np.where(x > 0, x, 0)`. Upstream, a bad batch produces NaNs. What does this ReLU do "
         "with them, compared to `np.maximum(x, 0)`?",
-        ["np.where turns NaN into 0 (NaN > 0 is False), hiding the bug; np.maximum propagates the NaN",
-         "Both propagate the NaN",
-         "Both turn the NaN into 0",
-         "np.where raises FloatingPointError on NaN; np.maximum returns 0"], 0,
-        "Every comparison with NaN is False.",
+        ["np.where turns NaN into 0, while np.maximum keeps the NaN",
+         "np.where keeps the NaN, while np.maximum turns it into 0",
+         "np.where and np.maximum both turn the NaN into 0",
+         "np.where and np.maximum both keep the NaN"], 0,
+        "What does nan > 0 evaluate to?",
         "NaN > 0 is False, so np.where picks the 0 branch and the NaN silently disappears, so training "
         "carries on with corrupted data. np.maximum propagates NaNs (np.fmax is the variant that ignores them). "
         "When debugging divergence, prefer the op that lets NaNs surface, or assert np.isfinite(x).all().",
@@ -2681,10 +3003,10 @@ norm(axis=-1)  (5, 4)    D[i, j] = |A[i] - B[j]|
        topic="linalg", level=4),
     mcq("`a` is a C-ordered float64 array of shape (4000, 4000). Why is `a[:, 0].sum()` noticeably slower than "
         "`a[0].sum()`, although both add 4000 numbers?",
-        ["A column's elements are 32,000 bytes apart, so each one needs its own cache line; a row is contiguous",
-         "Column slices are copies, so NumPy copies the column first",
-         "sum() switches to a Python loop for non-contiguous input",
-         "Column sums use pairwise summation and row sums don't"], 0,
+        ["Its values are 32,000 bytes apart, so each needs its own cache line",
+         "Its values are copied to a new array first, while a row is a view",
+         "Its values are added in a Python loop, as they aren't contiguous",
+         "Its values are added pairwise, while a row is added left to right"], 0,
         "Look at a[:, 0].strides.",
         "In C order a row is one contiguous block, so the CPU streams it through cache and SIMD. a[:, 0] is a "
         "view with stride 32,000 bytes, so every element is a separate memory fetch. Lay data out so the hot "
@@ -2717,10 +3039,10 @@ norm(axis=-1)  (5, 4)    D[i, j] = |A[i] - B[j]|
        topic="random", level=4),
     mcq("A language model has a 50,000-token vocabulary and you compute cross-entropy for 1,000,000 tokens. Why not "
         "build one-hot targets with `np.eye(50_000)[y]`?",
-        ["The one-hot matrix is 1e6 x 5e4 float64, about 400 GB; pick the right log-probs with log_p[np.arange(n), y]",
-         "np.eye only works up to 65,536 rows",
-         "One-hot targets give a different loss value from integer labels",
-         "Indexing np.eye with an array returns a view, so the targets would be shared"], 0,
+        ["It needs about 400 GB, while integer indexing needs no matrix",
+         "It fails, since np.eye can't be indexed with a token array",
+         "It returns views of np.eye, so all the targets are shared",
+         "It gives a different loss from the one integer labels give"], 0,
         "Multiply the shape by 8 bytes.",
         "1,000,000 x 50,000 x 8 bytes = 4e11 bytes. Multiplying by a one-hot row just selects one entry, so "
         "gathering log_p[np.arange(n), y] gives the same loss with no extra memory. This is why frameworks take "
@@ -2731,26 +3053,22 @@ norm(axis=-1)  (5, 4)    D[i, j] = |A[i] - B[j]|
     ask("Why does this 'numerically stable' sigmoid still print overflow warnings for z = [-1000, 0, 1000]?", C("""
         import numpy as np
         z = np.array([-1000.0, 0.0, 1000.0])
-        with np.errstate(over="ignore", invalid="ignore"):
-            s = np.where(z >= 0, 1 / (1 + np.exp(-z)), np.exp(z) / (1 + np.exp(z)))
+        s = np.where(z >= 0, 1 / (1 + np.exp(-z)), np.exp(z) / (1 + np.exp(z)))
         print(s)
         """),
-        ["np.where evaluates BOTH branches for every element, so exp(1000) is still computed; use e = np.exp(-np.abs(z))",
-         "The z >= 0 branch is wrong; it should be z > 0",
-         "np.exp overflows for any input above 100, so the trick can't work in float64",
-         "np.where short-circuits, but errstate checks the whole array before it runs"], 0,
-        "Function arguments are computed before the function runs.",
-        "Both branch arrays are built in full, so exp(1000) overflows (and inf / inf gives nan) in positions that "
-        "np.where then throws away. The output is right, but the warnings are real work and can surface as "
-        "nan in gradients. Computing e = exp(-|z|) once keeps every exponent <= 0: "
-        "np.where(z >= 0, 1 / (1 + e), e / (1 + e)), which is what scipy.special.expit does safely.",
+        ["np.where gets both branches fully computed, exp(1000) included",
+         "np.where tests z >= 0, which sends z = 0 to the wrong branch",
+         "np.where swaps its branches, so exp(z) is used where z >= 0",
+         "np.where works in float32, where exp overflows above about 88"], 0,
+        "Which arrays must already exist when np.where is called?",
+        "Both branch arrays are built in full, so exp(1000) overflows (and inf / inf gives nan) in positions that np.where then throws away. The output is right, but the bad values were really computed and can surface as nan in gradients; np.errstate would only hide the warnings. Computing e = np.exp(-np.abs(z)) once keeps every exponent <= 0: np.where(z >= 0, 1 / (1 + e), e / (1 + e)).",
         topic="stability", level=4),
     mcq("A central-difference gradient check with h = 1e-5 agrees to about 1e-10 in float64 but only to about 1e-3 "
         "in float32. What is going on?",
-        ["float32 has ~7 digits; f(w+h) - f(w-h) cancels most of them, and dividing by 2h amplifies the rounding error",
-         "The analytic gradient is wrong in float32",
-         "Central differences only work for float64 inputs",
-         "h is too large; use h = 1e-12 in float32"], 0,
+        ["Rounding error in f is divided by 2h, which swamps float32",
+         "Truncation error grows with h, so float32 needs a smaller h",
+         "The analytic gradient loses its sign when cast to float32",
+         "The difference formula is only defined for float64 inputs"], 0,
         "float32 epsilon is about 1.2e-7; compare it with h.",
         "The rounding error in each f value is about eps * |f|, and dividing by 2h makes the relative error up to about "
         "eps / h: 1e-7 / 1e-5 = 1e-2 in float32 vs 1e-16 / 1e-5 = 1e-11 in float64. A smaller h makes it worse. "

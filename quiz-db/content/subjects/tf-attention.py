@@ -1,4 +1,4 @@
-from helpers import mcq, tf, out, fill
+from helpers import mcq, tf, out, fill, lesson
 
 SUBJECT = "tf-attention"
 
@@ -18,13 +18,362 @@ TOPICS = [
     ("attn-code", "Writing and debugging attention code"),
 ]
 
+LESSONS = {
+    "why-attention": lesson(
+        "Attention replaced the older way of reading text one word at a time. Knowing what was "
+        "wrong with that older way explains why every modern language model is built on attention.",
+        ["An RNN (recurrent neural network) reads a sentence one token at a time and keeps a single "
+         "running memory vector, so facts from early tokens fade after many update steps.",
+         "Early translation models squeezed the whole source sentence into one fixed-size vector "
+         "before decoding; long sentences did not fit, and this is called the bottleneck.",
+         "Attention lets a token look directly at every other token and take a weighted mix of "
+         "them, so any two tokens are one step apart however long the text is.",
+         "An RNN's step 5 needs the result of step 4, so it cannot be parallelised; attention "
+         "handles all tokens of a training sentence at once with matrix multiplies, which suits GPUs.",
+         "The price: an RNN carries a fixed-size state while generating, but a transformer must "
+         "keep something for every past token, so its memory grows with the length of the text."],
+        example="""
+Distance between token 1 and token 500
+
+RNN:        t1 -> t2 -> t3 -> ... -> t500
+            about 500 steps, memory fades on the way
+
+Attention:  t500 scores t1 directly
+            1 step, for any pair of tokens
+""",
+        lang="text",
+        trap="Attention is not free. Every token scores every other token, so the work grows with "
+             "the square of the length, while an RNN's work grows in a straight line."),
+    "qkv": lesson(
+        "Attention works like a search: each token asks a question and every token offers an "
+        "answer. Query, key and value are the three roles in that search.",
+        ["The query is what a token is looking for, the key is the label a token shows so others "
+         "can match against it, and the value is the content it hands over when matched.",
+         "A query is compared with every key to get one score per key; the output is a weighted "
+         "mix of the value vectors, so keys only decide the weights and values supply the content.",
+         "In self-attention Q, K and V all come from the same token vectors `X`, through three "
+         "different learned weight matrices: `Q = X @ W_q`, `K = X @ W_k`, `V = X @ W_v`.",
+         "The matrices are learned in training and then fixed, but the attention weights are "
+         "computed fresh for each input, so the mixing changes with every sentence.",
+         "Keys and values are separate because what makes a token relevant (say, being a noun) "
+         "can differ from the information it should pass on (its meaning)."],
+        example="""
+import numpy as np
+rng = np.random.default_rng(0)
+X = rng.standard_normal((3, 8))   # 3 tokens, d_model = 8
+W_q, W_k, W_v = (rng.standard_normal((8, 2))
+                 for _ in range(3))
+Q, K, V = X @ W_q, X @ W_k, X @ W_v
+print(Q.shape, K.shape, V.shape)  # (3, 2) (3, 2) (3, 2)
+print((Q @ K.T).shape)            # (3, 3) score per pair
+""",
+        trap="The attention weights are not learned parameters. Only `W_q`, `W_k`, `W_v` (and the "
+             "output matrix) are trained; the weights are recomputed from Q and K for every input."),
+    "sdpa": lesson(
+        "One short formula is the heart of every transformer: `softmax(Q K^T / sqrt(d_k)) V`. "
+        "Being able to work it by hand on tiny numbers makes the rest of the subject easy.",
+        ["Step 1: the score of a query against a key is their dot product, so `Q @ K.T` gives one "
+         "row of scores per query and one column per key.",
+         "Step 2: divide every score by `sqrt(d_k)`, where `d_k` is the length of a query or key "
+         "vector.",
+         "Step 3: softmax over the keys (the last axis) turns each row of scores into positive "
+         "weights that sum to 1; the key with the largest score gets the largest weight.",
+         "Step 4: multiply the weights by V, so each output is a weighted average of the value "
+         "vectors.",
+         "Why scale: dot products of longer vectors spread more widely (variance about `d_k`). "
+         "Large scores make softmax nearly one-hot, and then gradients are close to zero."],
+        example="""
+import numpy as np
+q = np.array([2.0, 0.0])                # one query, d_k = 2
+K = np.array([[2.0, 0.0], [0.0, 2.0]])  # two keys
+V = np.array([100.0, 200.0])            # one value per key
+s = K @ q / np.sqrt(2)                  # scaled scores
+w = np.exp(s) / np.exp(s).sum()         # softmax
+print(np.round(s, 3).tolist())          # [2.828, 0.0]
+print(np.round(w, 3).tolist())          # [0.944, 0.056]
+print(round(float(w @ V), 1))           # 105.6
+""",
+        trap="The divisor is `sqrt(d_k)`, not `d_k`. Dividing by `d_k` shrinks the scores far too "
+             "much, so the weights come out almost equal and attention cannot focus on anything."),
+    "shapes-masks": lesson(
+        "Most attention bugs are shape or mask bugs. Two things to get right: the size of the "
+        "weight matrix, and how a model is stopped from peeking at tokens it has not written yet.",
+        ["The weight matrix has one row per query and one column per key, so self-attention on "
+         "`T` tokens gives a `T x T` matrix per head; `d_model` does not appear in its shape.",
+         "With a batch, scores have shape `(batch, T, T)` and the output has one vector per "
+         "query: `(batch, T, d_v)`.",
+         "A causal mask lets each token attend only to itself and earlier tokens; models that "
+         "generate left to right need it in training so they cannot read the answer.",
+         "`torch.triu(torch.ones(T, T), diagonal=1)` marks the future positions; `diagonal=1` "
+         "starts above the main diagonal, so a token can still see itself.",
+         "Blocked scores are set to `-inf` before softmax; `exp(-inf)` is 0, so those keys get "
+         "weight 0 and the rest of the row still sums to 1."],
+        example="""
+import torch
+T = 4
+scores = torch.zeros(T, T)        # all scores equal
+future = torch.triu(torch.ones(T, T), diagonal=1).bool()
+print(future.int()[1].tolist())   # [0, 0, 1, 1] 1 = hidden
+w = scores.masked_fill(future, float("-inf"))
+w = w.softmax(dim=-1)
+print(w[0].tolist())              # [1.0, 0.0, 0.0, 0.0]
+print(w[1].tolist())              # [0.5, 0.5, 0.0, 0.0]
+print(w[3].tolist())              # [0.25, 0.25, 0.25, 0.25]
+""",
+        trap="Zeroing weights after softmax is not masking: the hidden key has already taken its "
+             "share, so the row no longer sums to 1. Put `-inf` on the scores before softmax."),
+    "self-cross": lesson(
+        "The same attention formula is used in two ways. The only difference is where the "
+        "queries, keys and values come from.",
+        ["In self-attention Q, K and V all come from one sequence, so each token gathers "
+         "information from the other tokens of the same sequence.",
+         "In cross-attention the queries come from one sequence and the keys and values from "
+         "another, so one sequence reads from the other.",
+         "In an encoder-decoder model (for example translation) the decoder supplies the queries "
+         "and the encoder output supplies the keys and values: the word being written asks which "
+         "source words matter now.",
+         "Cross-attention weights have shape (number of queries, number of keys), for example "
+         "target length by source length, so the matrix need not be square.",
+         "The causal mask belongs to the decoder's self-attention; the source is fully known "
+         "before decoding starts, so cross-attention hides only padding."],
+        example="""
+import torch
+torch.manual_seed(0)
+dec = torch.randn(1, 3, 16)    # 3 target tokens: queries
+enc = torch.randn(1, 7, 16)    # 7 source tokens: K and V
+s = dec @ enc.transpose(-2, -1) / 16 ** 0.5
+w = s.softmax(dim=-1)
+print(w.shape)                 # torch.Size([1, 3, 7])
+print((w @ enc).shape)         # torch.Size([1, 3, 16])
+""",
+        trap="Swapping the roles. In cross-attention Q comes from the decoder; K and V come from "
+             "the encoder. The output has one vector per decoder token, not per source token."),
+    "multi-head": lesson(
+        "A single attention pattern can follow only one kind of relationship at a time. "
+        "Transformers run several small attentions side by side, called heads.",
+        ["Each head has its own query, key and value projections and its own softmax, so one "
+         "head can link a pronoun to its noun while another watches the previous token.",
+         "The heads share the model width: `head_dim = d_model / n_heads`, for example 768 / 12 "
+         "= 64, so `d_model` must be divisible by `n_heads`.",
+         "In code the vectors are reshaped from `(B, T, d_model)` to `(B, n_heads, T, head_dim)` "
+         "so that every head runs its own `T x T` attention in parallel.",
+         "The head outputs are concatenated back to `d_model` and multiplied by an output matrix "
+         "`W_O`, which mixes information across heads.",
+         "Inside a head the scores are divided by `sqrt(head_dim)`, because the vectors that get "
+         "dotted together have length `head_dim`, not `d_model`."],
+        example="""
+import torch
+import torch.nn as nn
+B, T, d, h = 1, 5, 12, 3
+x = torch.zeros(B, T, d)
+heads = x.view(B, T, h, d // h).transpose(1, 2)
+print(heads.shape)        # torch.Size([1, 3, 5, 4])
+for n in (1, 3):
+    m = nn.MultiheadAttention(d, n)
+    print(n, sum(p.numel() for p in m.parameters()))
+# 1 624
+# 3 624
+""",
+        trap="More heads does not mean more parameters. Heads split `d_model` between them, so "
+             "the four matrices stay `d_model x d_model` (about `4 * d_model**2`) for any head count."),
+    "positions": lesson(
+        "Attention by itself treats a sentence as a bag of tokens. Positional encodings are how "
+        "a transformer learns that 'dog bites man' and 'man bites dog' are different.",
+        ["Attention scores depend only on the token vectors, not on where the tokens sit, so "
+         "without position information shuffling the input simply shuffles the output the same way.",
+         "The fix is to give every position its own vector and add it to the token embedding; "
+         "adding (not joining end to end) keeps the size at `d_model`.",
+         "The original transformer used fixed sine and cosine waves of different frequencies "
+         "(sinusoidal encodings); BERT and GPT-2 instead learn a table with one row per position.",
+         "A learned table has no row for positions beyond its size, so such a model cannot read "
+         "text longer than the table.",
+         "RoPE (rotary position embedding), used in Llama-class models, adds nothing at the "
+         "input: it rotates Q and K inside every layer so scores depend on how far apart two "
+         "tokens are."],
+        example="""
+import torch
+import torch.nn as nn
+torch.manual_seed(0)
+tok, pos = nn.Embedding(100, 8), nn.Embedding(16, 8)
+ids = torch.tensor([5, 9, 5])   # same token at 0 and 2
+e = tok(ids)
+x = e + pos(torch.arange(3))    # add, same size
+print(x.shape)                  # torch.Size([3, 8])
+print(torch.equal(e[0], e[2]))  # True  (no order yet)
+print(torch.equal(x[0], x[2]))  # False (position added)
+""",
+        trap="Positional encodings are added to the embeddings in the original transformer, not "
+             "concatenated. The vector keeps its `d_model` size; it does not become twice as long."),
+    "block": lesson(
+        "A transformer is one block repeated many times. Learn the four parts of a block and you "
+        "can read the architecture diagram of almost any language model.",
+        ["A block has two sublayers: attention, which moves information between tokens, and a "
+         "feed-forward network (FFN), which works on each token separately.",
+         "The classic FFN widens each vector to `4 * d_model`, applies a non-linearity such as "
+         "ReLU or GELU, and projects back to `d_model`.",
+         "Each sublayer sits inside a residual (skip) connection: its output is added to its "
+         "input, `x + f(x)`, which gives gradients a direct path through a deep stack.",
+         "LayerNorm rescales each token's own feature vector to mean 0 and standard deviation 1; "
+         "unlike BatchNorm it uses no statistics from the rest of the batch.",
+         "Pre-norm, `x + f(LayerNorm(x))`, keeps the skip path untouched and trains deep stacks "
+         "more stably than the original post-norm, `LayerNorm(x + f(x))`."],
+        example="""
+import torch
+import torch.nn as nn
+d = 16
+ln1, ln2 = nn.LayerNorm(d), nn.LayerNorm(d)
+attn = nn.MultiheadAttention(d, 4, batch_first=True)
+ffn = nn.Sequential(nn.Linear(d, 4 * d), nn.GELU(),
+                    nn.Linear(4 * d, d))
+x = torch.ones(2, 5, d)
+h = ln1(x)
+x = x + attn(h, h, h)[0]    # attention + residual
+x = x + ffn(ln2(x))         # FFN + residual
+print(x.shape)              # torch.Size([2, 5, 16])
+""",
+        trap="The FFN does not mix tokens. It is applied to every position on its own; only the "
+             "attention sublayer lets one token read from another."),
+    "architectures": lesson(
+        "Transformers come in three layouts. Picking the right one for a task starts with knowing "
+        "what each can see and what it was trained to predict.",
+        ["Encoder-only models such as BERT let every token see both its left and its right "
+         "context; they are trained to fill in masked words (masked language modelling).",
+         "That two-sided view makes encoders strong at understanding tasks: classifying a "
+         "sentence, tagging names, producing embeddings for search.",
+         "Decoder-only models such as GPT use a causal mask and are trained to predict the next "
+         "token, which makes them natural text generators.",
+         "Encoder-decoder models such as T5 read the whole input with an encoder, then a decoder "
+         "writes the output while cross-attending to it; this suits translation and summarising.",
+         "Decoder-only became the standard for general LLMs because one simple objective works "
+         "on any raw text and any task can be phrased as 'continue this text'."],
+        example="""
+Layout           Example  Sees          Trained to
+encoder-only     BERT     both sides    fill masked words
+decoder-only     GPT      the past      predict next token
+encoder-decoder  T5       input: both   rebuild removed
+                          output: past  spans of text
+""",
+        lang="text",
+        trap="BERT is not a drop-in text generator. It was trained to fill blanks using both "
+             "sides, with no causal mask, so it has no natural left-to-right writing loop like GPT."),
+    "params-cost": lesson(
+        "Two quick estimates answer most sizing questions: how many weights a block holds, and "
+        "how the work grows when the text gets longer.",
+        ["Attention has four `d x d` matrices (query, key, value, output), about `4 * d**2` "
+         "weights, where `d` is `d_model`.",
+         "The FFN has a `d x 4d` and a `4d x d` matrix, about `8 * d**2` weights, so a block is "
+         "about `12 * d**2` and two thirds of it is the FFN.",
+         "Every token scores every token, so the score matrix has `n * n` entries: doubling the "
+         "sequence length makes it four times bigger.",
+         "The projections and the FFN do a fixed amount of work per token, so their cost grows "
+         "in a straight line with `n`; only the attention scores and mixing grow with `n**2`.",
+         "At short contexts the FFN and projections are most of the compute; attention's `n**2` "
+         "term takes over only at very long contexts."],
+        example="""
+d = 512
+attn = 4 * d * d
+ffn = 2 * d * (4 * d)
+print(attn, ffn)             # 1048576 2097152
+print(attn + ffn)            # 3145728  (= 12 * d * d)
+for n in (1000, 2000):       # tokens
+    print(n, n * n)          # score entries per head
+# 1000 1000000
+# 2000 4000000
+""",
+        trap="Most of a block's weights are not in attention. The FFN holds about twice as many "
+             "as the attention sublayer, even though attention gets all the fame."),
+    "efficiency": lesson(
+        "Generating text one token at a time would be very slow if the model redid all its work "
+        "at every step. These tricks make serving large models affordable.",
+        ["During generation the keys and values of past tokens never change, so the KV cache "
+         "stores them for every layer and a new token computes only its own Q, K and V.",
+         "Past queries are not cached: each step uses only the newest token's query, and the "
+         "outputs of earlier tokens are already final.",
+         "Cache size for one sequence = 2 (K and V) x layers x KV heads x head_dim x tokens x "
+         "bytes per number, so it grows with every token generated.",
+         "Grouped-query attention (GQA) lets several query heads share one K/V head, and "
+         "multi-query attention (MQA) shares a single one; both shrink the cache, not the "
+         "score computation.",
+         "FlashAttention computes exactly the same attention in small tiles so the full "
+         "`n x n` score matrix is never written to GPU memory."],
+        example="""
+layers, head_dim, seq, nbytes = 12, 64, 1024, 2  # 16-bit
+for kv_heads in (12, 4):     # all heads vs GQA
+    size = 2 * layers * kv_heads * head_dim * seq * nbytes
+    print(kv_heads, size / 2**20, "MiB")
+# 12 36.0 MiB
+# 4 12.0 MiB
+""",
+        trap="FlashAttention is not an approximation. It gives the same result as ordinary "
+             "attention (apart from tiny rounding); it is faster because it moves less memory."),
+    "long-context": lesson(
+        "Every model has a limit on how much text it can look at in one go. That limit decides "
+        "how long a chat, a document or a set of retrieved passages can be.",
+        ["The context window is the largest number of tokens the model can attend to in one "
+         "pass; the prompt and the generated reply share it.",
+         "Text outside the window is invisible to attention, which is why chat apps trim or "
+         "summarise old turns.",
+         "Each token adds one key and one value per layer to the KV cache, so cache memory grows "
+         "in a straight line with the number of tokens (the score matrix grows with the square).",
+         "Sliding-window attention keeps only the last `W` tokens per layer in a rolling buffer, "
+         "so the cache stops growing once the text is longer than `W`.",
+         "Position schemes set a limit too: a RoPE model shown longer text than it was trained "
+         "on meets rotation angles it never saw, so it needs RoPE scaling and usually fine-tuning."],
+        example="""
+layers, kv_heads, hd, nbytes = 24, 4, 64, 2
+per_tok = 2 * layers * kv_heads * hd * nbytes
+print(per_tok // 1024, "KiB per token")   # 24 KiB per token
+W = 2048                                  # sliding window
+for seq in (2048, 4096, 8192):
+    full = per_tok * seq / 2**20
+    win = per_tok * min(seq, W) / 2**20
+    print(seq, full, win)                 # MiB
+# 2048 48.0 48.0
+# 4096 96.0 48.0
+# 8192 192.0 48.0
+""",
+        trap="When trimming a long chat from the cache, dropping the very first tokens hurts most. "
+             "Models park spare attention on them (attention sinks), so keep a few plus the recent window."),
+    "attn-code": lesson(
+        "Attention code often runs without errors and is still wrong. A few PyTorch conventions "
+        "cover most of the silent bugs.",
+        ["`F.scaled_dot_product_attention` attends over the last two axes, so multi-head tensors "
+         "must be laid out as `(batch, heads, seq, head_dim)`: `.view(B, T, h, hd)` then "
+         "`.transpose(1, 2)`.",
+         "`is_causal=True` makes that function build the causal mask itself; do not pass "
+         "`attn_mask` together with it.",
+         "In hand-written attention, hide positions with `scores.masked_fill(mask, "
+         "float('-inf'))` before the softmax, and take the softmax over `dim=-1` so each query "
+         "row sums to 1.",
+         "Mask meanings are opposite: in `F.scaled_dot_product_attention` a boolean `True` "
+         "means 'may attend', but in `nn.MultiheadAttention` masks `True` means 'blocked'.",
+         "`nn.MultiheadAttention` expects `(seq, batch, embed)` unless you pass "
+         "`batch_first=True`; forget it and attention quietly mixes different sentences."],
+        example="""
+import torch
+import torch.nn.functional as F
+torch.manual_seed(0)
+B, T, h, hd = 2, 5, 4, 8
+x = torch.randn(B, T, h * hd)
+q = x.view(B, T, h, hd).transpose(1, 2)  # (B, h, T, hd)
+sdpa = F.scaled_dot_product_attention
+y = sdpa(q, q, q, is_causal=True)
+print(y.shape)                 # torch.Size([2, 4, 5, 8])
+allow = torch.tril(torch.ones(T, T)).bool()  # True = attend
+y2 = sdpa(q, q, q, attn_mask=allow)
+print(torch.allclose(y, y2, atol=1e-6))      # True
+""",
+        trap="`softmax(dim=0)` on the scores does not crash. It makes each key's column sum to 1 "
+             "instead of each query's row, so the model trains on wrong weights. Use `dim=-1`."),
+}
+
 QUESTIONS = [
     # ------------------------------------------------------------------ why-attention
     mcq("An RNN (recurrent neural network: a model that reads a sentence one token at a time, carrying a running 'memory' vector) has trouble with long sentences mainly because:",
-        ["Information from early tokens must survive many update steps and fades",
-         "It cannot read punctuation",
-         "It only works on numbers, not words",
-         "It reads the sentence backwards"], 0,
+        ["Details from early tokens fade over many update steps",
+         "Details from late tokens arrive before the early ones",
+         "It needs a separate weight matrix for every position",
+         "It has to read the whole sentence again at each step"], 0,
         "Think of a message passed along a long line of people.",
         "Each step overwrites part of the memory vector, so early details get diluted. Attention lets a token look directly at any earlier token instead.",
         analogy="Like the 'telephone' game: the further back the message started, the more garbled it gets.",
@@ -34,26 +383,26 @@ QUESTIONS = [
        "An RNN's state at step t depends on step t-1, so it's sequential. Attention computes all token interactions with matrix multiplies at once, which suits GPUs.",
        topic="why-attention", level=1),
     mcq("In the original seq2seq translation models (encoder RNN -> one vector -> decoder RNN), what was the 'bottleneck' problem that attention was invented to fix?",
-        ["The whole source sentence had to be squeezed into one fixed-size vector",
-         "The vocabulary was too small",
-         "The decoder was too fast",
-         "The GPU ran out of disk space"], 0,
-        "How much can you fit in one fixed-size vector for a 60-word sentence?",
+        ["The whole source sentence had to fit in one fixed-size vector",
+         "The whole vocabulary had to fit in one small softmax layer",
+         "The decoder had to wait for a new encoder pass at every word",
+         "The decoder had to produce as many words as the encoder read"], 0,
+        "What did the encoder hand over to the decoder?",
         "Bahdanau attention let the decoder look back at every encoder state instead of one summary vector, so long sentences stopped degrading.",
         topic="why-attention", level=2),
     mcq("Between token 1 and token 500, how many steps does information travel in an RNN vs in self-attention?",
         ["RNN: about 500 steps; attention: 1 step",
-         "RNN: 1 step; attention: 500 steps",
-         "Both: 500 steps",
-         "Both: 1 step"], 0,
-        "Attention connects every pair directly.",
+         "RNN: 1 step; attention: about 500 steps",
+         "RNN: about 500 steps; attention: about 250",
+         "RNN: about 9 steps; attention: 1 step"], 0,
+        "Count the hops between the two tokens in each design.",
         "Path length is O(n) in an RNN and O(1) in self-attention, which is why long-range dependencies are easier to learn with attention.",
         topic="why-attention", level=3),
     mcq("At generation time, what does an RNN have that a transformer does not?",
-        ["A fixed-size state per step, no matter how long the history is",
-         "The ability to see future tokens",
-         "A larger vocabulary",
-         "No need for weights"], 0,
+        ["A state of fixed size, however long the text gets",
+         "A cache that grows by one entry with every token",
+         "A direct link from each token to all earlier ones",
+         "A view of the tokens that are still to be written"], 0,
         "What grows with sequence length in a transformer at inference?",
         "An RNN carries a constant-size hidden state; a transformer keeps a KV cache that grows with every token. This is why state-space / linear-attention models are researched as alternatives.",
         topic="why-attention", level=4),
@@ -72,11 +421,11 @@ QUESTIONS = [
          "Scores come from Q·K; the output is the weighted sum of the Value vectors.",
          topic="qkv", level=1),
     mcq("Where do Q, K and V come from in self-attention?",
-        ["Three different learned weight matrices applied to the same input vectors",
-         "Three different input sentences",
-         "Q from the tokenizer, K from the embedding table, V from the loss",
-         "They are fixed random vectors that never train"], 0,
-        "Q = X·W_Q, K = X·W_K, V = X·W_V.",
+        ["Three learned matrices applied to the same input vectors",
+         "Three separate sentences passed through one shared matrix",
+         "Three fixed random matrices that are not trained at all",
+         "Three slices of the input vector, used without any matrix"], 0,
+        "How can one token vector play three different roles?",
         "The same token vectors X are projected three ways. W_Q, W_K and W_V are learned during training.",
         diagram="""
   X (seq x d_model)
@@ -91,21 +440,21 @@ QUESTIONS = [
         "Each of the 5 tokens gets its own 4-dim query: shape (seq, d_k) = (5, 4).",
         topic="qkv", level=1),
     mcq("Why does attention use separate Key and Value projections instead of matching and returning the same vector?",
-        ["What makes a token relevant (key) can differ from what information it should pass on (value)",
-         "To double the speed",
-         "Because softmax needs two inputs",
-         "It doesn't; K and V are always identical"], 0,
+        ["What makes a token match can differ from what it should pass on",
+         "What the softmax needs is two inputs with different shapes",
+         "What a token passes on must be hidden from the other tokens",
+         "What the query matches must be longer than what is returned"], 0,
         "A library card's index terms vs the book's contents.",
         "Decoupling lets the model match on one feature (e.g. 'is a noun') while transferring another (e.g. its meaning).",
         analogy="A key-value store: you search on the key, but what you get back is the value.",
         topic="qkv", level=3),
     mcq("Which classic method is attention mathematically closest to?",
-        ["Kernel smoothing (Nadaraya-Watson): a similarity-weighted average of stored values",
-         "Bubble sort",
-         "Principal component analysis",
-         "A decision tree split"], 0,
-        "Output = sum over i of weight(query, key_i) * value_i, weights summing to 1.",
-        "Attention is a soft dictionary lookup: softmax(q·k) is a learned similarity kernel and the output is a weighted average of values.",
+        ["Kernel smoothing: averaging values, weighted by similarity",
+         "K-means clustering: assigning each point to one nearest centre",
+         "Principal component analysis: finding directions of most variance",
+         "Linear regression: fitting one weight to each input feature"], 0,
+        "What kind of sum is softmax(scores) times V?",
+        "Attention is a soft dictionary lookup: softmax(q·k) acts as a learned similarity kernel, the weights sum to 1, and the output is a weighted average of the values. This is the form of the Nadaraya-Watson kernel smoother.",
         topic="qkv", level=4),
 
     # ------------------------------------------------------------------ sdpa
@@ -120,9 +469,9 @@ QUESTIONS = [
         topic="sdpa", level=1),
     mcq("After softmax, the biggest attention weight goes to the key that:",
         ["Has the largest dot product with the query",
-         "Comes first in the sentence",
-         "Has the largest value vector",
-         "Is the shortest word"], 0,
+         "Stands closest to the query in the sentence",
+         "Comes with the largest value vector",
+         "Belongs to the rarest word in the sentence"], 0,
         "Softmax keeps the order of the scores.",
         "Softmax is monotonic: the highest score q·k becomes the highest weight.",
         topic="sdpa", level=1),
@@ -151,12 +500,12 @@ QUESTIONS = [
         "Var(q·k) ≈ d_k. Dividing by √d_k brings the variance back to ~1, so softmax doesn't saturate as d_k grows.",
         topic="sdpa", level=3),
     mcq("A colleague 'simplifies' attention to softmax(QKᵀ / d_k) V. What's the effect for d_k = 64?",
-        ["Scores are shrunk 8x more than intended, so attention becomes too flat (close to a plain average)",
-         "Nothing, d_k and √d_k are interchangeable",
-         "Attention becomes one-hot",
-         "It raises an error"], 0,
-        "Divide by 64 instead of 8.",
-        "Std of q·k is √d_k = 8; dividing by 64 leaves std 1/8, so softmax sees near-equal scores and can't focus. The model may partly learn around it, but it's not the standard formula.",
+        ["Attention becomes too flat, close to a plain average",
+         "Attention becomes too sharp, close to a one-hot choice",
+         "Attention stays the same, as softmax ignores the scale",
+         "Attention weights in each row no longer sum to one"], 0,
+        "Compare dividing the scores by 64 with dividing them by 8.",
+        "Std of q·k is √d_k = 8 for unit-variance vectors. Dividing by 64 leaves std 1/8, so the scores are 8x smaller than intended: softmax sees near-equal scores and can't focus. The model may partly learn around it, but it's not the standard formula.",
         topic="sdpa", level=3),
     out("import numpy as np\ndef softmax(x):\n    e = np.exp(x - x.max())\n    return e / e.sum()\nraw = np.array([16.0, 8.0, 0.0])          # unscaled, d_k = 16\nprint(np.round(softmax(raw), 4).tolist())\nprint(np.round(softmax(raw / 4), 4).tolist())",
         ["[0.9997, 0.0003, 0.0]\n[0.8668, 0.1173, 0.0159]",
@@ -167,10 +516,10 @@ QUESTIONS = [
         "Unscaled scores give a near one-hot softmax, where gradients for the other keys are almost zero. Scaling by √16 = 4 keeps a softer, trainable distribution.",
         topic="sdpa", level=4),
     mcq("Why is a near one-hot (saturated) softmax bad during training?",
-        ["Its gradient with respect to the scores is close to zero, so Q and K barely learn",
-         "It produces NaN immediately",
-         "It makes the output vector longer",
-         "It doubles memory use"], 0,
+        ["Its gradient is close to zero, so Q and K barely learn",
+         "Its gradient grows very large, so Q and K overshoot",
+         "Its weights stop summing to one, so the output blows up",
+         "Its output ignores V, so the value matrix can't be trained"], 0,
         "Softmax Jacobian: p_i (δ_ij − p_j).",
         "If one p ≈ 1 and the rest ≈ 0, every term p_i(δ_ij − p_j) is ≈ 0: vanishing gradients through attention.",
         topic="sdpa", level=4),
@@ -182,7 +531,7 @@ QUESTIONS = [
     # ------------------------------------------------------------------ shapes-masks
     mcq("For self-attention on a sentence of 10 tokens with d_model = 512, the attention weight matrix (one head) has shape:",
         ["10 x 10", "512 x 512", "10 x 512", "512 x 10"], 0,
-        "Every token scores every token.",
+        "What does one row of this matrix stand for, and one column?",
         "Weights are (n_queries x n_keys) = 10 x 10. d_model affects Q/K/V, not the weight matrix size.",
         diagram="""
            keys ->  The cat sat
@@ -227,27 +576,30 @@ QUESTIONS = [
         "softmax of all -inf is 0 / 0.",
         "A fully masked row has no valid key, giving NaN that then spreads through the network. This happens with left-padding plus a causal mask, or a pad token masking a whole row; implementations guard against it.",
         topic="shapes-masks", level=4),
-    mcq("In a batch where short sentences are right-padded with [PAD] tokens, a decoder needs:",
-        ["Both a causal mask and a padding mask on the keys, combined",
-         "Only a causal mask; padding is harmless",
-         "Only a padding mask; causal masking is for encoders",
-         "No mask, since padding is zero"], 0,
-        "Two different reasons to hide a key.",
-        "The causal mask hides the future, the padding mask hides [PAD] keys. They're OR-ed together (a position is blocked if either says so) before softmax.",
+    mcq("In a batch where short prompts are left-padded with [PAD] tokens, which masking does a decoder need?",
+        ["Causal and padding masks, as they hide different keys",
+         "A padding mask only, as decoders may look ahead",
+         "A causal mask only, as it hides the pads as well",
+         "No mask at all, as [PAD] vectors are all zero"], 0,
+        "Which keys should a token not read, and why?",
+        "The causal mask hides the future; the padding mask hides the [PAD] keys. With left padding the pads come before the real tokens, so a causal mask alone would let every real token attend to them. A position is blocked if either mask says so, before softmax. (With right padding, the causal mask alone already keeps real tokens from seeing the pads after them.)",
         topic="shapes-masks", level=3),
 
     # ------------------------------------------------------------------ self-cross
     mcq("In self-attention, the queries, keys and values all come from:",
-        ["The same sequence", "Two different sentences", "The loss function", "Only the first token"], 0,
-        "'Self' = a sequence looks at itself.",
+        ["The same sequence",
+         "Two paired sequences",
+         "The next sequence",
+         "The first token only"], 0,
+        "What does the word 'self' rule out?",
         "Self-attention lets every token in one sequence gather information from the other tokens of that same sequence.",
         topic="self-cross", level=1),
     mcq("In an encoder-decoder translation model, cross-attention in the decoder takes:",
-        ["Queries from the decoder; keys and values from the encoder output",
+        ["Queries from the decoder; keys and values from the encoder",
          "Queries from the encoder; keys and values from the decoder",
-         "Everything from the encoder",
-         "Everything from the decoder"], 0,
-        "The decoder asks questions of the source sentence.",
+         "Queries and keys from the decoder; values from the encoder",
+         "Queries and values from the encoder; keys from the decoder"], 0,
+        "Which side is searching, and which side is being searched?",
         "The decoder token being generated asks 'which source words matter now?'; the encoder's outputs supply the keys to match and the values to read.",
         diagram="""
  encoder out (source) ----> K, V
@@ -265,19 +617,22 @@ QUESTIONS = [
        "The whole source is known up front, so cross-attention to the encoder is unmasked (except padding). Causal masking applies to the decoder's self-attention.",
        topic="self-cross", level=3),
     mcq("Which of these models uses cross-attention in its architecture?",
-        ["Whisper (audio encoder, text decoder)", "GPT-2", "BERT", "Llama 3 text-only"], 0,
+        ["Whisper, which turns speech into text",
+         "GPT-2, which continues a piece of text",
+         "BERT, which fills in the masked words",
+         "Llama 3 (text-only), which runs chats"], 0,
         "Look for two different inputs: one encoded, one generated.",
         "Whisper encodes audio and its text decoder cross-attends to the audio features. GPT-2, BERT and Llama are single-stack models using only self-attention.",
         topic="self-cross", level=4),
 
     # ------------------------------------------------------------------ multi-head
     mcq("Why use multiple attention heads instead of one?",
-        ["Each head can learn to focus on a different kind of relationship (syntax, coreference, position...)",
-         "To make the model forget faster",
-         "Because one head cannot use softmax",
-         "So every head sees a different sentence"], 0,
-        "Several specialists vs one generalist.",
-        "Heads run in parallel on smaller subspaces, so one can track 'which noun does this pronoun mean' while another tracks the previous token.",
+        ["Each head can learn to focus on a different relationship",
+         "Each head can read a different sentence from the batch",
+         "Each head can correct the errors of the one before it",
+         "Each head can skip the softmax that a single head needs"], 0,
+        "The heads run in parallel, each with its own projections.",
+        "Heads run in parallel on smaller subspaces, so one can track 'which noun does this pronoun mean' while another follows syntax or the previous token.",
         analogy="Like code review by several reviewers each checking a different thing: security, style, performance.",
         topic="multi-head", level=1),
     fill("With d_model = 512 and 8 heads, each head's dimension is ____.", "64",
@@ -285,11 +640,11 @@ QUESTIONS = [
          "head_dim = d_model / n_heads = 512 / 8 = 64.",
          topic="multi-head", level=1),
     mcq("After all heads compute their outputs, multi-head attention:",
-        ["Concatenates them and multiplies by an output projection W_O",
-         "Keeps only the head with the highest score",
-         "Averages the heads and drops W_O",
-         "Sends each head to a different layer"], 0,
-        "MultiHead = Concat(head_1..head_h) W_O.",
+        ["Joins them end to end and multiplies by a matrix W_O",
+         "Averages them and passes the mean on without a matrix",
+         "Picks the head with the highest score and drops the rest",
+         "Sends each one to a separate feed-forward network"], 0,
+        "The result must have d_model dimensions again.",
         "Concatenation restores d_model dims; W_O (d_model x d_model) mixes information across heads.",
         topic="multi-head", level=2),
     out("import torch\nB, T, d_model, h = 2, 10, 512, 8\nx = torch.zeros(B, T, d_model)\nheads = x.view(B, T, h, d_model // h).transpose(1, 2)\nprint(heads.shape)",
@@ -313,11 +668,11 @@ QUESTIONS = [
         "embed_dim must be divisible by num_heads; PyTorch checks this with an assert and raises AssertionError.",
         topic="multi-head", level=3),
     mcq("Research on pruning attention heads found that:",
-        ["Many heads can be removed at test time with little accuracy loss; a few heads matter a lot",
-         "Removing any single head breaks the model",
-         "All heads learn identical patterns",
-         "Heads only matter in the first layer"], 0,
-        "'Are Sixteen Heads Really Better than One?'",
+        ["Many heads can go with little loss, but a few matter a lot",
+         "Removing any one head breaks the model, as each is unique",
+         "All heads learn the same pattern, so any one is enough",
+         "Heads in the first layer matter, but the later ones don't"], 0,
+        "How much overlap would you expect between the heads' jobs?",
         "Heads are partly redundant; specialised heads (e.g. induction or positional heads) carry much of the load. This redundancy is also why GQA/MQA lose little quality.",
         topic="multi-head", level=4),
     tf("Multi-head attention with 8 heads of size 64 can represent exactly the same functions as single-head attention with d_k = 512.", False,
@@ -327,12 +682,12 @@ QUESTIONS = [
 
     # ------------------------------------------------------------------ positions
     mcq("Why does a transformer need positional encodings?",
-        ["Attention by itself ignores word order, so 'dog bites man' would look like 'man bites dog'",
-         "To count the number of tokens",
-         "To make the model smaller",
-         "Because GPUs require them"], 0,
+        ["Attention by itself ignores the order of the words",
+         "Attention by itself can't tell how many words there are",
+         "Attention by itself can only compare neighbouring words",
+         "Attention by itself gives every word the same weight"], 0,
         "Attention is a weighted sum over a set.",
-        "Without position information, attention treats the input as a bag of tokens. Positional encodings inject order.",
+        "Without position information, attention treats the input as a bag of tokens: 'dog bites man' would look like 'man bites dog'. Positional encodings inject order.",
         topic="positions", level=1),
     tf("In the original 'Attention Is All You Need' transformer, positional encodings are added to the token embeddings.", True,
        "Same size vectors, element-wise.",
@@ -354,19 +709,19 @@ QUESTIONS = [
         "Without positions, self-attention is permutation-equivariant: permuting the tokens just permutes the outputs. The model cannot tell order apart.",
         topic="positions", level=3),
     mcq("A model trained with learned absolute positional embeddings for 2,048 positions is fed 4,096 tokens. What happens?",
-        ["Positions past 2,047 have no trained embedding, so it fails or degrades badly",
-         "It works perfectly; embeddings extrapolate",
-         "It automatically halves the input",
-         "It switches to sinusoidal encodings"], 0,
+        ["Positions past 2,047 have no trained vector, so it fails or degrades",
+         "Positions past 2,047 continue the learned pattern, so it works well",
+         "Positions past 2,047 switch to sinusoids, so quality drops slightly",
+         "Positions past 2,047 reuse the last vector, as the training did"], 0,
         "It's a lookup table.",
         "A learned table has no row for unseen positions. Sinusoidal and especially relative schemes (RoPE, ALiBi) extend better, often with extra tricks.",
         topic="positions", level=3),
     mcq("RoPE (rotary position embedding), used in Llama-class models, works by:",
-        ["Rotating Q and K vectors by a position-dependent angle so the q·k score depends on the relative offset",
-         "Adding a learned vector to the output of the FFN",
-         "Concatenating the position number to each token",
-         "Sorting tokens by position before attention"], 0,
-        "Rotate both by their positions; the dot product sees the difference.",
+        ["Rotating Q and K by angles that depend on their positions",
+         "Rotating V by an angle that depends on the sequence length",
+         "Adding a learned position vector to each token embedding",
+         "Subtracting a distance penalty from each attention score"], 0,
+        "Which vectors decide the score, and which one carries the content?",
         "rotate(q, m)·rotate(k, n) depends only on m − n, so relative position is built into attention scores, and V is untouched.",
         topic="positions", level=4),
     out("import numpy as np\ndef rot(v, theta):\n    c, s = np.cos(theta), np.sin(theta)\n    return np.array([c * v[0] - s * v[1], s * v[0] + c * v[1]])\nq, k = np.array([1.0, 2.0]), np.array([0.5, -1.0])\na = rot(q, 3 * 0.1) @ rot(k, 1 * 0.1)    # positions 3 and 1\nb = rot(q, 7 * 0.1) @ rot(k, 5 * 0.1)    # positions 7 and 5\nprint(round(float(a), 6) == round(float(b), 6))",
@@ -377,11 +732,11 @@ QUESTIONS = [
 
     # ------------------------------------------------------------------ block
     mcq("A standard transformer block contains, in some order:",
-        ["Self-attention, a feed-forward network, residual connections and layer normalisation",
-         "A convolution and max-pooling",
-         "An RNN and a decision tree",
-         "Only a softmax"], 0,
-        "Two sublayers, each with 'add & norm'.",
+        ["Self-attention, a feed-forward network, residuals and layer norm",
+         "Self-attention, a convolution, max-pooling and batch norm",
+         "A recurrent cell, a feed-forward network, gates and dropout",
+         "A tokenizer, an embedding table, a softmax and a loss function"], 0,
+        "One part mixes the tokens; another works on each token alone.",
         "Attention mixes information across tokens; the FFN processes each token on its own. Residuals and LayerNorm keep deep stacks trainable.",
         diagram="""
   x --> LN --> Attention --(+)--> LN --> FFN --(+)--> out
@@ -390,10 +745,10 @@ QUESTIONS = [
 """,
         topic="block", level=1),
     mcq("A residual (skip) connection in a transformer block means:",
-        ["The sublayer's output is added to its input: x + f(x)",
-         "The input is thrown away",
-         "The block runs twice",
-         "Gradients are turned off"], 0,
+        ["The sublayer's output is added to its input",
+         "The sublayer's output replaces its input",
+         "The sublayer's output is multiplied by its input",
+         "The sublayer's input is passed to the next block only"], 0,
         "Like a bypass road around the sublayer.",
         "x + f(x) gives gradients a direct path through the stack, so 100-layer models still train.",
         analogy="Like a git diff: each block proposes a change that is added on top of what's already there.",
@@ -412,71 +767,74 @@ QUESTIONS = [
         "For each token, LayerNorm subtracts the mean and divides by the std over its 16 features (then applies learnable scale=1, shift=0 at init).",
         topic="block", level=3),
     mcq("Why do transformers use LayerNorm rather than BatchNorm?",
-        ["LayerNorm normalises each token over its features, so it doesn't depend on batch size or padding",
-         "BatchNorm is not differentiable",
-         "LayerNorm has no parameters",
-         "BatchNorm only works for text"], 0,
-        "What happens to batch statistics with batch size 1 at inference, or variable-length padded sequences?",
-        "BatchNorm's statistics across the batch are noisy with small batches and padded sequences, and differ between training and inference. LayerNorm works per token.",
+        ["It works per token, so batch size and padding don't affect it",
+         "It works per batch, so its statistics are less noisy in training",
+         "It has no learned parameters, so it can't overfit to the padding",
+         "It keeps gradients exact, while BatchNorm isn't differentiable"], 0,
+        "Which numbers does each of the two average over?",
+        "LayerNorm normalises each token over its own features. BatchNorm's statistics across the batch are noisy with small batches and padded sequences, and differ between training and inference.",
         topic="block", level=3),
     mcq("Pre-norm (x + f(LN(x))) vs post-norm (LN(x + f(x))): why did most modern LLMs switch to pre-norm?",
-        ["It leaves a clean residual path, so very deep models train stably without long warm-up",
-         "It uses fewer parameters",
-         "It removes the need for attention",
-         "Post-norm cannot be computed on GPUs"], 0,
-        "Where does the LayerNorm sit relative to the skip path?",
-        "In post-norm, every residual passes through a LayerNorm, which can make gradients explode or vanish in deep stacks. Pre-norm keeps the identity path untouched (it needs a final LN at the end).",
+        ["It leaves a clean skip path, so deep models train more stably",
+         "It has fewer parameters, so deep models need less GPU memory",
+         "It normalises the output twice, so no final norm is needed",
+         "It drops the skip path, so gradients flow through every norm"], 0,
+        "In each formula, what does x pass through on its way to the output?",
+        "In post-norm, every residual passes through a LayerNorm, which can make gradients explode or vanish in deep stacks. Pre-norm keeps the identity path untouched (it needs a final LN at the end). That stability also means less need for a long learning-rate warm-up.",
         topic="block", level=4),
     mcq("In the 'residual stream' view of a transformer, each block:",
-        ["Reads from and writes (adds) updates to a shared vector per token that flows through all layers",
-         "Replaces the token vector completely",
-         "Sends its output only to the next block's FFN",
-         "Writes to a separate memory bank"], 0,
-        "Because of x + f(x).",
+        ["Reads a shared vector per token and adds its update to it",
+         "Reads a shared vector per token and overwrites it completely",
+         "Reads only the raw embeddings and stores its result apart",
+         "Reads only the last token's vector and passes it to the next"], 0,
+        "What does a skip connection do with the old vector?",
         "The residual stream is like a shared bus: attention and FFN layers each add their contribution, which is why later layers can use features from much earlier ones.",
         topic="block", level=4),
 
     # ------------------------------------------------------------------ architectures
     mcq("GPT-style models are:",
-        ["Decoder-only: causal self-attention, trained to predict the next token",
-         "Encoder-only: bidirectional, trained to fill in masked words",
-         "Encoder-decoder with cross-attention",
-         "Recurrent networks"], 0,
+        ["Decoder-only, trained to predict the next token",
+         "Encoder-only, trained to fill in masked tokens",
+         "Encoder-decoder, trained to restore missing spans",
+         "Recurrent, trained to predict the next sentence"], 0,
         "G = Generative.",
         "GPT stacks decoder blocks with a causal mask and learns next-token prediction, which makes it a natural text generator.",
         topic="architectures", level=1),
-    mcq("BERT is best suited to which task out of the box (after fine-tuning)?",
-        ["Classifying a sentence or tagging tokens (e.g. spam detection, named entities)",
-         "Writing a long story token by token",
-         "Generating images",
-         "Translating speech to text"], 0,
+    mcq("After fine-tuning, which of these tasks is BERT best suited to?",
+        ["Classifying sentences or tagging their tokens",
+         "Writing a long story, one token at a time",
+         "Turning recorded speech into written text",
+         "Holding a chat with long, open-ended replies"], 0,
         "BERT reads the whole sentence in both directions.",
         "Encoder-only, bidirectional models produce rich token/sentence representations: great for classification, NER and embeddings, not for open-ended generation.",
         topic="architectures", level=1),
     mcq("Match the pre-training objective: BERT, GPT, T5.",
-        ["Masked language modelling; next-token prediction; span corruption (text-to-text)",
-         "Next-token prediction; masked language modelling; image captioning",
-         "All three use next-token prediction only",
-         "Span corruption; masked LM; next-token prediction"], 0,
-        "BERT fills blanks; GPT continues; T5 rewrites corrupted spans.",
-        "BERT predicts [MASK]ed tokens using both sides; GPT predicts the next token; T5's encoder reads text with spans removed and its decoder generates the missing spans.",
+        ["Masked language modelling; next-token prediction; span corruption",
+         "Next-token prediction; masked language modelling; span corruption",
+         "Span corruption; next-token prediction; masked language modelling",
+         "Masked language modelling; span corruption; next-token prediction"], 0,
+        "Which model reads both sides, and which one has both an encoder and a decoder?",
+        "BERT predicts [MASK]ed tokens using both sides; GPT predicts the next token; T5 is text-to-text: its encoder reads text with spans removed and its decoder generates the missing spans.",
         topic="architectures", level=2),
     tf("Because BERT is a transformer, you can use it as a drop-in replacement for GPT to generate long fluent text.", False,
        "What was BERT trained to do?",
        "BERT was trained to fill masked tokens using both left and right context, with no causal mask, so it has no natural left-to-right generation loop.",
        topic="architectures", level=2),
     mcq("You need to translate long documents and have a fixed input -> output structure. Which architecture is the classic fit?",
-        ["Encoder-decoder (e.g. T5 / original transformer)", "Encoder-only (BERT)", "A single attention head", "A bag-of-words model"], 0,
-        "Read the full input once, then generate.",
+        ["An encoder-decoder, such as T5",
+         "An encoder on its own, such as BERT",
+         "An image encoder, such as ViT",
+         "A word-vector model, such as word2vec"], 0,
+        "There are two jobs here. What does each one need to see?",
         "The encoder builds a bidirectional representation of the source; the decoder generates the target while cross-attending to it. (Large decoder-only LLMs also translate well, but enc-dec is the textbook fit.)",
         topic="architectures", level=3),
     mcq("Why did decoder-only models become the standard for general-purpose LLMs?",
-        ["One simple objective (next token) on all raw text scales well, and any task can be phrased as text continuation",
-         "Encoders cannot be trained on GPUs",
-         "Decoder-only models need no data",
-         "They are bidirectional"], 0,
-        "Prompting turns every task into 'continue this text'.",
-        "Next-token prediction uses every token as a training signal, needs no task-specific labels, and the same model serves chat, code and reasoning through prompting. KV caching also fits generation naturally.",
+        ["One next-token objective scales well and covers many tasks",
+         "One bidirectional pass reads the whole input in every task",
+         "One small labelled dataset is enough to train them fully",
+         "One fixed-size state keeps the memory constant on long texts"], 0,
+        "What data does this kind of training need, and how much of it exists?",
+        "Next-token prediction uses every token of raw text as a training signal and needs no task-specific labels. Any task can be phrased as text continuation, so the same model serves chat, code and reasoning through prompting. KV caching also fits generation naturally.",
         topic="architectures", level=4),
 
     # ------------------------------------------------------------------ params-cost
@@ -485,8 +843,11 @@ QUESTIONS = [
        "The score matrix is n x n, so 2n gives (2n)² = 4n².",
        topic="params-cost", level=1),
     mcq("Roughly how many parameters does one transformer block have, with d = d_model and FFN size 4d (ignoring biases and LayerNorm)?",
-        ["12·d²", "4·d²", "d²", "48·d²"], 0,
-        "Attention: 4 matrices of d x d. FFN: d x 4d and 4d x d.",
+        ["12·d²",
+         "4·d²",
+         "8·d²",
+         "48·d²"], 0,
+        "Add up the attention matrices and the two FFN matrices.",
         "Attention = 4d², FFN = 8d², total ≈ 12d². For d = 768 that's about 7.1M per block.",
         topic="params-cost", level=2),
     out("d = 768\nattn = 4 * d * d\nffn = 2 * d * (4 * d)\nprint(attn, ffn, round(ffn / (attn + ffn), 2))",
@@ -505,7 +866,10 @@ QUESTIONS = [
         "12 blocks ≈ 85M + embeddings ≈ 39M ≈ 124M: GPT-2 small. Embedding tables are a big share for small models.",
         topic="params-cost", level=3),
     mcq("For a model with d_model = 4096 processing a sequence of n tokens, which part's cost grows quadratically in n?",
-        ["The QKᵀ scores and the weights × V product", "The FFN", "The Q, K, V projections", "The LayerNorms"], 0,
+        ["The QKᵀ scores and their product with V",
+         "The feed-forward network's two matrices",
+         "The Q, K and V projections of the input",
+         "The layer norms and residual additions"], 0,
         "Which step pairs every token with every other token?",
         "Projections and the FFN are O(n·d²): linear in n. Score computation and weighting are O(n²·d). At short contexts the FFN dominates; at very long contexts attention does.",
         topic="params-cost", level=3),
@@ -515,19 +879,22 @@ QUESTIONS = [
         "Materialising a 32k x 32k fp16 score matrix is 2 GiB for ONE head in ONE layer. That's why long-context models use FlashAttention, which never stores it.",
         topic="params-cost", level=4),
     mcq("A rule of thumb for transformer training compute is FLOPs ≈ 6·N·D. What are N and D?",
-        ["N = number of parameters, D = number of training tokens", "N = layers, D = d_model", "N = heads, D = head_dim", "N = batch size, D = dataset files"], 0,
-        "2 FLOPs per parameter per token forward, 4 backward.",
+        ["N = number of parameters, D = number of training tokens",
+         "N = number of layers, D = width of the token vectors",
+         "N = number of attention heads, D = size of each head",
+         "N = number of training steps, D = number of GPUs used"], 0,
+        "The 6 is 2 for the forward pass plus 4 for the backward pass.",
         "Each token costs ~2N FLOPs forward and ~4N backward. A 7B model on 2T tokens ≈ 6·7e9·2e12 ≈ 8.4e22 FLOPs (attention's n² term is extra and small at moderate context).",
         topic="params-cost", level=4),
 
     # ------------------------------------------------------------------ efficiency
     mcq("What does the KV cache store during text generation?",
-        ["The keys and values of all previous tokens, for every layer",
-         "The final answers to previous prompts",
-         "The model weights in compressed form",
-         "The queries of all previous tokens"], 0,
+        ["The keys and values of all the earlier tokens",
+         "The queries of all the earlier tokens",
+         "The attention weights of all the earlier tokens",
+         "The final answers given to earlier prompts"], 0,
         "What does a new token need from old tokens?",
-        "A new token's query must attend to all past keys and values, which never change. Caching them avoids recomputing the whole prefix each step.",
+        "A new token's query must attend to all past keys and values, which never change. Caching them, for every layer, avoids recomputing the whole prefix each step.",
         analogy="Memoisation: compute each past token's K and V once, then look them up.",
         topic="efficiency", level=2),
     tf("The KV cache also stores past tokens' query vectors, because each new step recomputes attention for all earlier tokens.", False,
@@ -552,10 +919,10 @@ QUESTIONS = [
         "In GQA only 2 KV heads are stored; they are expanded (shared) to match the 8 query heads at compute time.",
         topic="efficiency", level=4),
     mcq("What is the main benefit of grouped-query attention (GQA) over standard multi-head attention?",
-        ["A much smaller KV cache and less memory traffic during decoding, with little quality loss",
-         "It removes the O(n²) attention compute",
-         "It doubles the number of parameters for better quality",
-         "It lets the model see future tokens"], 0,
+        ["A much smaller KV cache, with little loss of quality",
+         "A much cheaper score matrix, with n² reduced to n",
+         "A larger set of K and V weights, with better quality",
+         "A separate cache per query head, with faster lookups"], 0,
         "Decoding is memory-bandwidth bound.",
         "GQA shares K/V heads among groups of query heads. Attention FLOPs barely change, but the cache shrinks by q_heads/kv_heads, allowing bigger batches and longer contexts.",
         topic="efficiency", level=4),
@@ -564,12 +931,12 @@ QUESTIONS = [
        "FlashAttention is exact: it computes the same softmax(QKᵀ/√d)V in tiles kept in fast on-chip SRAM, using an online softmax, so the n x n matrix never hits GPU main memory. Only tiny float rounding differences occur.",
        topic="efficiency", level=4),
     mcq("FlashAttention's speedup mainly comes from:",
-        ["Reducing reads/writes to GPU high-bandwidth memory by tiling and fusing the attention steps",
-         "Skipping half the tokens",
-         "Using fewer attention heads",
-         "Lowering the precision to 1 bit"], 0,
-        "Attention is often memory-bound, not compute-bound.",
-        "Standard attention writes the n x n scores and weights to HBM and reads them back. FlashAttention fuses matmul, softmax and weighting per tile, cutting memory IO and memory use to O(n).",
+        ["Moving less data in and out of the GPU's main memory",
+         "Computing the scores for only half of the token pairs",
+         "Storing the attention scores with a single bit each",
+         "Replacing the softmax with a cheaper approximation"], 0,
+        "The result is still exact attention, so what is left to save?",
+        "Standard attention writes the n x n scores and weights to the GPU's high-bandwidth memory (HBM) and reads them back. FlashAttention fuses matmul, softmax and weighting per tile, cutting this traffic and bringing the extra memory down to O(n). The result is still exact attention.",
         topic="efficiency", level=4),
     out("import torch\nimport torch.nn.functional as F\ntorch.manual_seed(0)\nq, k, v = (torch.randn(1, 2, 4, 8) for _ in range(3))\nmanual = ((q @ k.transpose(-2, -1)) / 8 ** 0.5).masked_fill(\n    torch.triu(torch.ones(4, 4, dtype=torch.bool), 1), float('-inf')).softmax(-1) @ v\nfused = F.scaled_dot_product_attention(q, k, v, is_causal=True)\nprint(fused.shape, torch.allclose(manual, fused, atol=1e-5))",
         ["torch.Size([1, 2, 4, 8]) True", "torch.Size([1, 2, 4, 4]) True", "torch.Size([1, 2, 4, 8]) False", "torch.Size([2, 4, 8]) True"], 0,
@@ -577,22 +944,22 @@ QUESTIONS = [
         "F.scaled_dot_product_attention (which can dispatch to FlashAttention-style kernels) matches the manual masked softmax(QKᵀ/√d)V; output keeps (B, heads, T, head_dim).",
         topic="efficiency", level=3),
     mcq("Sliding-window attention (as in Mistral 7B) limits each token to the last W tokens per layer. How can information still travel further than W?",
-        ["Stacking layers: after L layers the receptive field is up to about L·W tokens",
-         "It can't; anything beyond W is lost",
-         "The KV cache stores the whole history in each layer",
-         "Positional encodings carry the old content"], 0,
-        "Like convolutions stacking up.",
+        ["Through depth: L layers can reach about L·W tokens back",
+         "Through the cache: each layer stores the full history",
+         "Through positions: the encodings carry the older content",
+         "It can't: a token older than W is lost at every depth"], 0,
+        "What has the token W steps back already seen?",
         "Layer 2 sees tokens that themselves saw W back, so reach grows with depth, while per-layer cost and cache stay O(W).",
         topic="efficiency", level=4),
 
     # ================================================================== round 2 additions
     # ------------------------------------------------------------------ long-context
     mcq("A model card says the model has a context window of 8,192 tokens. That means:",
-        ["Prompt plus generated tokens together can be at most about 8,192 tokens that the model attends to",
-         "The model can only output 8,192 words in total across all users",
-         "The model has 8,192 attention heads",
-         "Each token vector has 8,192 numbers in it"], 0,
-        "Window = how much text the model can 'see' at once.",
+        ["The prompt and the reply can total about 8,192 tokens",
+         "The reply can have 8,192 tokens, whatever the prompt's size",
+         "The vocabulary has 8,192 tokens to choose the next one from",
+         "The vector for each token has 8,192 numbers inside it"], 0,
+        "Think about what the attention layers handle in one go.",
         "The context window is the longest sequence the attention layers handle in one go, and the input and output share it. It is not the vocabulary, the head count or d_model. In a product, your prompt, retrieved documents and reply all have to fit in this budget.",
         analogy="Like a request-body size limit on an API: everything you send plus the reply has to fit under the cap.",
         topic="long-context", level=1),
@@ -616,20 +983,20 @@ QUESTIONS = [
 """,
         topic="long-context", level=3),
     mcq("Teams running long chats with a sliding KV cache found that evicting the very FIRST few tokens makes quality collapse, even when those tokens are just '<s> The'. The usual explanation is:",
-        ["Each softmax row must spend all its weight somewhere, and models learn to park spare attention on the first tokens ('attention sinks'), so removing them distorts every row",
-         "The first tokens hold the system prompt, which is always the most important text",
-         "Positional encodings only work if position 0 is present",
-         "The KV cache is stored in reverse order, so evicting the start deletes the newest tokens"], 0,
-        "Weights in each row must sum to 1 even when no key is relevant.",
-        "When no key is relevant, a head still has to hand out a total weight of 1. Trained models park it on the first tokens, which every later token can see. If you keep a few 'sink' tokens plus a recent window, quality stays stable. The 'system prompt' answer is tempting, but the effect appears even when those tokens carry no meaning.",
+        ["Heads park spare attention on the first tokens, so every row is distorted",
+         "Heads look up the system prompt there, so the main instructions are lost",
+         "Position 0 is needed by the encoding, so all the later angles are wrong",
+         "The cache is stored in reverse, so the newest tokens are deleted instead"], 0,
+        "What does a softmax row do when no key is relevant?",
+        "Softmax makes each row's weights sum to 1, so a head must hand out its full weight even when no key is relevant. Trained models park it on the first tokens, which every later token can see: 'attention sinks'. If you keep a few sink tokens plus a recent window, quality stays stable. The system prompt answer is tempting, but the effect appears even when those tokens carry no meaning.",
         topic="long-context", level=4),
     mcq("A RoPE model trained on 4,096 tokens must handle 16,384. 'Position interpolation' does this by:",
-        ["Scaling positions down (e.g. by 4) so 16,384 positions map into the rotation angles seen in training, then fine-tuning briefly",
-         "Adding new learned position embeddings for positions 4,096 to 16,384",
-         "Removing positional information for tokens past 4,096",
-         "Splitting the input into four 4,096-token chunks with no attention between them"], 0,
-        "RoPE has no table to extend: the problem is angles it never saw.",
-        "Past the trained length, RoPE produces rotation angles the model never saw, especially in the slow, low-frequency dimensions, and quality drops. Dividing positions by the scale factor keeps every angle inside the trained range. NTK-aware and YaRN-style methods refine this by scaling different frequencies by different amounts. Chunking with no cross-chunk attention would lose long-range links altogether.",
+        ["Scaling positions down by 4, so the angles stay in the trained range",
+         "Adding new learned vectors for the positions from 4,096 to 16,384",
+         "Removing the position information from all tokens past 4,096",
+         "Splitting the input into four chunks that can't attend to each other"], 0,
+        "RoPE has no table of positions to extend. What does 'interpolation' suggest?",
+        "Past the trained length, RoPE produces rotation angles the model never saw, especially in the slow, low-frequency dimensions, and quality drops. Dividing positions by the scale factor (16,384 / 4,096 = 4) keeps every angle inside the trained range; a short fine-tune then adapts the model to the finer spacing. NTK-aware and YaRN-style methods refine this by scaling different frequencies by different amounts. Chunking with no cross-chunk attention would lose long-range links altogether.",
         topic="long-context", level=4),
     tf("Because RoPE scores depend only on the relative offset between tokens, a RoPE model works just as well at 4x its training length without any change.", False,
        "Relative does not mean 'offsets of any size were seen in training'.",
@@ -679,11 +1046,11 @@ QUESTIONS = [
         "float16 tops out at ±65,504, so the -1e9 'big negative' that many code samples use for masking becomes -inf in half precision. If every key in a row is masked, the softmax over all -inf gives NaN. Libraries use torch.finfo(dtype).min (or a real -inf with a guard) and often compute the softmax in float32.",
         topic="attn-code", level=3),
     mcq("You train a small GPT from scratch. After 200 steps the training loss is near 0.0 and generations are nonsense. The most likely bug is:",
-        ["The causal mask is missing or wrong, so each position can see the token it is meant to predict",
-         "The learning rate is too low",
-         "√d_k scaling was used instead of d_k",
-         "The model has too few heads"], 0,
-        "A loss that's too good to be true usually means the answer leaked into the input.",
+        ["The causal mask is wrong, so each position can see its own target",
+         "The learning rate is too low, so the weights have hardly moved",
+         "The scores are divided by √d_k, so the attention is too sharp",
+         "The model has too few heads, so it can't learn the word order"], 0,
+        "When is a very low training loss bad news?",
         "Without a causal mask, position t can attend to position t+1, which is its own target, so the model learns to copy and the loss collapses. At generation time the future doesn't exist, so the output is garbage. It's the language-model version of target leakage. Always test that changing token t+1 does not change the logits at position t.",
         analogy="Like a test that passes because it reads the expected value from the fixture it is checking: green in CI, broken in prod.",
         topic="attn-code", level=3),
@@ -705,20 +1072,20 @@ QUESTIONS = [
         "Identical keys give identical scores, so softmax splits the weight evenly and the output is the plain average of the values: (0 + 3 + 6) / 3 = 3. When there is no signal, attention falls back to mean pooling.",
         topic="qkv", level=2),
     mcq("A dense (linear) layer multiplies inputs by a fixed weight matrix. How are attention weights different?",
-        ["They are computed fresh from each input (from Q·K scores), so the mixing changes with every sentence",
-         "They are learned once during training and fixed afterwards, just like dense weights",
-         "They are random at inference time",
-         "They are always uniform across tokens"], 0,
+        ["They are computed from each input, so they change with the sentence",
+         "They are learned in training, so they stay fixed for every sentence",
+         "They are drawn at random, so they differ on each run of a sentence",
+         "They are equal for all tokens, so each sentence gets a plain average"], 0,
         "Which numbers in attention are parameters, and which are activations?",
         "W_Q, W_K, W_V and W_O are learned parameters, but the attention weights softmax(QKᵀ/√d) are activations computed for each input. This data-dependent mixing is what makes attention powerful. It is also why attention's cost depends on sequence length.",
         topic="qkv", level=2),
     mcq("A Vision Transformer (ViT) applies a standard transformer encoder to images by:",
-        ["Cutting the image into fixed-size patches, projecting each patch to a vector and treating patches as tokens",
-         "Treating every single pixel as a token",
-         "Running a convolution and never using attention",
-         "Converting the image to a text caption first"], 0,
-        "A 224x224 image cut into 16x16 squares gives 196 of something.",
-        "ViT turns each 16×16 patch into one 'token', 196 in all, adds position embeddings, then runs ordinary self-attention. With one token per pixel there would be 50,176 tokens, and the n² cost would be about 2.5 billion scores per head.",
+        ["Cutting the image into patches and treating each patch as a token",
+         "Reading the image pixel by pixel and treating each one as a token",
+         "Running a deep convolution and treating each filter as a token",
+         "Writing a caption for the image and treating each word as a token"], 0,
+        "Attention cost grows with the square of the number of tokens.",
+        "ViT turns each 16×16 patch into one 'token' (196 in all for a 224×224 image), adds position embeddings, then runs ordinary self-attention. With one token per pixel there would be 50,176 tokens, and the n² cost would be about 2.5 billion scores per head.",
         topic="architectures", level=2),
     tf("In multi-head attention, each head has its own query, key and value projections (in practice, slices of the big W_Q, W_K, W_V matrices).", True,
        "Each head looks for its own kind of pattern.",
@@ -756,11 +1123,11 @@ QUESTIONS = [
 """,
         topic="shapes-masks", level=3),
     mcq("You batch three prompts of different lengths for generation with a decoder-only model. Why do most libraries pad on the LEFT for this?",
-        ["So every prompt's last real token sits at the final position, where the next token is generated and appended",
-         "Because the causal mask only works with left padding during training",
-         "Because right padding uses more memory",
-         "Because tokenizers can only add pad tokens on the left"], 0,
-        "Where does the model read the logits for the next token, and where does the new token go?",
+        ["So every prompt's last real token is at the end, where generation starts",
+         "So every prompt's first token is at position 0, as it was in training",
+         "So the causal mask hides the pads, which it can't do on the right",
+         "So the pads take up less memory, as those on the left aren't stored"], 0,
+        "From which position does the model read the next token's logits?",
         "Generation reads the logits at the last position and appends the new token there. With right padding, short prompts would end in [PAD] and the new token would come after the pads. Left padding, plus an attention mask and position ids that skip the pads, lines up every prompt's real ending on the right. Training usually pads on the right, which is why the switch catches people out.",
         diagram="""
  right pad:  [The cat PAD PAD] -> next after PAD  (bad)
@@ -782,8 +1149,11 @@ QUESTIONS = [
         "Row 0 sees two identical values, so its output is 1.0. Row 1 is fully masked. Recent PyTorch SDPA (this run uses 2.6) returns zeros for fully masked rows instead of NaN, while a manual masked_fill(-inf).softmax still gives NaN. Don't rely on either behaviour: make sure no real query row is fully masked (e.g. let pad queries see themselves) and leave pad rows out of the loss.",
         topic="shapes-masks", level=4),
     mcq("You use RoPE in a decoder. Which tensors get rotated?",
-        ["Queries and keys only; values are left alone", "Values only", "Queries, keys and values", "Only the token embeddings at the input"], 0,
-        "Position only needs to influence WHICH tokens match, i.e. the scores.",
+        ["Queries and keys, but not values",
+         "Values, but not queries or keys",
+         "Queries, keys and values alike",
+         "Token embeddings, before attention"], 0,
+        "What should position affect: the matching, the content, or both?",
         "RoPE rotates q and k by angles proportional to their positions, so q·k depends on the relative offset. V is the content that gets mixed, and it doesn't need position. Cached keys are stored already rotated, so a decode step only has to rotate the new token's q and k.",
         topic="positions", level=3),
     tf("RoPE works by adding a position vector to each token embedding before the first layer, like sinusoidal encodings.", False,
@@ -791,12 +1161,12 @@ QUESTIONS = [
        "RoPE multiplies (rotates) the query and key vectors inside every attention layer, and nothing is added at the input. That's why RoPE models have no position-embedding table, and why every layer gets the position signal directly.",
        topic="positions", level=3),
     mcq("Many modern LLMs replace LayerNorm with RMSNorm. What does RMSNorm drop?",
-        ["Subtracting the mean (and the bias); it only divides by the root-mean-square and applies a learned scale",
-         "The learned scale; it only subtracts the mean",
-         "Normalisation across features; it normalises across the batch instead",
-         "Nothing; it is just a different name for LayerNorm"], 0,
+        ["Subtracting the mean; it only divides by the RMS and rescales",
+         "Dividing by the spread; it only subtracts the mean and rescales",
+         "Working per token; it takes its statistics over the batch instead",
+         "The learned scale; it only subtracts the mean and divides"], 0,
         "RMS = sqrt(mean(x²)).",
-        "RMSNorm computes x / sqrt(mean(x²) + eps) * g. Dropping the mean and the bias saves one reduction and works just as well in practice: the same quality for less compute. It still works per token like LayerNorm and uses no batch statistics.",
+        "RMSNorm computes x / sqrt(mean(x²) + eps) * g, with a learned scale g. Dropping the mean and the bias saves one reduction and works about as well in practice for less compute. It still works per token like LayerNorm and uses no batch statistics.",
         topic="block", level=3),
     out("d = 4096\nclassic = 2 * d * (4 * d)                 # up + down, hidden 4d\nhidden = int(8 * d / 3)                   # SwiGLU uses 3 matrices\nswiglu = 3 * d * hidden\nprint(classic, swiglu, round(swiglu / classic, 3))",
         ["134217728 134209536 1.0", "134217728 201326592 1.5", "134217728 134209536 0.667", "67108864 134209536 2.0"], 0,
@@ -804,10 +1174,10 @@ QUESTIONS = [
         "A SwiGLU FFN uses three matrices: gate, up and down. To keep the parameter count of a classic 4d FFN, the hidden size shrinks to about 8d/3: 3 · d · 8d/3 = 8d², the same as 2 · d · 4d. That's why gated-FFN models list odd intermediate sizes such as 11,008 (8d/3 rounded up) for d = 4096.",
         topic="block", level=4),
     mcq("In an encoder-decoder model generating a 200-token translation of a 500-token source, the cross-attention keys and values:",
-        ["Are computed once from the encoder output and reused at every decoding step",
-         "Are recomputed from the source at every decoding step",
-         "Grow by one token each step, like the self-attention KV cache",
-         "Come from the decoder's own previous tokens"], 0,
+        ["Are computed once from the encoder and reused at every step",
+         "Are computed again from the encoder at every decoding step",
+         "Grow by one token per step, as the self-attention cache does",
+         "Come from the tokens that the decoder has already written"], 0,
         "Does the source change while you translate?",
         "The source doesn't change, so its K and V (one set per decoder layer) are projected once and cached for the whole request. Only the decoder's self-attention cache grows each step. Serving stacks for translation and speech models precompute these to save work.",
         topic="self-cross", level=3),
@@ -817,12 +1187,12 @@ QUESTIONS = [
         "The last row of causal attention is the new query scored against all keys, which is exactly what one KV-cached decode step computes. That's why caching is exact, not an approximation: the cache only saves recomputing K and V for the prefix. Note there is no is_causal here (see the top-left alignment trap).",
         topic="efficiency", level=3),
     mcq("Why is a single decode step (one new token, batch size 1) usually limited by memory bandwidth rather than by FLOPs?",
-        ["Every weight and every cached K/V value is read from GPU memory but used for only about one multiply-add per token",
-         "Softmax is too slow to compute",
-         "GPUs cannot do matrix multiplies with one row",
-         "The tokenizer runs on the CPU"], 0,
+        ["Every weight is read from memory but used for only one multiply-add",
+         "Every weight is used many times, but the softmax has to wait for it",
+         "Every token is sent to the CPU, which has to decode it into text",
+         "Every row is padded to a full matrix, which fills up the memory"], 0,
         "Arithmetic intensity = FLOPs per byte loaded.",
-        "With one query row, each matmul becomes a matrix-vector product: every number loaded is used once, so the GPU sits waiting on HBM. Batching many sequences reuses each weight load across rows, so throughput rises with batch size until compute or KV memory runs out. Prefill, with thousands of rows, is compute-bound instead.",
+        "With one query row, each matmul becomes a matrix-vector product: every weight and every cached K/V value loaded is used about once, so the GPU sits waiting on memory (HBM). Batching many sequences reuses each weight load across rows, so throughput rises with batch size until compute or KV memory runs out. Prefill, with thousands of rows, is compute-bound instead.",
         topic="efficiency", level=3),
     out("import torch\nk = torch.arange(2).float().view(1, 2, 1, 1).expand(1, 2, 3, 4)  # 2 KV heads\nk8 = k.repeat_interleave(4, dim=1)                              # 8 query heads\nprint(k8.shape[1], k8[0, :, 0, 0].int().tolist())",
         ["8 [0, 0, 0, 0, 1, 1, 1, 1]", "8 [0, 1, 0, 1, 0, 1, 0, 1]", "2 [0, 1]", "8 [0, 0, 1, 1, 0, 0, 1, 1]"], 0,
@@ -839,12 +1209,12 @@ QUESTIONS = [
          "It keeps m (the running max) and l (the running sum of exp(s − m)). When a new tile raises the max, the old sum and the output accumulator are rescaled by exp(m_old − m_new). The result is exact.",
          topic="efficiency", level=3),
     mcq("Serving engines like vLLM use 'PagedAttention' for the KV cache. What problem does it solve?",
-        ["Memory waste from reserving one big contiguous KV buffer per request sized for max length; it allocates fixed-size blocks on demand",
-         "The n² compute cost of attention",
-         "Loss of accuracy from quantised weights",
-         "Tokenisation errors on long prompts"], 0,
+        ["Memory wasted by reserving a maximum-length buffer per request",
+         "Compute wasted by scoring every token against all the others",
+         "Accuracy lost by storing keys and values in fewer bits",
+         "Time lost by sending each request to a different GPU"], 0,
         "Think OS virtual memory and pages.",
-        "Reserving max_len for every request up front leaves most of that memory unused (fragmentation). Paged KV storage maps each sequence's logical tokens to physical blocks through a block table, like OS paging. Far more sequences fit, and requests with a shared prefix can point to the same blocks. The attention maths doesn't change.",
+        "Reserving one contiguous max_len buffer for every request up front leaves most of that memory unused (fragmentation). Paged KV storage allocates fixed-size blocks on demand and maps each sequence's logical tokens to physical blocks through a block table, like OS paging. Far more sequences fit, and requests with a shared prefix can point to the same blocks. The attention maths doesn't change.",
         analogy="Like the OS handing a process 4 KB pages on demand instead of reserving its maximum possible heap up front.",
         topic="efficiency", level=3),
     out("import numpy as np\ns = np.array([1.0, 3.0, 2.0, 5.0]); v = np.array([10.0, 20.0, 30.0, 40.0])\nref = (np.exp(s - s.max()) / np.exp(s - s.max()).sum()) @ v\nm, l, acc = -np.inf, 0.0, 0.0\nfor blk in (slice(0, 2), slice(2, 4)):          # two tiles of keys\n    m_new = max(m, s[blk].max())\n    scale = np.exp(m - m_new)                      # rescale old running sums\n    p = np.exp(s[blk] - m_new)\n    l, acc, m = l * scale + p.sum(), acc * scale + p @ v[blk], m_new\nprint(round(acc / l, 4), round(float(ref), 4))",
@@ -868,10 +1238,10 @@ QUESTIONS = [
        "All 32 query heads still score against every key, so the QKᵀ and weights·V FLOPs don't change. GQA cuts the KV projection parameters by 4x and, more importantly, the KV cache and memory traffic, and that is what speeds up memory-bound decoding. Interviewers like this distinction.",
        topic="efficiency", level=4),
     mcq("A model with MQA (one KV head) is served with tensor parallelism across 8 GPUs, splitting heads across GPUs. What happens to the KV head?",
-        ["It can't be split, so each GPU keeps a full copy, which wipes out part of MQA's memory saving; GQA with 8 KV heads splits cleanly",
-         "It is split into 8 slices of head_dim/8 with no downside",
-         "Only GPU 0 stores it and the others skip attention",
-         "Tensor parallelism is impossible with MQA"], 0,
+        ["Each GPU keeps a full copy, which undoes part of the memory saving",
+         "Each GPU keeps one eighth of it, which preserves the memory saving",
+         "One GPU keeps it, and the other seven skip the attention layers",
+         "One GPU keeps it for each layer, and the layers take turns"], 0,
         "Heads are the unit you shard by.",
         "Tensor-parallel attention gives each GPU a subset of the heads. With only 1 KV head, every GPU needs it, so the cache is copied 8 times. GQA shards cleanly when kv_heads equals the TP degree (or a multiple of it). That is one practical reason GQA beat MQA for big models, besides MQA's small quality loss.",
         topic="efficiency", level=4),
@@ -881,11 +1251,11 @@ QUESTIONS = [
         "Per token and per layer, the matmuls cost about 24d² FLOPs whatever the sequence length, while attention over n keys costs 4nd. They break even at n = 6d (24,576 for d = 4096). At typical chat lengths the projections and FFN dominate, but at 128k context attention costs 5x more than they do. So the 6·N·D rule underestimates long-context training and prefill.",
         topic="params-cost", level=4),
     mcq("Linear-attention and state-space style models (recurrent 'RNN-like' layers) offer O(n) cost and a fixed-size state at generation time. What is the usual trade-off versus softmax attention?",
-        ["They compress the past into a fixed-size state, so exact recall of specific earlier tokens (e.g. copying a phone number from far back) is weaker",
-         "They cannot be trained on GPUs",
-         "They need a KV cache that grows faster than attention's",
-         "They only work for images"], 0,
-        "A fixed-size state cannot store an unbounded amount of detail.",
-        "Softmax attention keeps every past K and V, so it can look up any earlier token exactly, at a memory cost that grows with every token. Fixed-state models are cheap and use constant memory, but they lose detail, which shows up on retrieval and copying tasks. Hybrids add a few attention layers to a recurrent stack to get both.",
+        ["Exact recall of details from far back in the text is weaker",
+         "Generation gets slower with each token, as the state grows",
+         "Training has to run on one token at a time, so GPUs sit idle",
+         "The order of the input tokens is lost unless it is added back"], 0,
+        "What does softmax attention keep that these models throw away?",
+        "Softmax attention keeps every past K and V, so it can look up any earlier token, at a memory cost that grows with every token. Fixed-state models are cheap and use constant memory, but they compress the past and lose detail, which shows up on retrieval and copying tasks, such as repeating a phone number from far back. Hybrids add a few attention layers to a recurrent stack to get both.",
         topic="why-attention", level=4),
 ]

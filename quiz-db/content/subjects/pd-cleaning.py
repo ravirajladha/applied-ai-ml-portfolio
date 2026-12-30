@@ -1,4 +1,4 @@
-from helpers import mcq, tf, out, fill
+from helpers import mcq, tf, out, fill, lesson
 
 SUBJECT = "pd-cleaning"
 
@@ -19,13 +19,425 @@ TOPICS = [
     ("ml-features", "Leak-free feature engineering (lags, windows, target encoding)"),
 ]
 
+LESSONS = {
+    "missing": lesson(
+        "Real tables have holes: a blank age, an unknown price. You will learn to count the missing "
+        "values, then drop or fill them without fooling yourself.",
+        ["`NaN` (Not a Number) is the float value pandas uses to mark a missing number; `None` and "
+         "an empty CSV cell are treated as missing too.",
+         "`NaN` is not equal to anything, not even itself, so test with `isna()`: `df.isna().sum()` "
+         "counts the missing values in each column and `df.isna().mean()` gives the fraction.",
+         "`dropna()` removes every row that has any missing value; `subset=['email']` looks only at "
+         "the named columns and `how='all'` drops only rows that are completely empty.",
+         "`fillna(0)` replaces missing values, `fillna({'a': 0, 'b': -1})` fills per column, and "
+         "`ffill()` / `bfill()` copy the previous / next known value into the gap.",
+         "`sum()` and `mean()` skip `NaN` by default, and `dropna` and `fillna` return a new object, "
+         "so assign the result back to keep it."],
+        example="""
+import pandas as pd
+import numpy as np
+s = pd.Series([1, np.nan, 3])
+print(s.isna().sum())          # 1
+print((s == np.nan).sum())     # 0: == never finds NaN
+print(s.sum(), s.mean())       # 4.0 2.0
+print(s.fillna(0).tolist())    # [1.0, 0.0, 3.0]
+print(s.dropna().tolist())     # [1.0, 3.0]
+print(s.tolist())              # [1.0, nan, 3.0] unchanged
+""",
+        trap="`df[df['a'] == np.nan]` is always empty, because no value equals `NaN`. Use "
+             "`df[df['a'].isna()]`. Also, text such as `''` or `'n/a'` is not missing to pandas, so "
+             "`isna()` does not count it."),
+    "duplicates": lesson(
+        "The same customer entered twice inflates every count and total. You will learn to find "
+        "repeated rows, remove them, and count how often each value appears.",
+        ["`df.duplicated()` returns True for a row that repeats an EARLIER row; by default the whole "
+         "row, every column, must match.",
+         "`df.drop_duplicates()` removes those repeats and keeps the first occurrence; `keep='last'` "
+         "keeps the last one instead.",
+         "`subset=['email']` compares only the named columns, so two rows with the same email count "
+         "as duplicates even when their other columns differ.",
+         "`s.value_counts()` counts how many times each value appears, most frequent first; "
+         "`normalize=True` gives shares that add up to 1.",
+         "`s.nunique()` is the number of distinct values. Both it and `value_counts()` leave out "
+         "missing values unless you pass `dropna=False`."],
+        example="""
+import pandas as pd
+df = pd.DataFrame({"email": ["a@x", "b@x", "a@x"],
+                   "plan": ["free", "pro", "pro"]})
+print(df.duplicated().tolist())
+# [False, False, False]   no whole row repeats
+print(df.duplicated(subset="email").tolist())
+# [False, False, True]
+print(df["plan"].value_counts().to_dict())
+# {'pro': 2, 'free': 1}
+print(df["plan"].nunique())    # 2
+""",
+        trap="`'Pune'`, `'pune'` and `'Pune '` are three different values to pandas, so they are not "
+             "duplicates and `value_counts()` shows three rows. Strip spaces and fix the case "
+             "before you look for duplicates."),
+    "types": lesson(
+        "A number stored as text cannot be added, and a date stored as text sorts in the wrong "
+        "order. You will learn to turn columns into real numbers and dates, and what to do with "
+        "values that refuse to convert.",
+        ["Every column has a dtype (its storage type). `object` usually means text, and a numeric "
+         "column loads as `object` when even one entry is not a plain number, such as `'$12'`, "
+         "`'1,200'` or `'N/A'`.",
+         "`s.astype(int)` converts clean values like `'42'`, but raises `ValueError` as soon as it "
+         "meets one value it cannot convert.",
+         "`pd.to_numeric(s, errors='coerce')` never raises on bad values: it turns each one into "
+         "`NaN`, so remove symbols like `$` and `,` with `.str.replace` first.",
+         "`NaN` is a float, so an integer column with one missing value becomes `float64`.",
+         "`pd.to_datetime(s)` turns text into real dates (dtype `datetime64[ns]`) that you can "
+         "subtract and sort; with `errors='coerce'` a bad date becomes `NaT`, the missing value "
+         "for dates."],
+        example="""
+import pandas as pd
+s = pd.Series(["42", "1,200", "n/a"])
+n = pd.to_numeric(s, errors="coerce")
+print(n.tolist())              # [42.0, nan, nan]
+clean = s.str.replace(",", "")
+n = pd.to_numeric(clean, errors="coerce")
+print(n.tolist())              # [42.0, 1200.0, nan]
+d = pd.Series(["2024-01-05", "oops"])
+d = pd.to_datetime(d, errors="coerce")
+print(d.isna().tolist())       # [False, True]
+""",
+        trap="pandas reads `'05/01/2024'` month first, as 1 May 2024. Indian data is usually day "
+             "first, so pass `dayfirst=True` or an explicit `format='%d/%m/%Y'`, or 5 January "
+             "silently becomes 1 May."),
+    "strings": lesson(
+        "Names, cities and emails arrive with stray spaces and mixed case. The `.str` accessor lets "
+        "you clean and search a whole text column in one line.",
+        ["`s.str.lower()` runs the string method `lower()` on every value and returns a new Series; "
+         "nothing changes in place, so assign the result back.",
+         "Calls chain: `s.str.strip().str.title()` first removes spaces at both ends, then "
+         "capitalises each word.",
+         "`s.str.contains('x')`, `s.str.startswith('x')` and `s.str.endswith('x')` give a True/False "
+         "Series you can sum or use to filter rows.",
+         "`s.str[0]` and `s.str[1:3]` slice every string, `s.str.split(' ', expand=True)` spreads "
+         "the pieces into columns, and a missing value stays missing in the result.",
+         "`s.str.replace(old, new)` treats `old` as plain text unless you pass `regex=True`, while "
+         "`s.str.contains(pat)` treats `pat` as a regular expression by default."],
+        example="""
+import pandas as pd
+s = pd.Series([" asha rao", "BINU DAS ", None])
+c = s.str.strip().str.title()
+print(c.tolist())     # ['Asha Rao', 'Binu Das', None]
+print(c.str.len().tolist())        # [8.0, 8.0, nan]
+print(c.str.contains("Rao").tolist())
+# [True, False, None]
+print(c.str.split(" ", expand=True)[1].tolist())
+# ['Rao', 'Das', None]
+print(c.str[:4].tolist())          # ['Asha', 'Binu', None]
+""",
+        trap="A space you cannot see breaks equality: `'Pune '` is not equal to `'Pune'`, so the "
+             "filter `df['city'] == 'Pune'` and any merge on that column silently miss the row. "
+             "Run `.str.strip()` on text columns first."),
+    "groupby": lesson(
+        "\"Total sales per city\" and \"average salary per department\" are the questions asked of "
+        "every table. `groupby` answers them, exactly like GROUP BY in SQL.",
+        ["`df.groupby('city')['sales'].sum()` splits the rows by city, sums `sales` inside each "
+         "group, and combines the answers into one value per city.",
+         "`df.groupby('city')` alone computes nothing; the work happens when you call an "
+         "aggregation such as `sum()`, `mean()`, `max()`, `count()` or `nunique()`.",
+         "Picking one column gives a Series whose index holds the group keys in sorted order; pass "
+         "`as_index=False` to get the key back as a normal column, like SQL output.",
+         "`.agg(['sum', 'mean'])` gives one column per function, and named aggregation "
+         "`.agg(total=('sales', 'sum'))` chooses the column, the function and the output name.",
+         "Grouping by a list of columns makes one group per combination, and "
+         "`.filter(lambda d: len(d) > 5)` keeps the original rows of the groups that pass a test."],
+        example="""
+import pandas as pd
+df = pd.DataFrame({"team": ["MI", "CSK", "MI", "CSK"],
+                   "runs": [40, 55, 60, 25]})
+tot = df.groupby("team")["runs"].sum()
+print(tot.to_dict())           # {'CSK': 80, 'MI': 100}
+r = df.groupby("team", as_index=False).agg(
+    total=("runs", "sum"), best=("runs", "max"))
+print(r.columns.tolist())      # ['team', 'total', 'best']
+print(r.values.tolist())
+# [['CSK', 80, 55], ['MI', 100, 60]]
+""",
+        trap="`df.groupby('g').sum()` on a frame that also has a text column joins the strings "
+             "together (`'x'` and `'y'` become `'xy'`), and `mean()` raises `TypeError`. Select the "
+             "numeric columns first or pass `numeric_only=True`."),
+    "groupby-advanced": lesson(
+        "Sometimes you want one row per group, and sometimes a group total written on every "
+        "original row. Choosing between `agg` and `transform` decides which one you get.",
+        ["`agg` reduces each group to a single row, so the result is as long as the number of "
+         "groups: use it for a summary table.",
+         "`transform` returns one value for every original row, in the original order, so it can be "
+         "assigned straight to a new column such as each order's customer total.",
+         "`size()` counts the rows in each group, like SQL COUNT(*), while `count()` counts only the "
+         "non-missing values of a column, like COUNT(col).",
+         "A row whose group key is `NaN` is left out of every group by default; pass "
+         "`dropna=False` to `groupby` to keep it.",
+         "`apply` runs any Python function on each group; it is the most flexible and the slowest, "
+         "so try the built-in `agg` and `transform` functions first."],
+        example="""
+import pandas as pd
+import numpy as np
+df = pd.DataFrame({"g": ["a", "a", "b"],
+                   "v": [4, np.nan, 6]})
+k = df.groupby("g")["v"]
+print(k.size().tolist())           # [2, 1]  rows
+print(k.count().tolist())          # [1, 1]  non-missing
+print(k.agg("sum").tolist())       # [4.0, 6.0]
+print(k.transform("sum").tolist()) # [4.0, 4.0, 6.0]
+df["share"] = df["v"] / k.transform("sum")
+print(df["share"].tolist())        # [1.0, nan, 1.0]
+""",
+        trap="Assigning an `agg` result to a new column, `df['t'] = df.groupby('g')['v'].agg('sum')`, "
+             "gives a misaligned column: the result is indexed by group key, not by row label, so "
+             "here every row gets `NaN`. Use `transform`."),
+    "merge": lesson(
+        "Customers sit in one table and their orders in another. `merge` matches the rows of two "
+        "tables on a key column, the way a SQL JOIN does.",
+        ["`a.merge(b, on='id')` pairs each row of `a` with the rows of `b` that have the same `id` "
+         "and puts the columns of both side by side.",
+         "The default `how='inner'` keeps only keys found in both tables; `'left'` keeps every row "
+         "of the left table, and `'outer'` keeps every row of both.",
+         "Where a kept row has no partner, the other table's columns are filled with `NaN`, which "
+         "also turns an integer column into `float64`.",
+         "If the key columns have different names use `left_on=` and `right_on=`; other columns "
+         "that share a name get `_x` and `_y` endings, which `suffixes=` changes.",
+         "`a.join(b)` is the shortcut that matches on the index and defaults to a left join, while "
+         "`merge` matches on the shared column names and defaults to inner."],
+        example="""
+import pandas as pd
+cust = pd.DataFrame({"cid": [1, 2, 3],
+                     "name": ["Asha", "Binu", "Meena"]})
+orders = pd.DataFrame({"cid": [1, 1, 3, 9],
+                       "amt": [250, 100, 80, 60]})
+inner = cust.merge(orders, on="cid")
+print(len(inner))                  # 3: cid 2 and 9 drop
+left = cust.merge(orders, on="cid", how="left")
+print(len(left), left["amt"].dtype)    # 4 float64
+outer = cust.merge(orders, on="cid", how="outer")
+print(len(outer))                  # 5
+""",
+        trap="A merge can return MORE rows than the left table. Each left row is repeated once for "
+             "every matching right row, so a key that appears 3 times on the right triples it. "
+             "Check the right key is unique, or pass `validate='many_to_one'`."),
+    "concat": lesson(
+        "Monthly files with the same columns need to become one table. `pd.concat` stacks frames on "
+        "top of each other or glues them side by side.",
+        ["`pd.concat([a, b])` stacks the rows of `b` under the rows of `a`; it takes a list of "
+         "frames, so any number can be stacked in one call.",
+         "Each frame keeps its old row labels, so the result can have repeated labels like 0, 1, 0; "
+         "pass `ignore_index=True` to renumber the rows 0 to n-1.",
+         "Columns are matched by name and the result has the union of all columns; a frame that "
+         "lacks a column gets `NaN` there.",
+         "`axis=1` places the frames side by side instead, lining the rows up by index label.",
+         "`concat` only stacks or glues by labels, while `merge` matches rows by the values of a "
+         "key column: use `concat` for more rows of the same kind, `merge` to look up related data."],
+        example="""
+import pandas as pd
+jan = pd.DataFrame({"amt": [10, 20]})
+feb = pd.DataFrame({"amt": [30], "tip": [5]})
+r = pd.concat([jan, feb])
+print(r.index.tolist())            # [0, 1, 0]
+print(r["tip"].tolist())           # [nan, nan, 5.0]
+r = pd.concat([jan, feb], ignore_index=True)
+print(r.index.tolist())            # [0, 1, 2]
+city = pd.DataFrame({"city": ["Pune", "Goa"]})
+print(pd.concat([jan, city], axis=1).shape)   # (2, 2)
+""",
+        trap="Without `ignore_index=True` the stacked table has duplicate index labels, so "
+             "`r.loc[0]` returns several rows instead of one. Renumber while stacking unless the "
+             "old labels mean something."),
+    "reshape": lesson(
+        "The same data can be wide (one column per month) or long (one row per month). Plots, "
+        "group-bys and models often want one shape, reports the other, so you need to move between "
+        "them.",
+        ["Wide data has one column per measurement, such as `jan`, `feb`, `mar`; long (tidy) data "
+         "has one row per observation, with a column naming the measurement and a column for its "
+         "value.",
+         "`df.melt(id_vars='store')` goes wide to long: `id_vars` stay as they are and every other "
+         "column becomes rows of `variable` and `value` (rename them with `var_name` and "
+         "`value_name`).",
+         "`long.pivot(index=..., columns=..., values=...)` goes long to wide; it only rearranges, "
+         "and a combination with no row becomes `NaN`.",
+         "`pivot_table` also groups: when several rows land in one cell it combines them with "
+         "`aggfunc`, which is the mean unless you say `aggfunc='sum'`.",
+         "`pd.crosstab(a, b)` counts how often each pair of values occurs, and `df.explode('tags')` "
+         "gives each item of a list-valued cell its own row."],
+        example="""
+import pandas as pd
+wide = pd.DataFrame({"store": ["A", "B"],
+                     "jan": [5, 6], "feb": [7, 8]})
+long = wide.melt(id_vars="store", var_name="month",
+                 value_name="sales")
+print(long.shape)                  # (4, 3)
+print(long.values.tolist()[:2])
+# [['A', 'jan', 5], ['B', 'jan', 6]]
+back = long.pivot(index="store", columns="month",
+                  values="sales")
+print(back.loc["A", "feb"])        # 7
+""",
+        trap="`pivot` cannot combine rows: if one (index, column) pair appears twice it raises "
+             "`ValueError`. `pivot_table` accepts the repeats but quietly averages them, so set "
+             "`aggfunc` on purpose when you want a total or a count."),
+    "binning": lesson(
+        "Models and dashboards often want groups such as age bands or low / medium / high spenders "
+        "instead of raw numbers. `cut` and `qcut` turn a numeric column into such groups.",
+        ["`pd.cut(s, bins=[0, 18, 60, 100])` places each value between the edges you give; n edges "
+         "make n - 1 bins, so these four edges make three bins.",
+         "`labels=['kid', 'adult', 'senior']` names the bins, one label per bin, and "
+         "`labels=False` returns the bin numbers 0, 1, 2 instead.",
+         "`pd.cut(s, 3)` with a number splits the range from min to max into 3 equal-WIDTH bins, so "
+         "one very large value can leave most rows crowded into the first bin.",
+         "`pd.qcut(s, 3)` cuts at quantiles so each bin holds about the same NUMBER of rows, which "
+         "suits skewed data such as incomes.",
+         "Bins are closed on the right: the bin `(0, 18]` includes 18 but not 0, so 18 lands in the "
+         "first bin and 19 in the second."],
+        example="""
+import pandas as pd
+ages = pd.Series([18, 19, 45, 70])
+b = pd.cut(ages, bins=[0, 18, 60, 100],
+           labels=["kid", "adult", "senior"])
+print(b.tolist())
+# ['kid', 'adult', 'adult', 'senior']
+pay = pd.Series([10, 20, 30, 40, 50, 900])
+print(pd.cut(pay, 3, labels=False).tolist())
+# [0, 0, 0, 0, 0, 2]   equal width
+print(pd.qcut(pay, 3, labels=False).tolist())
+# [0, 0, 1, 1, 2, 2]   equal counts
+""",
+        trap="With edges you list yourself, the lowest edge is excluded: with `bins=[0, 18, 60]` a "
+             "value of exactly 0 falls in no bin and becomes `NaN`. Pass `include_lowest=True` or "
+             "start the edges below the minimum."),
+    "datetime": lesson(
+        "Sales per month, orders by weekday, a 7-day moving average: all of them need real dates, "
+        "not text. You will learn to pull parts out of dates and to bucket data by time.",
+        ["Dates read from a file are often plain text, which sorts character by character and has "
+         "no `.dt` tools; convert the column with `pd.to_datetime` first.",
+         "On a datetime column, `.dt.year`, `.dt.month` and `.dt.day_name()` pull out the parts; "
+         "`.dt.month` is only 1 to 12, so the same month of two different years gets the same "
+         "number.",
+         "`NaT` (Not a Time) is the missing value for dates, the counterpart of `NaN`.",
+         "`s.resample('MS').sum()` buckets a Series by calendar month and sums each bucket (`'MS'` "
+         "labels by month start, `'ME'` by month end); it needs a DatetimeIndex, so on other "
+         "indexes it raises `TypeError`.",
+         "`s['2024-01']` selects all of January 2024 from a DatetimeIndex, and `s.rolling(3).mean()` "
+         "averages each row with the 2 rows before it, giving `NaN` until 3 values exist."],
+        example="""
+import pandas as pd
+d = pd.Series(["2024-01-26", "2024-08-15"])
+d = pd.to_datetime(d)
+print(d.dt.month.tolist())         # [1, 8]
+print(d.dt.day_name().tolist())    # ['Friday', 'Thursday']
+idx = pd.to_datetime(["2024-01-10", "2024-01-20",
+                      "2024-03-05"])
+s = pd.Series([1, 2, 4], index=idx)
+print(s.resample("MS").sum().tolist())   # [3, 0, 4]
+print(s["2024-01"].tolist())             # [1, 2]
+print(s.rolling(2).mean().tolist())      # [nan, 1.5, 3.0]
+""",
+        trap="`resample(...).sum()` creates a bucket for every period in the range, and an empty "
+             "one sums to 0. February above shows 0 although there was no data at all, which "
+             "reads like a month with zero sales."),
+    "ml-prep": lesson(
+        "A model needs a clean table of numbers, and its test score is honest only if nothing from "
+        "the test rows slipped into training. Both are decided in the pandas steps before the "
+        "model.",
+        ["Most models need numbers. One-hot encoding gives each category its own True/False "
+         "column, where codes like 0, 1, 2 would invent an order and a distance between cities.",
+         "`pd.get_dummies` does the one-hot step and returns `bool` columns in pandas 2 "
+         "(`dtype=int` gives 0/1); `drop_first=True` drops one column, which the others imply.",
+         "Leakage means training uses information it will not have in real use. A fill value such "
+         "as a mean must be computed on the training rows only, then reused on the test rows.",
+         "Split time-ordered data by time (train on earlier dates, test on later ones), and for "
+         "rare classes pass `stratify=y` to `train_test_split` so both parts keep the class ratio.",
+         "Whole-column operations like `df['a'] + df['b']` run in fast compiled code; "
+         "`df.iterrows()` builds a Series per row and is far slower, and `itertuples()` is the "
+         "quicker choice when you must loop."],
+        example="""
+import pandas as pd
+train = pd.DataFrame({"city": ["Pune", "Goa", "Pune"]})
+test = pd.DataFrame({"city": ["Pune", "Delhi"]})
+d = pd.get_dummies(train)
+print(d.columns.tolist())    # ['city_Goa', 'city_Pune']
+print(d.dtypes.iloc[0])      # bool
+print(pd.get_dummies(test).columns.tolist())
+# ['city_Delhi', 'city_Pune']
+age = pd.Series([20.0, None, 40.0])     # training rows
+print(age.fillna(age.mean()).tolist())
+# [20.0, 30.0, 40.0]
+""",
+        trap="`get_dummies` only knows the categories it sees. Called separately on train and "
+             "test it produces different columns (above, test has no `city_Goa` and gains "
+             "`city_Delhi`), so the model gets the wrong inputs. Reuse the training columns."),
+    "windows": lesson(
+        "A 7-day moving average smooths a noisy sales line, and a running average sums up "
+        "everything so far. Window methods compute such values row by row.",
+        ["`s.rolling(3).mean()` gives, for each row, the mean of that row and the 2 rows before "
+         "it; the window slides down one row at a time.",
+         "A rolling result is `NaN` until the window is full; `min_periods=1` returns a value as "
+         "soon as one observation is present.",
+         "`s.expanding().mean()` uses every row from the start up to the current one, a window "
+         "that only grows.",
+         "`s.ewm(alpha=0.5, adjust=False).mean()` weights recent rows more: each result is alpha "
+         "times the new value plus (1 - alpha) times the previous result.",
+         "An integer window counts rows, whatever the dates are; an offset window such as "
+         "`rolling('7D')` covers the last 7 days of time and needs a sorted DatetimeIndex."],
+        example="""
+import pandas as pd
+s = pd.Series([2.0, 4.0, 6.0, 8.0])
+print(s.rolling(2).mean().tolist())
+# [nan, 3.0, 5.0, 7.0]
+print(s.rolling(2, min_periods=1).mean().tolist())
+# [2.0, 3.0, 5.0, 7.0]
+print(s.expanding().mean().tolist())
+# [2.0, 3.0, 4.0, 5.0]
+print(s.ewm(alpha=0.5, adjust=False).mean().tolist())
+# [2.0, 3.0, 4.5, 6.25]
+""",
+        trap="`rolling(7, center=True)` puts the current row in the middle, so each value also uses "
+             "the 3 rows AFTER it. That looks smoother on a chart, but as a model feature it "
+             "hands the model future data it will not have when predicting."),
+    "ml-features": lesson(
+        "Features like \"what this user spent last time\" make a model strong, but one careless line "
+        "lets a row see its own answer or the future. Here is how to build them so each row uses "
+        "only its past.",
+        ["A feature leaks when it is computed from data that will not exist at prediction time: "
+         "the row's own label, later rows, or the test set.",
+         "A lag feature is the previous value for the same entity: sort by entity and time, then "
+         "use `df.groupby('user')['amt'].shift(1)`, because a plain `shift(1)` hands one user's "
+         "last value to the next user.",
+         "For a rolling feature, shift first and roll second, `s.shift(1).rolling(3).mean()`, so "
+         "the window ends at the previous row and never holds the current value.",
+         "An aggregate over the whole table, such as a user's total spend across all dates, "
+         "includes events that happen after the row; a value worked out inside one row, like "
+         "price / qty, is safe.",
+         "Anything learned from data (category counts, target means) is fitted on training rows "
+         "and reused on test rows; a target encoding must come from other rows or other folds, "
+         "never from the row's own label."],
+        example="""
+import pandas as pd
+df = pd.DataFrame({"user": ["A", "A", "A", "B", "B"],
+                   "amt": [10, 20, 30, 70, 90]})
+print(df["amt"].shift(1).tolist())
+# [nan, 10.0, 20.0, 30.0, 70.0]   B starts with A's 30
+g = df.groupby("user")["amt"]
+print(g.shift(1).tolist())
+# [nan, 10.0, 20.0, nan, 70.0]
+f = g.transform(lambda s: s.shift(1).rolling(2).mean())
+print(f.tolist())
+# [nan, nan, 15.0, nan, nan]
+""",
+        trap="`s.rolling(3).mean()` with no `shift(1)` includes the current row. When that column "
+             "is also what you predict, the feature already contains the answer: validation "
+             "scores look excellent and the live model does badly."),
+}
+
 QUESTIONS = [
     # ------------------------------------------------------------------ missing
     mcq("What does NaN stand for in pandas?",
-        ["Not a Number: the marker pandas uses for a missing numeric value",
-         "Null and Nothing: an empty string",
-         "A zero that has not been calculated yet",
-         "A row that has been deleted"], 0,
+        ["Not a Number: a marker for a missing value",
+         "Null and None: a marker for an empty string",
+         "Not a Name: a marker for an unnamed column",
+         "New and Null: a marker for a freshly added row"], 0,
         "It's a special float value.",
         "NaN (Not a Number) is a special floating-point value that pandas uses to mark missing data. It is not 0 and not an empty string.",
         analogy="Like NULL in a SQL table: 'we don't know this value'.",
@@ -137,12 +549,12 @@ print(s.isna().sum(), s.replace({"": None, " ": None, "n/a": None}).isna().sum()
         "'', ' ' and 'n/a' are strings, not missing. Real data often hides missing values like this; replace them (or use na_values= in read_csv) before counting NaN.",
         topic="missing", level=3),
     mcq("A sensor column has 40% missing values. Which first step is most sensible before training a model?",
-        ["Check WHY values are missing (and add a 'was_missing' flag if missingness may carry information) before choosing to drop or impute",
-         "Always drop every row with a missing value",
-         "Always replace missing values with 0",
-         "Ignore it: models handle NaN automatically"], 0,
-        "Missingness itself can be a signal.",
-        "Dropping 40% of rows loses data and may bias it; filling with 0 invents values. Understand the cause, consider a missing-indicator column, and impute using training-set statistics only. Many scikit-learn models reject NaN.",
+        ["Find out why they are missing, then drop or impute",
+         "Drop every row that has a missing value, then train",
+         "Replace each missing value with 0, then train",
+         "Fill each gap with the mean of all rows, then train"], 0,
+        "What does each quick fix do to 40% of the column?",
+        "Dropping 40% of rows loses data and may bias it, filling with 0 invents values, and a mean over all rows hides the cause and uses the test rows too. Understand the cause first, consider a missing-indicator column, and impute using training-set statistics only. Many scikit-learn models reject NaN; even with one that accepts it, a broken sensor is worth knowing about.",
         topic="missing", level=3),
     out("""import pandas as pd
 import numpy as np
@@ -218,11 +630,11 @@ print(s.nunique(), s.str.strip().str.lower().nunique())""",
         "The three strings differ by case and a trailing space, so they count as 3 distinct values. Normalising with strip + lower makes them one.",
         topic="duplicates", level=3),
     mcq("Why can duplicate rows between your train and test sets make a model look better than it is?",
-        ["The model is tested on rows it has already memorised, so test accuracy overstates real-world accuracy",
-         "Duplicates make training slower but don't affect scores",
-         "Duplicates are automatically removed by scikit-learn",
-         "Duplicates only matter for regression, not classification"], 0,
-        "Think of exam questions you've already seen the answers to.",
+        ["The model is tested on rows it already saw in training",
+         "The model trains for longer, so it fits the data better",
+         "The test set gets larger, so its score is less noisy",
+         "The training set gets larger, so the model learns more"], 0,
+        "What is a test set supposed to measure?",
         "If the same record sits in both sets, the test is no longer 'unseen data'. Deduplicate (or split by entity, e.g. user_id) before splitting.",
         topic="duplicates", level=3),
 
@@ -389,20 +801,20 @@ print((s == "a").sum(), (s.str.strip() == "a").sum())""",
         "' a' is not equal to 'a'. Stray spaces from CSVs and forms are the #1 reason filters or merges silently miss rows.",
         topic="strings", level=2),
     mcq("Why is `s.str.lower()` not truly vectorised the way `s * 2` is for numbers?",
-        ["For object dtype, it still loops over Python str objects in Python; there is no fixed-width C array of strings",
-         "Because .str methods run on the GPU",
-         "Because lower() has to sort the strings first",
-         "It is exactly as fast as numeric operations"], 0,
+        ["An object column is still looped over string by string in Python",
+         "An object column is copied to disk before each string method",
+         "An object column is sorted first so equal strings are done once",
+         "An object column is converted to numbers and back on each call"], 0,
         "How are strings stored in an object column?",
         "An object column holds pointers to Python strings, so .str methods are a convenient Python-level loop (they handle NaN for you). The pyarrow-backed 'string[pyarrow]' dtype can run many string ops in compiled code.",
         topic="strings", level=4),
 
     # ------------------------------------------------------------------ groupby
     mcq("What does `df.groupby('city')['sales'].sum()` do?",
-        ["Splits rows by city, sums sales within each city, and returns one total per city",
-         "Sorts the DataFrame by city and then by sales",
+        ["Returns one total of sales per city",
+         "Sorts the rows by city, then by sales",
          "Adds a running total of sales to each row",
-         "Returns the total of all sales in the table"], 0,
+         "Returns one total of sales for all cities"], 0,
         "Split, apply, combine.",
         "groupby splits rows into one group per city, applies sum to each group's sales, and combines the results into a Series indexed by city.",
         analogy="SQL: SELECT city, SUM(sales) FROM df GROUP BY city.",
@@ -577,9 +989,12 @@ print(r.tolist())""",
         "Here each group returns a same-length Series (centred values), so apply behaves like transform. apply is the flexible but slowest option; prefer transform when the output is row-shaped.",
         topic="groupby-advanced", level=3),
     mcq("Which groupby method should you use to add a column 'customer_total' to every order row?",
-        ["transform", "agg", "size", "filter"], 0,
+        ["transform",
+         "agg",
+         "cumcount",
+         "filter"], 0,
         "The result must have one value per ORIGINAL row.",
-        "transform returns an object indexed like the original rows, so it can be assigned straight back as a column. agg returns one row per customer.",
+        "transform returns an object indexed like the original rows, so it can be assigned straight back as a column. agg returns one row per customer. cumcount also gives one value per row, but it numbers the rows instead of adding them up.",
         topic="groupby-advanced", level=2),
     out("""import pandas as pd
 df = pd.DataFrame({"g": ["a", "a", "b", "b", "b"], "v": [5, 9, 1, 8, 4]})
@@ -604,17 +1019,20 @@ print(df.groupby("g")["v"].sum(min_count=1).tolist(), df[df.v > 5].groupby("g")[
         "Each group has one value, so min_count=1 is satisfied. After filtering out every row there are no keys left, so the result is empty, not zeros.",
         topic="groupby-advanced", level=4),
     mcq("Why is `df.groupby('g').apply(f)` often much slower than `agg`/`transform` with built-in names like 'sum'?",
-        ["Built-in names dispatch to optimised Cython group kernels; apply calls a Python function per group and must then infer how to stitch the results",
-         "apply sorts the whole DataFrame twice",
-         "agg runs on multiple threads by default",
-         "apply copies the DataFrame to disk"], 0,
-        "Strings like 'sum' vs a Python callable.",
+        ["apply calls a Python function once per group; 'sum' runs compiled code",
+         "apply sorts the whole DataFrame for each group; 'sum' sorts it once",
+         "apply runs on a single thread; 'sum' runs on all the CPU cores",
+         "apply writes each group to disk; 'sum' keeps the groups in memory"], 0,
+        "Picture a million tiny groups. What has to happen for each one?",
         "String aggregations ('sum', 'mean', 'size') run in one compiled pass over all groups. apply builds a sub-DataFrame per group, calls Python, then guesses whether to concat, broadcast or reduce. With millions of small groups the per-group overhead dominates.",
         topic="groupby-advanced", level=4),
 
     # ------------------------------------------------------------------ merge
     mcq("Which pandas function is the closest match to a SQL JOIN?",
-        ["pd.merge (or df.merge)", "pd.concat", "df.groupby", "df.pivot"], 0,
+        ["pd.merge",
+         "pd.concat",
+         "df.groupby",
+         "df.pivot"], 0,
         "Combine two tables on a matching key.",
         "merge matches rows on key columns, with how='inner'/'left'/'right'/'outer' like the SQL join types. concat just stacks tables.",
         topic="merge", level=1),
@@ -712,12 +1130,12 @@ print(left.join(right)["w"].tolist())""",
         "df.join aligns on the index with how='left', so row a has no w (NaN) and b gets 3.",
         topic="merge", level=2),
     mcq("You merge 1,000 orders with a products table on product_id and get 1,350 rows. What is the most likely cause?",
-        ["product_id is not unique in the products table, so some orders matched several product rows",
-         "merge always adds the right table's rows to the end",
-         "Orders with missing product_id were duplicated",
-         "The merge used how='inner' instead of how='left'"], 0,
-        "A lookup table should have one row per key.",
-        "When the right-hand key is duplicated, each matching order is repeated once per duplicate. Check products['product_id'].is_unique, or pass validate='many_to_one' to fail fast.",
+        ["Some product_ids appear more than once in products",
+         "Some product_ids in orders are missing from products",
+         "Some orders have NaN as their product_id",
+         "Some products have never been ordered by anyone"], 0,
+        "A left join never invents orders, it can only repeat them. When does it repeat one?",
+        "When the right-hand key is duplicated, each matching order is repeated once per duplicate. An id with no match, or a product nobody ordered, can't multiply the orders. Check products['product_id'].is_unique, or pass validate='many_to_one' to fail fast.",
         topic="merge", level=3),
     out("""import pandas as pd
 a = pd.DataFrame({"k": [1, None], "x": [1, 2]})
@@ -814,12 +1232,12 @@ print(r.index.tolist())""",
 
     # ------------------------------------------------------------------ reshape
     mcq("What does `melt` do?",
-        ["Turns wide data (one column per measurement) into long data (one row per measurement)",
-         "Merges two DataFrames on a key",
-         "Converts strings to numbers",
-         "Removes duplicate rows"], 0,
-        "Many columns become two: variable and value.",
-        "melt unpivots: columns like q1, q2, q3 become rows, with a 'variable' column holding the old column name and a 'value' column holding the number.",
+        ["Turns wide data into long data: columns become rows",
+         "Turns long data into wide data: rows become columns",
+         "Joins two DataFrames: rows are matched on a key",
+         "Drops repeated data: only the first copy is kept"], 0,
+        "Picture a table with columns q1, q2, q3 being 'melted down'.",
+        "melt unpivots: columns like q1, q2, q3 (one column per measurement) become rows (one row per measurement), with a 'variable' column holding the old column name and a 'value' column holding the number. pivot goes the other way.",
         topic="reshape", level=1),
     out("""import pandas as pd
 w = pd.DataFrame({"id": [1, 2], "q1": [5, 6], "q2": [7, 8]})
@@ -875,12 +1293,12 @@ print(pd.crosstab(df["sex"], df["smoker"]).loc["M", "y"])""",
         "crosstab builds a frequency table: M and y occurs twice.",
         topic="reshape", level=2),
     mcq("A plotting library or model needs 'long' (tidy) data: one row per observation. You have columns jan, feb, mar of sales per store. Which call fixes it?",
-        ['df.melt(id_vars="store", var_name="month", value_name="sales")',
-         'df.pivot(index="store", columns="month")',
-         'df.groupby("store").sum()',
-         'pd.concat([df["jan"], df["feb"], df["mar"]], axis=1)'], 0,
-        "Wide -> long.",
-        "melt turns the month columns into (month, sales) rows; var_name/value_name set the new column names. pivot goes the other way (long -> wide).",
+        ["df.melt(id_vars=\"store\", var_name=\"month\", value_name=\"sales\")",
+         "df.melt(id_vars=\"month\", var_name=\"store\", value_name=\"sales\")",
+         "df.pivot(index=\"store\", columns=\"month\", values=\"sales\")",
+         "pd.concat([df[\"jan\"], df[\"feb\"], df[\"mar\"]], axis=1)"], 0,
+        "Which column should stay as it is, and what do the headers jan, feb, mar stand for?",
+        "id_vars names the column that stays (store); melt turns the month columns into (month, sales) rows, and var_name/value_name set the new column names. There is no 'month' column to keep yet, so id_vars=\"month\" raises KeyError. pivot goes the other way (long -> wide).",
         topic="reshape", level=2),
     out("""import pandas as pd
 s = pd.DataFrame({"d": ["x", "y"], "m": [1, 2], "n": [3, 4]}).set_index("d").stack()
@@ -903,12 +1321,12 @@ print(pd.cut(ages, bins=[0, 18, 60, 100], labels=["kid", "adult", "senior"]).tol
         "5 falls in (0, 18] -> kid, 25 in (18, 60] -> adult, 70 in (60, 100] -> senior.",
         topic="binning", level=1),
     mcq("What is the difference between `pd.cut` and `pd.qcut`?",
-        ["cut uses fixed bin edges (equal-width or given); qcut uses quantiles so each bin has about the same number of rows",
-         "cut works on strings, qcut on numbers",
-         "qcut is the faster version of cut",
-         "cut drops outliers, qcut keeps them"], 0,
-        "The q stands for quantile.",
-        "cut splits the value RANGE; qcut splits the sorted DATA into equal-count groups (e.g. quartiles).",
+        ["cut splits the value range; qcut splits the rows into equal-sized groups",
+         "cut splits the rows into equal-sized groups; qcut splits the value range",
+         "cut gives numbered bins without edges; qcut gives bins with edges",
+         "cut leaves outliers out of every bin; qcut puts them in the end bins"], 0,
+        "Which of the two has to look at how the values are distributed?",
+        "cut uses fixed edges on the value RANGE (equal-width or the ones you give). qcut uses quantiles (the q) of the DATA, so each bin has about the same number of rows, e.g. quartiles.",
         topic="binning", level=2),
     out("""import pandas as pd
 c = pd.cut(pd.Series([0, 5, 10]), bins=[0, 5, 10])
@@ -956,12 +1374,12 @@ print(c.dtype, c.cat.codes.tolist())""",
         "The result has category dtype with ordered categories kid < adult; the codes are the bin numbers.",
         topic="binning", level=3),
     mcq("You bin 'income' into quartiles with `pd.qcut` on the full dataset, then split into train and test. What is wrong?",
-        ["The quartile edges were computed using test rows, leaking test information into the features",
-         "qcut can't be used on income",
-         "Quartiles must always be computed on the test set",
-         "Nothing; binning can never leak"], 0,
+        ["The quartile edges were computed with test rows included",
+         "The quartile edges should come from the test rows only",
+         "The quartiles hide the order of the incomes from the model",
+         "The quartiles need equal numbers of train and test rows"], 0,
         "Where did the edges come from?",
-        "Bin edges are learned statistics. Compute them on the training set (pd.qcut(train, 4, retbins=True)) and apply the same edges to the test set with pd.cut(test, bins=edges).",
+        "Bin edges are learned statistics, so edges computed on all rows leak test information into the features. Compute them on the training set (pd.qcut(train, 4, retbins=True)) and apply the same edges to the test set with pd.cut(test, bins=edges).",
         topic="binning", level=4),
 
     # ------------------------------------------------------------------ datetime
@@ -1062,12 +1480,12 @@ green  ->     True         False
 red    ->     False        True""",
         topic="ml-prep", level=1),
     mcq("Why do we one-hot encode a categorical column like `city` before giving it to most ML models?",
-        ["Models need numbers, and coding cities as 0, 1, 2 would invent an order and distance that don't exist",
-         "One-hot encoding makes the data smaller",
-         "Models can read strings, but one-hot is faster",
-         "It removes missing values"], 0,
+        ["Codes such as 0, 1, 2 would invent an order between cities",
+         "Codes such as 0, 1, 2 would take more memory than 0/1 columns",
+         "Codes such as 0, 1, 2 would be read by the model as missing",
+         "Codes such as 0, 1, 2 would make every city equally frequent"], 0,
         "Is Pune 'twice' Goa?",
-        "Label codes like Goa=0, Pune=1, Delhi=2 imply Delhi > Pune > Goa. One-hot gives each city its own 0/1 column, so no fake order is created.",
+        "Models need numbers, but label codes like Goa=0, Pune=1, Delhi=2 imply Delhi > Pune > Goa and a distance between them. One-hot gives each city its own 0/1 column, so no fake order is created.",
         topic="ml-prep", level=1),
     out("""import pandas as pd
 df = pd.DataFrame({"color": ["red", "green", "blue"]})
@@ -1085,11 +1503,11 @@ print(pd.get_dummies(train).columns.tolist(), pd.get_dummies(test).columns.tolis
         "Encoding train and test separately gives different columns, so the model's inputs don't line up. Fit an encoder on train (OneHotEncoder(handle_unknown='ignore')) or reindex test columns to train's.",
         topic="ml-prep", level=3),
     mcq("You fill missing ages with `df['age'].fillna(df['age'].mean())` on the FULL dataset and then split into train and test. What's the problem?",
-        ["Data leakage: the mean includes test rows, so information from the test set leaks into training",
-         "fillna can't take a mean",
-         "The mean should be computed on the test set only",
-         "There is no problem as long as you shuffle"], 0,
-        "Would you know the test set's mean in production?",
+        ["The mean includes test rows, so test information leaks into training",
+         "The mean ignores NaN, so it is too high for the training rows",
+         "The mean should be computed on the test rows, then used on both",
+         "The mean changes after shuffling, so the split must come with a seed"], 0,
+        "Which rows does df['age'].mean() use at that point?",
         "Any statistic used for preprocessing (mean, std, bin edges, vocabularies) must be learned from training data only, then applied to test. Split first, or use a scikit-learn Pipeline so this happens automatically.",
         diagram="""
 WRONG                         RIGHT
@@ -1133,12 +1551,12 @@ for row in df.itertuples():
         "itertuples gives lightweight namedtuples (much faster than iterrows and dtype-preserving). row.Index is the index label.",
         topic="ml-prep", level=2),
     mcq("A feature `days_since_signup` is built as `(df['signup'].max() - df['signup']).dt.days` on the full dataset before a time-based split. Why is that a leak?",
-        ["The reference date (max) comes from the latest rows, which belong to the future/test period",
-         "Timedeltas can't be used as features",
-         "dt.days rounds the values",
-         "It's not a leak; max is a harmless statistic"], 0,
+        ["The latest date comes from the test period",
+         "The number of days is too large for a feature",
+         "The dates lose their time of day in .dt.days",
+         "The earliest sign-ups get the smallest values"], 0,
         "What date is 'today' for a training row?",
-        "Using the global max lets training rows know how far the data extends into the test period. Use a fixed reference date known at training time, or compute relative to each row's own timestamp.",
+        "The reference date (max) comes from the latest rows, which a time-based split puts in the test period, so training rows learn how far the data extends into it. Use a fixed reference date known at training time, or compute relative to each row's own timestamp. .dt.days does drop the time of day, but that loses precision; it isn't a leak.",
         topic="ml-prep", level=4),
     out("""import pandas as pd
 df = pd.DataFrame({"y": [0, 0, 0, 1]})
@@ -1148,20 +1566,20 @@ print(df["y"].value_counts(normalize=True)[1], df["y"].mean())""",
         "Only 1 in 4 labels is positive: 25%. A model that always predicts 0 scores 75% accuracy, so check class balance before trusting accuracy.",
         topic="ml-prep", level=2),
     mcq("You need features for a 50-million-row DataFrame. Which ordering is fastest, from fastest to slowest?",
-        ["vectorised column ops  >  list comprehension over zip(...)  >  apply(axis=1)  >  iterrows",
-         "iterrows  >  apply(axis=1)  >  vectorised column ops  >  list comprehension",
-         "apply(axis=1)  >  vectorised column ops  >  iterrows  >  list comprehension",
-         "They are all about the same speed"], 0,
-        "Less Python per row = faster.",
+        ["column ops > comprehension over zip > apply(axis=1) > iterrows",
+         "column ops > iterrows > apply(axis=1) > comprehension over zip",
+         "apply(axis=1) > column ops > comprehension over zip > iterrows",
+         "comprehension over zip > column ops > iterrows > apply(axis=1)"], 0,
+        "The less Python work per row, the faster.",
         "Vectorised ops run one C loop. A comprehension over zip touches plain Python values. apply(axis=1) and especially iterrows box every row into a Series, adding large per-row overhead.",
         topic="ml-prep", level=3),
     mcq("A colleague's training data has a column `target_mean_by_city` computed with `df.groupby('city')['target'].transform('mean')` on all rows. Validation accuracy is excellent; production accuracy is poor. What happened?",
-        ["Target leakage: each row's feature includes its own label (and test labels), so the model learned a shortcut it won't have in production",
-         "groupby transform returns values in the wrong order",
-         "Mean encoding can't be used with categorical data",
-         "The model overfit because the column is float"], 0,
-        "The feature was computed from the very thing you're predicting.",
-        "Target (mean) encoding must be fitted out-of-fold on training data only, excluding the row itself; otherwise the feature leaks the label. This is a classic reason for 'too good to be true' validation scores.",
+        ["Each row's feature was computed from its own label",
+         "Each row's feature was put on the wrong row by transform",
+         "Each row's feature was rounded, so cities got mixed up",
+         "Each row's feature was scaled differently per city"], 0,
+        "What went into the mean for a city that has a single row?",
+        "This is target leakage: the mean contains the row's own label (and the labels of validation rows), so the model learns a shortcut it won't have in production. Target (mean) encoding must be fitted out-of-fold on training data only, excluding the row itself. This is a classic reason for 'too good to be true' validation scores.",
         topic="ml-prep", level=4),
     out("""import pandas as pd
 import numpy as np
@@ -1184,32 +1602,32 @@ print(round(z.std(), 3), round(((df["x"] - df["x"].mean()) / df["x"].std(ddof=0)
         "isna/dropna/fillna recognise None, np.nan, pd.NaT and pd.NA. In a numeric column None is converted to NaN on creation.",
         topic="missing", level=1),
     mcq("Which statement about `df.fillna(0)` is true?",
-        ["It returns a new DataFrame with missing values replaced; df itself is unchanged unless you assign the result",
-         "It permanently changes df in place",
-         "It deletes rows that contain NaN",
-         "It only works on the first column"], 0,
-        "Most pandas methods return a new object.",
+        ["It returns a filled copy and leaves df unchanged",
+         "It fills df in place and returns None",
+         "It returns a copy without the rows that had NaN",
+         "It fills the first column and leaves the others"], 0,
+        "What would print(df) show if you ran df.fillna(0) on a line by itself?",
         "fillna returns a filled copy. Write df = df.fillna(0) (or assign one column: df['a'] = df['a'].fillna(0)).",
         topic="missing", level=1),
     mcq("A 'price' column was read as object dtype. What is the most likely cause?",
-        ["Some entries are not plain numbers, e.g. '$12', '1,200', 'N/A' or blanks with spaces",
-         "The prices are too large for int64",
-         "read_csv always reads money as object",
-         "The column has missing values"], 0,
-        "A single bad value is enough.",
-        "If any value can't be parsed as a number, read_csv keeps the whole column as text. Missing values alone give float64, not object. Find them with pd.to_numeric(s, errors='coerce').isna().",
+        ["Some entries contain text, such as '$12' or '1,200'",
+         "Some entries are missing, so the column can't be numeric",
+         "Some prices have decimals, and others are whole numbers",
+         "Some prices are negative, because they are refunds"], 0,
+        "Which of these would float() refuse to convert?",
+        "If any value can't be parsed as a number, read_csv keeps the whole column as text. Missing values alone, a mix of whole numbers and decimals, or negative numbers still give a numeric column, not object. Find the bad entries with pd.to_numeric(s, errors='coerce').isna().",
         topic="types", level=2),
     tf("`pd.to_numeric(s, errors='coerce')` raises an error if any value can't be parsed.", False,
         "What does 'coerce' mean?",
         "coerce turns unparseable values into NaN silently. errors='raise' (the default) is the one that raises.",
         topic="types", level=1),
     mcq("You want every value in a 'name' column trimmed and lower-cased. Which is idiomatic pandas?",
-        ['df["name"] = df["name"].str.strip().str.lower()',
-         'df["name"] = df["name"].strip().lower()',
-         'for i in range(len(df)): df["name"][i] = df["name"][i].strip().lower()',
-         'df["name"].str.lower(strip=True)'], 0,
-        "Series string methods live under an accessor and can be chained.",
-        "The .str accessor applies each method element-wise and skips missing values. The loop version is slow and is also chained assignment.",
+        ["df[\"name\"] = df[\"name\"].str.strip().str.lower()",
+         "df[\"name\"] = df[\"name\"].str.strip().lower()",
+         "df[\"name\"] = df[\"name\"].strip().lower()",
+         "df[\"name\"] = str(df[\"name\"]).strip().lower()"], 0,
+        "Series string methods live under an accessor.",
+        "The .str accessor applies a method to every element and skips missing values. Each .str call returns a plain Series, so you need .str again before lower(); without it you get AttributeError. str(df['name']) turns the whole column into one piece of text.",
         topic="strings", level=1),
     fill("To replace every match of a regular expression in a text column, write `s.str.replace(pattern, '', ____=True)`.",
         "regex",
@@ -1231,16 +1649,19 @@ print(round(z.std(), 3), round(((df["x"] - df["x"].mean()) / df["x"].std(ddof=0)
     mcq("What does `df.groupby('g')['v'].nunique()` return?",
         ["The number of distinct v values in each group",
          "The number of rows in each group",
-         "The number of groups",
-         "The unique v values as a list per group"], 0,
-        "n + unique.",
+         "The number of groups that contain a v value",
+         "The list of distinct v values in each group"], 0,
+        "If the same v appears twice in a group, does the result change?",
         "nunique counts distinct values per group (SQL COUNT(DISTINCT v)). .unique() would return the arrays of values instead.",
         analogy="SQL: COUNT(DISTINCT v) ... GROUP BY g.",
         topic="groupby", level=2),
     mcq("Which `how` keeps every row from BOTH tables, matched where possible?",
-        ['"outer"', '"inner"', '"left"', '"cross"'], 0,
-        "FULL OUTER JOIN.",
-        "how='outer' keeps all keys from both sides and fills NaN where one side has no match. 'cross' is the Cartesian product.",
+        ["\"outer\"",
+         "\"inner\"",
+         "\"left\"",
+         "\"right\""], 0,
+        "Keys found on only one side must survive too, whichever side it is.",
+        "how='outer' keeps all keys from both sides and fills NaN where one side has no match (SQL's FULL OUTER JOIN). 'left' and 'right' each protect only one table, and 'inner' keeps only the matches.",
         topic="merge", level=1),
     tf("`df1.join(df2)` joins on the index by default, while `pd.merge(df1, df2)` joins on common column names by default.", True,
         "Two APIs, two defaults.",
@@ -1248,16 +1669,16 @@ print(round(z.std(), 3), round(((df["x"] - df["x"].mean()) / df["x"].std(ddof=0)
         topic="merge", level=2),
     mcq("Before merging a fact table with a dimension (lookup) table, which `validate=` value encodes 'each fact row must match at most one dimension row'?",
         ['"many_to_one"', '"one_to_many"', '"one_to_one"', '"many_to_many"'], 0,
-        "Left side is many (facts), right side is one (lookup).",
-        "validate='many_to_one' checks that the right-hand keys are unique and raises MergeError otherwise, stopping silent row duplication.",
+        "Read the value as left_to_right: which table may repeat a key, and which may not?",
+        "The left side is many (facts), the right side is one (lookup). validate='many_to_one' checks that the right-hand keys are unique and raises MergeError otherwise, stopping silent row duplication.",
         topic="merge", level=3),
     mcq("What is the difference between `pd.concat` and `pd.merge`?",
-        ["concat stacks or glues frames along an axis by index/column labels; merge matches rows by key values",
-         "concat is for strings, merge is for numbers",
-         "They are the same function with different names",
-         "merge stacks rows, concat joins on keys"], 0,
-        "UNION ALL vs JOIN.",
-        "concat(axis=0) is like UNION ALL; concat(axis=1) aligns on the index. merge is a SQL JOIN on column values.",
+        ["concat stacks frames along an axis; merge matches rows by key values",
+         "concat matches rows by key values; merge stacks frames along an axis",
+         "concat takes exactly two frames; merge takes a list of any length",
+         "concat needs equal column names; merge needs equal numbers of rows"], 0,
+        "One is like SQL's UNION ALL, the other like a JOIN.",
+        "concat(axis=0) is like UNION ALL; concat(axis=1) glues frames side by side, aligned on index labels. merge is a SQL JOIN on column values. It is concat that takes a list of frames, while merge joins two.",
         topic="concat", level=1),
     tf("`pivot` can handle duplicate (index, column) pairs by averaging them.", False,
         "Which of pivot / pivot_table takes an aggfunc?",
@@ -1269,15 +1690,18 @@ print(round(z.std(), 3), round(((df["x"] - df["x"].mean()) / df["x"].std(ddof=0)
         "melt unpivots wide data into long format.",
         topic="reshape", level=1),
     mcq("You want to turn ages into groups 0-18, 18-60, 60+ for a dashboard. Which function fits?",
-        ["pd.cut with explicit bin edges", "pd.qcut with 3 quantiles", "df.groupby('age')", "pd.get_dummies('age')"], 0,
-        "The edges are fixed by meaning, not by the data's distribution.",
-        "cut takes the edges you choose. qcut would choose edges so each group has the same number of people, which wouldn't match 18 and 60.",
+        ["pd.cut with a list of edges",
+         "pd.qcut with 3 quantiles",
+         "pd.cut with bins=3",
+         "df.groupby on the age column"], 0,
+        "Do the group limits come from you or from the data?",
+        "cut with a list uses exactly the edges you choose. cut with bins=3 makes three equal-WIDTH bins from the data's range, and qcut makes groups with the same number of people; neither would land on 18 and 60. groupby('age') makes one group per age.",
         topic="binning", level=1),
     mcq("What is NaT?",
-        ["The datetime version of NaN: a missing timestamp",
-         "A timezone name",
-         "A Timedelta of zero",
-         "The first valid date pandas supports"], 0,
+        ["The marker for a missing timestamp",
+         "The marker for a time without a zone",
+         "The marker for a duration of zero",
+         "The marker for the earliest valid date"], 0,
         "Not a ...",
         "NaT (Not a Time) marks a missing datetime or timedelta. isna() detects it, and it propagates through arithmetic like NaN.",
         topic="datetime", level=1),
@@ -1286,11 +1710,11 @@ print(round(z.std(), 3), round(((df["x"] - df["x"].mean()) / df["x"].std(ddof=0)
         "resample needs a DatetimeIndex (or on='date_col' pointing to a datetime column). Otherwise it raises TypeError.",
         topic="datetime", level=2),
     mcq("For a time-series model (predict tomorrow's sales), how should you split train and test?",
-        ["By time: train on earlier dates, test on later dates",
-         "Randomly shuffle rows and take 20% as test",
-         "Put every weekend in the test set",
-         "Use the same rows for train and test"], 0,
-        "In production you never know the future.",
+        ["Train on earlier dates and test on later dates",
+         "Train on a random 80% of days and test on the rest",
+         "Train on weekdays and test on weekends",
+         "Train on later dates and test on earlier dates"], 0,
+        "Which rows would exist on the day you make a real prediction?",
         "A random split lets the model train on days after the ones it is tested on, leaking the future. Split chronologically (or use TimeSeriesSplit).",
         topic="ml-prep", level=2),
     tf("For a tree-based model like a random forest, label-encoding a high-cardinality category (one integer per value) can be acceptable, while for linear models one-hot encoding is usually safer.", True,
@@ -1298,10 +1722,10 @@ print(round(z.std(), 3), round(((df["x"] - df["x"].mean()) / df["x"].std(ddof=0)
         "A linear model would treat code 7 as '7 times' code 1. Trees can carve any integer ranges and are less hurt by arbitrary codes, and one-hot on thousands of values can bloat the feature matrix.",
         topic="ml-prep", level=4),
     mcq("Why does scikit-learn recommend putting imputation and encoding inside a `Pipeline` with cross-validation?",
-        ["So each fold fits the imputer/encoder on that fold's training part only, preventing leakage",
-         "Pipelines make the model more accurate by default",
-         "Because pandas can't do imputation",
-         "To avoid converting DataFrames to arrays"], 0,
+        ["So each fold fits them on its own training part only",
+         "So each fold fits them on its own validation part only",
+         "So they are fitted once and reused in every fold",
+         "So they are skipped in folds with no missing values"], 0,
         "What would happen if you imputed once before cross-validation?",
         "Preprocessing done once on all data leaks validation statistics into every fold. A Pipeline refits the preprocessing inside each training fold.",
         topic="ml-prep", level=3),
@@ -1319,13 +1743,16 @@ print(round(z.std(), 3), round(((df["x"] - df["x"].mean()) / df["x"].std(ddof=0)
     mcq("You want a new column `spread` on every row: that row's group max minus group min. Which line does it?",
         ["df['spread'] = df.groupby('g')['v'].transform(lambda x: x.max() - x.min())",
          "df['spread'] = df.groupby('g')['v'].agg(lambda x: x.max() - x.min())",
-         "df['spread'] = df.groupby('g')['v'].max() - df['v'].min()",
-         "df['spread'] = df.groupby('g').apply(len)"], 0,
+         "df['spread'] = df.groupby('g')['v'].apply(lambda x: x.max() - x.min())",
+         "df['spread'] = df.groupby('g')['v'].transform('max') - df['v'].min()"], 0,
         "The result must have one value per ORIGINAL row.",
-        "transform calls the function once per group and broadcasts the scalar result back to every row of that group, keeping df's index, so the assignment lines up. "
-        "agg returns one row per group, indexed by group key. Assigning that to df aligns group labels ('a', 'b') against row labels (0, 1, ...) and gives all-NaN. "
-        "In SQL terms, transform is MAX(v) OVER (PARTITION BY g) - MIN(v) OVER (PARTITION BY g).",
-        code="import pandas as pd\ndf = pd.DataFrame({\"g\": [\"a\", \"b\", \"a\", \"b\"], \"v\": [1, 10, 4, 30]})\ndf[\"spread\"] = df.groupby(\"g\")[\"v\"].transform(lambda x: x.max() - x.min())\nprint(df[\"spread\"].tolist())",
+        "transform calls the function once per group and broadcasts the scalar result back to every row of that group, keeping df's index, so the assignment lines up. agg, and apply with a scalar result, return one row per group, indexed by group key. Assigning that to df aligns group labels ('a', 'b') against row labels (0, 1, ...) and gives all-NaN. Subtracting df['v'].min() uses the minimum of the whole table, not of the group. In SQL terms, the right line is MAX(v) OVER (PARTITION BY g) - MIN(v) OVER (PARTITION BY g).",
+        code="import pandas as pd\ndf = pd.DataFrame({\"g\": [\"a\", \"b\", \"a\", \"b\"], \"v\": [1, 10, 4, 30]})",
+        diagram="""g   v | max - min | spread
+a   1 |   4 - 1   |   3
+b  10 |  30 - 10  |  20
+a   4 |   4 - 1   |   3
+b  30 |  30 - 10  |  20""",
         topic="groupby-advanced", level=3),
     out("import pandas as pd\ndf = pd.DataFrame({\"a\": pd.Categorical([\"x\", \"y\"]), \"b\": pd.Categorical([\"p\", \"q\"]), \"v\": [1, 2]})\nprint(df.groupby([\"a\", \"b\"], observed=False).size().tolist(), df.groupby([\"a\", \"b\"], observed=True).size().tolist())",
         ["[1, 0, 0, 1] [1, 1]", "[1, 1] [1, 1]", "[1, 1] [1, 0, 0, 1]", "[1, 0, 0, 1] [1, 0, 0, 1]"], 0,
@@ -1340,23 +1767,25 @@ observed=False -> x,p  x,q  y,p  y,q   (all 4)
 observed=True  -> x,p  y,q             (only seen)"""),
     mcq("You want each order's rank within its customer by amount, highest = 1, with ties broken by row order. Which line?",
         ["df.groupby('cust')['amount'].rank(ascending=False, method='first')",
-         "df['amount'].rank(ascending=False)",
-         "df.groupby('cust')['amount'].agg('rank')",
-         "df.sort_values('amount').groupby('cust').cumcount()"], 0,
-        "Rank restarts inside each group, and the result must align with the original rows.",
-        "groupby(...).rank is a transform-like method: one rank per original row, computed within each customer. ascending=False makes the largest 1, and method='first' breaks ties by order of appearance (the default 'average' gives 1.5). "
-        "Plain df['amount'].rank() ranks across all customers. The cumcount version ranks ascending, starting at 0. "
-        "SQL equivalent: ROW_NUMBER() OVER (PARTITION BY cust ORDER BY amount DESC).",
-        code="import pandas as pd\ndf = pd.DataFrame({\"cust\": [\"a\", \"a\", \"b\", \"a\"], \"amount\": [5, 9, 1, 7]})\nprint(df.groupby(\"cust\")[\"amount\"].rank(ascending=False, method=\"first\").tolist())",
+         "df.groupby('cust')['amount'].rank(ascending=True, method='first')",
+         "df.groupby('cust')['amount'].rank(ascending=False, method='dense')",
+         "df['amount'].rank(ascending=False, method='first')"], 0,
+        "Check three things in each line: where the rank restarts, its direction, and what ties get.",
+        "groupby(...).rank gives one rank per original row, computed within each customer. ascending=False makes the largest 1, and method='first' breaks ties by order of appearance (the default 'average' gives tied rows 1.5, and 'dense' gives them the same rank). Plain df['amount'].rank() ranks across all customers. SQL equivalent: ROW_NUMBER() OVER (PARTITION BY cust ORDER BY amount DESC).",
+        code="import pandas as pd\ndf = pd.DataFrame({\"cust\": [\"a\", \"a\", \"b\", \"a\"], \"amount\": [5, 9, 1, 7]})",
+        diagram="""cust  amount | rank
+a       5    |  3
+a       9    |  1
+b       1    |  1   <- a new customer restarts at 1
+a       7    |  2""",
         topic="groupby-advanced", level=3),
     mcq("`clicked` is a bool column. What does `df.groupby('ad')['clicked'].mean()` give you?",
-        ["The click-through rate per ad: the share of rows where clicked is True",
-         "TypeError, because you can't average booleans",
-         "The number of clicks per ad",
-         "1.0 for every ad that has at least one click"], 0,
+        ["The share of rows with a click, per ad",
+         "The number of rows with a click, per ad",
+         "The share of all clicks that each ad received",
+         "A TypeError, because booleans have no mean"], 0,
         "True counts as 1 and False as 0.",
-        "The mean of a 0/1 column is the proportion of 1s, so this is the CTR (or conversion rate, churn rate...) per group in one line. sum() would give the click count, and mean() divides by the number of rows. "
-        "It's the pandas version of AVG(CASE WHEN clicked THEN 1 ELSE 0 END), and a common way to build rate features or check label balance per segment.",
+        "The mean of a 0/1 column is the proportion of 1s, so this is the click-through rate (or conversion rate, churn rate...) per group in one line. sum() would give the click count. mean() divides by the ad's own number of rows, not by the total number of clicks. It's the pandas version of AVG(CASE WHEN clicked THEN 1 ELSE 0 END), and a common way to build rate features or check label balance per segment.",
         code="import pandas as pd\ndf = pd.DataFrame({\"ad\": [\"A\", \"A\", \"B\", \"B\", \"B\"], \"clicked\": [True, False, True, True, False]})\nprint(df.groupby(\"ad\")[\"clicked\"].mean().round(2).tolist())",
         topic="groupby-advanced", level=3),
     out("import pandas as pd\nimport numpy as np\ndf = pd.DataFrame({\"g\": [\"a\", \"a\"], \"v\": [np.nan, 2.0]})\nprint(df.groupby(\"g\")[\"v\"].first().tolist(), df.groupby(\"g\")[\"v\"].nth(0).tolist())",
@@ -1373,10 +1802,12 @@ observed=True  -> x,p  y,q             (only seen)"""),
         code="import pandas as pd\nimport numpy as np\ndf = pd.DataFrame({\"g\": [\"a\", \"a\"], \"v\": [1.0, np.nan]})\nprint(df.groupby(\"g\")[\"v\"].last().tolist(), df.groupby(\"g\").tail(1)[\"v\"].tolist())",
         topic="groupby-advanced", level=4),
     mcq("Which groupby method returns a result with exactly one row per ORIGINAL row (same index as df), and only allows a function that returns either a scalar per group or a same-length result?",
-        ["transform", "agg", "apply", "filter"], 0,
+        ["transform",
+         "aggregate",
+         "apply",
+         "filter"], 0,
         "Think about the output shape of each method.",
-        "agg reduces each group to one row. filter returns a subset of the original rows. apply can return anything (scalar, Series, frame) and pandas guesses how to glue it together. transform is the only one that guarantees the original shape and index, so its output can be assigned straight back as a column. "
-        "Picking the method by output shape is the quickest way to answer this in an interview.",
+        "aggregate (agg) reduces each group to one row. filter returns a subset of the original rows. apply can return anything (scalar, Series, frame) and pandas guesses how to glue it together. transform is the only one that guarantees the original shape and index, so its output can be assigned straight back as a column. Picking the method by output shape is the quickest way to answer this in an interview.",
         topic="groupby-advanced", level=4,
         diagram="""df (6 rows, 2 groups)
 agg        -> 2 rows    (one per group)
@@ -1416,32 +1847,32 @@ inner/left = 8, outer = 9"""),
         topic="merge", level=4),
     mcq("Which pandas expression is the equivalent of the SQL anti-join `SELECT * FROM a WHERE NOT EXISTS (SELECT 1 FROM b WHERE b.k = a.k)`?",
         ["a[~a['k'].isin(b['k'])]",
-         "a.merge(b, on='k', how='left')",
-         "a.merge(b, on='k', how='inner')",
-         "a.drop(b.index)"], 0,
-        "You want rows of a whose key never appears in b.",
-        "isin builds a membership mask and ~ negates it, so you keep a's rows with no partner in b, without duplicating anything. "
-        "A plain left join keeps every row of a (and can multiply them). drop(b.index) removes by row label, which has nothing to do with key values. "
-        "For multi-column keys, use merge(how='left', indicator=True) and keep _merge == 'left_only'. Use it to find orders with no customer record before training.",
-        code="import pandas as pd\na = pd.DataFrame({\"k\": [1, 2, 3]})\nb = pd.DataFrame({\"k\": [2]})\nprint(a[~a[\"k\"].isin(b[\"k\"])][\"k\"].tolist())",
+         "a[a['k'].isin(b['k'])]",
+         "b[~b['k'].isin(a['k'])]",
+         "a.merge(b, on='k', how='left')"], 0,
+        "Which table's rows do you want back, and should the key be present or absent in the other one?",
+        "isin builds a membership mask and ~ negates it, so you keep a's rows with no partner in b, without duplicating anything. Without ~ you get the opposite (a semi-join), and swapping a and b answers the question for the other table. A plain left join keeps every row of a (and can multiply them). For multi-column keys, use merge(how='left', indicator=True) and keep _merge == 'left_only'. Use it to find orders with no customer record before training.",
+        code="import pandas as pd\na = pd.DataFrame({\"k\": [1, 2, 3]})\nb = pd.DataFrame({\"k\": [2]})",
+        diagram="""a.k | isin(b.k) | ~isin
+ 1  |   False   | True   <- kept
+ 2  |   True    | False
+ 3  |   False   | True   <- kept""",
         topic="merge", level=3),
     mcq("You enrich 1M click events with a `user_daily_stats` table (one row per user PER DAY) using `events.merge(stats, on='user_id', how='left')`. Training data grows to 30M rows. What's wrong, and what's the right join?",
-        ["The key isn't unique on the right (30 days per user), so each event matches every day; join on (user_id, date), or merge_asof on time so each event gets the latest stats before it",
-         "how='left' always multiplies rows; use how='inner'",
-         "merge can't handle 1M rows; use concat",
-         "Nothing is wrong: more rows mean more training data"], 0,
+        ["Each event matches all of the user's days; join on user and date",
+         "Each event keeps unmatched users; use how='inner' instead",
+         "Each event is repeated by the left join; use how='right' instead",
+         "Each event is stored once per column; use pd.concat instead"], 0,
         "What is the grain of each table?",
-        "The stats table's grain is (user, day), but you joined on user only, which is a many-to-many explosion. Each event now also carries stats from days AFTER it happened, so this is leakage as well as duplication. "
-        "Join on the full grain (user_id, date) with validate='many_to_one', or use merge_asof(by='user_id', direction='backward') so each event only sees stats computed before its timestamp. "
-        "This is the most expensive kind of join bug: the job runs fine and the offline metrics look great.",
+        "The stats table's grain is (user, day), but you joined on user only, so each event matches about 30 rows. Each event now also carries stats from days AFTER it happened, so this is leakage as well as duplication. Join on the full grain (user_id, date) with validate='many_to_one', or use merge_asof(by='user_id', direction='backward') so each event only sees stats computed before its timestamp. An inner or right join on user_id alone multiplies rows in the same way. This is the most expensive kind of join bug: the job runs fine and the offline metrics look great.",
         topic="merge", level=4,
         analogy="Joining an orders table to a price-history table on product_id alone: every order picks up every price the product ever had."),
     mcq("What are the columns of `df.pivot_table(index='d', values='v', aggfunc=['sum', 'count'])`?",
-        ["A 2-level MultiIndex: ('sum', 'v') and ('count', 'v')",
-         "Two plain columns named 'sum' and 'count'",
-         "Two plain columns named 'v_sum' and 'v_count'",
-         "One column 'v' holding (sum, count) tuples"], 0,
-        "A list of aggfuncs adds a level on top of the value names.",
+        ["Two pairs: ('sum', 'v') and ('count', 'v')",
+         "Two pairs: ('v', 'sum') and ('v', 'count')",
+         "Two plain names: 'sum' and 'count'",
+         "Two plain names: 'v_sum' and 'v_count'"], 0,
+        "p['sum'] works on the result, and it returns a DataFrame.",
         "With a list of functions, pandas puts the function name on the outer column level and the value column underneath, giving MultiIndex columns. Most downstream tools (CSV, scikit-learn, parquet with some engines) want flat names. "
         "Flatten with p.columns = ['_'.join(c) for c in p.columns] to get 'sum_v', 'count_v'. Or use groupby().agg(v_sum=('v', 'sum'), ...) named aggregation, which gives flat names directly.",
         code="import pandas as pd\ndf = pd.DataFrame({\"d\": [\"x\", \"x\", \"y\"], \"v\": [1, 2, 3]})\np = df.pivot_table(index=\"d\", values=\"v\", aggfunc=[\"sum\", \"count\"])\nprint(p.columns.tolist())",
@@ -1480,10 +1911,10 @@ inner/left = 8, outer = 9"""),
         topic="windows", level=3),
     fill("To compute a running mean over ALL rows so far (a window that only grows), call `s.____().mean()`.",
         "expanding",
-        "The window expands instead of rolling.",
+        "It is a sibling of rolling(), but it takes no window size.",
         "expanding() includes every row from the start up to the current one, so s.expanding().mean() is the cumulative average: [2, 4, 6, 8] gives [2.0, 3.0, 4.0, 5.0]. cumsum/cummax are special cases. "
         "In SQL that's AVG(x) OVER (ORDER BY t ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW).",
-        code="import pandas as pd\ns = pd.Series([2, 4, 6, 8])\nprint(s.expanding().mean().tolist(), s.cummax().tolist())",
+        code="import pandas as pd\ns = pd.Series([2, 4, 6, 8])\n# wanted: [2.0, 3.0, 4.0, 5.0]",
         topic="windows", level=3),
     out("import pandas as pd\nidx = pd.to_datetime([\"2024-01-01\", \"2024-01-02\", \"2024-01-05\", \"2024-01-06\"])\ns = pd.Series([1, 2, 3, 4], index=idx)\nprint(s.rolling(\"2D\").sum().tolist(), s.rolling(2).sum().tolist())",
         ["[1.0, 3.0, 3.0, 7.0] [nan, 3.0, 5.0, 7.0]", "[nan, 3.0, 5.0, 7.0] [nan, 3.0, 5.0, 7.0]", "[1.0, 3.0, 5.0, 7.0] [nan, 3.0, 5.0, 7.0]", "[1.0, 3.0, 3.0, 7.0] [1.0, 3.0, 3.0, 7.0]"], 0,
@@ -1503,23 +1934,21 @@ value: 1    2              3    4
         "EWMs are popular trend features because they react faster than a long rolling mean and need no window length.",
         topic="windows", level=3),
     mcq("`s = [0, 10, 10]`. Why does `s.ewm(alpha=0.5).mean()` (default `adjust=True`) give [0.0, 6.667, 8.571] instead of the recursive [0.0, 5.0, 7.5]?",
-        ["adjust=True divides by the sum of the weights actually used (1, 0.5, 0.25, ...), so the start isn't dragged towards the first value",
-         "adjust=True ignores the first value",
-         "adjust=True uses alpha = 2/(span+1) instead of 0.5",
-         "The defaults add a bias correction of 1/(1 - alpha)"], 0,
+        ["It divides by the sum of the weights used so far",
+         "It leaves the first value out of the average",
+         "It swaps alpha for 2 / (span + 1) in the weights",
+         "It multiplies each result by 1 / (1 - alpha)"], 0,
         "Write y_1 as a weighted average of x_1 and x_0 with weights 1 and 0.5.",
-        "With adjust=True, y_t = sum(w_i * x_(t-i)) / sum(w_i) with w_i = (1 - alpha)^i. y1 = (1*10 + 0.5*0) / 1.5 = 6.667, and y2 = (10 + 5 + 0) / 1.75 = 8.571. The recursive form instead treats y0 = x0 as if it summarised an infinite past, which biases early values towards x0. "
-        "The two converge after a few dozen steps. Make sure training and serving use the SAME setting, or the features will drift for new users with short histories.",
+        "With adjust=True, y_t = sum(w_i * x_(t-i)) / sum(w_i) with w_i = (1 - alpha)^i, i.e. weights 1, 0.5, 0.25, ... y1 = (1*10 + 0.5*0) / 1.5 = 6.667, and y2 = (10 + 5 + 0) / 1.75 = 8.571. The recursive form instead treats y0 = x0 as if it summarised an infinite past, which drags early values towards x0. The two converge as the history grows. Make sure training and serving use the SAME setting, or the features will drift for new users with short histories.",
         code="import pandas as pd\ns = pd.Series([0.0, 10.0, 10.0])\nprint(s.ewm(alpha=0.5).mean().round(3).tolist())",
         topic="windows", level=4),
     mcq("A teammate builds a feature with `df['smooth'] = df['sales'].rolling(7, center=True).mean()` for a model that forecasts tomorrow's sales. What's the problem?",
-        ["center=True uses the 3 days AFTER each row, so the feature contains future information that won't exist at prediction time",
-         "center=True is slower than the default",
-         "center=True needs an odd window, and 7 is odd, so nothing is wrong",
-         "It drops the first 7 rows"], 0,
+        ["Each window also covers the 3 days after its row",
+         "Each window also covers 7 days before its row",
+         "Each window needs an even number of days to be centred",
+         "Each window gives its middle day the largest weight"], 0,
         "Where does a centred window reach?",
-        "A centred 7-row window spans t-3..t+3. It's fine for plotting a smoothed history, but as a feature each row sees its own future, so offline accuracy looks great and production accuracy collapses. "
-        "For features, use trailing windows that end before the prediction point: df['sales'].shift(1).rolling(7).mean().",
+        "A centred 7-row window spans t-3..t+3. It's fine for plotting a smoothed history, but as a feature each row sees its own future, which won't exist at prediction time, so offline accuracy looks great and production accuracy collapses. For features, use trailing windows that end before the prediction point: df['sales'].shift(1).rolling(7).mean().",
         code="import pandas as pd\ns = pd.Series([1, 2, 3, 4, 5])\nprint(s.rolling(3, center=True).mean().tolist())",
         topic="windows", level=3),
     tf("A time-based window like `s.rolling('3D')` raises ValueError if the DatetimeIndex is not sorted.", True,
@@ -1535,11 +1964,11 @@ value: 1    2              3    4
         "Sensor gaps can spread NaN through a rolling feature this way, so decide on min_periods deliberately and log the share of NaN features.",
         topic="windows", level=4),
     mcq("A daily sales Series has missing days (no rows when the store was closed). What is the difference between `rolling(7)` and `rolling('7D')`?",
-        ["rolling(7) uses the last 7 ROWS, which can span weeks across gaps; rolling('7D') uses the last 7 calendar days, however many rows that is",
-         "They are identical for daily data",
-         "rolling('7D') needs exactly 7 rows in every window",
-         "rolling(7) is time-aware when the index is a DatetimeIndex"], 0,
-        "One counts rows, the other measures time.",
+        ["rolling(7) covers 7 rows; rolling('7D') covers 7 calendar days",
+         "rolling(7) covers 7 calendar days; rolling('7D') covers 7 rows",
+         "rolling(7) skips the closed days; rolling('7D') fills them with 0",
+         "rolling(7) gives one row per day; rolling('7D') gives one per week"], 0,
+        "The store closes for a week. How far back does each window reach on the day it reopens?",
         "Integer windows count observations and know nothing about time. If the store was closed for a week, rolling(7) averages over two weeks of real time. Offset strings like '7D' define the window by timestamp, so the window size varies with the data density. "
         "Pick the one that matches the business definition ('last 7 trading days' vs 'last 7 days'), and remember that '7D' windows need a sorted DatetimeIndex (or on='ts').",
         topic="windows", level=3,
@@ -1571,46 +2000,43 @@ B    40    30         30"""),
         "Sort by (entity, time) before every lag, diff, cumsum or rolling feature, and assert df['day'].is_monotonic_increasing inside each group if you can.",
         topic="ml-features", level=4),
     mcq("For target-encoding `city`, you replace each row's value with the mean target of the OTHER rows in its city (leave-one-out). For city P with targets [1, 0, 1], what are the encodings?",
-        ["[0.5, 1.0, 0.5]: each row averages the other two",
-         "[0.67, 0.67, 0.67]: the plain city mean",
-         "[1.0, 0.0, 1.0]: each row's own target",
-         "[0.5, 0.5, 0.5]"], 0,
-        "Row 1 excludes itself: (0 + 1) / 2.",
+        ["[0.5, 1.0, 0.5]",
+         "[0.67, 0.67, 0.67]",
+         "[1.0, 0.0, 1.0]",
+         "[0.5, 0.0, 0.5]"], 0,
+        "For each row, cross out its own target and average what is left.",
         "Leave-one-out = (group sum - own y) / (group count - 1). Rows with y=1 get (2 - 1)/2 = 0.5, and the row with y=0 gets (2 - 0)/2 = 1.0. The plain mean 0.67 includes each row's own label, which is direct target leakage, and it's strongest for small categories. "
         "LOO itself can still leak, because the encoding is anti-correlated with the row's own label (y=1 rows get lower values), and flexible models exploit that. K-fold (out-of-fold) encoding plus smoothing towards the global mean is the safer default.",
         code="import pandas as pd\ndf = pd.DataFrame({\"city\": [\"P\", \"P\", \"P\", \"G\", \"G\"], \"y\": [1, 0, 1, 1, 1]})\ng = df.groupby(\"city\")[\"y\"]\nloo = (g.transform(\"sum\") - df[\"y\"]) / (g.transform(\"count\") - 1)\nprint(loo.round(2).tolist())",
         topic="ml-features", level=4),
-    mcq("Your features use 30-day trailing windows and the label is 'did the user churn in the NEXT 30 days'. You split by time at 1 June. Why do careful teams leave a 30-day gap between the last training label and the first test row?",
-        ["Training labels for late-May rows look into June, the test period, so without a gap train and test overlap in time",
-         "To make the test set smaller",
-         "Because rolling windows need 30 NaN rows to warm up",
-         "A gap is only needed for random splits"], 0,
+    mcq("Your features use 30-day trailing windows and the label is 'did the user churn in the NEXT 30 days'. You split by time at 1 June. Why do careful teams leave a 30-day gap between the last training row and the first test row?",
+        ["The labels of late-May rows are built from days in June",
+         "The windows of late-May rows need 30 NaN rows to warm up",
+         "The features of late-May rows are built from days in June",
+         "The labels of early-June rows are built from days in May"], 0,
         "Over which dates is the label of a 31-May row computed?",
-        "A 31-May row's label is built from 1-30 June, the same days the test rows are evaluated on. A time split alone still leaks the near future through the labels. Leaving a gap the size of the label horizon ('purging' or 'embargo') removes that overlap. "
-        "In scikit-learn, TimeSeriesSplit(gap=...) does this. Without it, offline metrics can look better than what you'll see in production.",
+        "A 31-May row's label is built from 1-30 June, the same days the test rows are evaluated on. A time split alone still leaks the near future through the labels. Leaving a gap the size of the label horizon ('purging' or 'embargo') removes that overlap. June features that look back into May are fine: that history is known at prediction time. In scikit-learn, TimeSeriesSplit(gap=...) leaves such a gap. Without it, offline metrics can look better than what you'll see in production.",
         topic="ml-features", level=4,
         diagram="""train rows ....... May31 | gap 30d | test rows June...
 May31 label window: [Jun1 ---- Jun30]
                      ^ overlaps test without the gap"""),
     mcq("At serving time a request has city 'z', which training never saw. You encode with `pd.get_dummies(pd.Categorical(req['city'], categories=train_cats))`. What does the encoded row look like?",
-        ["All dummy columns are 0: the unseen value becomes NaN and gets no column, while the columns still match training",
-         "A new column city_z is added",
-         "It raises KeyError",
-         "The row is dropped"], 0,
-        "The categories list is fixed. What happens to a value outside it?",
+        ["All the training columns, each set to 0",
+         "All the training columns, plus a new one for z",
+         "All the training columns, each set to NaN",
+         "No row at all, because z raises a KeyError"], 0,
+        "The categories list is fixed. What does pd.Categorical store for a value outside it?",
         "pd.Categorical with explicit categories turns unknown values into NaN (code -1). get_dummies then emits exactly one column per training category, and the unseen row is all zeros. The schema stays identical to training, which is what the model needs. "
         "That's the pandas equivalent of OneHotEncoder(handle_unknown='ignore'). Save train_cats with the model and use them at both training and serving time.",
         code="import pandas as pd\ncats = [\"a\", \"b\", \"c\"]\nreq = pd.Series(pd.Categorical([\"b\", \"z\"], categories=cats))\nd = pd.get_dummies(req)\nprint(d.columns.tolist(), d.sum(axis=1).tolist())",
         topic="ml-features", level=3),
     mcq("What's wrong with `df['avg3'] = df.groupby('store')['sales'].transform(lambda s: s.rolling(3).mean())` as a feature for predicting `sales`?",
-        ["Each row's window includes that row's own sales, the label, so the feature leaks the target; shift(1) before rolling",
-         "transform can't be used with rolling",
-         "rolling(3) across stores mixes their data",
-         "Nothing; it's the standard approach"], 0,
-        "Does the window end before or at the current row?",
-        "Trailing windows include the current row by default, so 'average of the last 3 days' contains today's sales, the very value you're predicting. The model learns to read the answer off the feature. "
-        "The fix is s.shift(1).rolling(3).mean() inside the group. Rolling across stores isn't the problem here, since groupby already separates them. "
-        "A feature that correlates suspiciously well with the label is the usual sign of this bug.",
+        ["Each window includes the row's own sales, which is the label",
+         "Each window mixes the sales of several stores into one mean",
+         "Each window covers the next 2 rows as well as the current one",
+         "Each window is one row per store, so it can't be a column"], 0,
+        "Which three rows does rolling(3) use for today's row?",
+        "Trailing windows include the current row by default, so 'average of the last 3 days' contains today's sales, the very value you're predicting. The model learns to read the answer off the feature. The fix is s.shift(1).rolling(3).mean() inside the group. Mixing stores isn't the problem here, since groupby already separates them. A feature that correlates suspiciously well with the label is the usual sign of this bug.",
         topic="ml-features", level=3),
     tf("Out-of-fold target encoding (each fold's rows are encoded with category means computed on the OTHER folds) stops a row's own label from leaking into its feature.", True,
         "Is the row's own target ever part of the statistic it receives?",
@@ -1633,15 +2059,13 @@ May31 label window: [Jun1 ---- Jun30]
         topic="datetime", level=4,
         analogy="The same rule backend teams use: store UTC in the database and localise only in the UI."),
     mcq("You parse `['2024-01-01 10:00+05:30', '2024-01-01 10:00+00:00']` with `pd.to_datetime(...)` in pandas 2.2 and get an object Index, not a DatetimeIndex. Why, and what's the fix?",
-        ["A single datetime64 column can hold only one timezone, so mixed offsets fall back to objects (with a FutureWarning); pass utc=True to convert both to UTC",
-         "The strings are invalid; add errors='coerce'",
-         "to_datetime only accepts dates without times",
-         "You must call tz_localize first"], 0,
+        ["One datetime64 column holds one timezone; pass utc=True",
+         "One datetime64 column holds no timezone; strip the offsets",
+         "These strings are not valid dates; pass errors='coerce'",
+         "These strings have no seconds; pass format='ISO8601'"], 0,
         "What dtype would hold +05:30 and +00:00 at the same time?",
-        "datetime64[ns, tz] has one timezone per column. With two different fixed offsets pandas 2.2 can't pick one, so it returns plain Python datetime objects in an object Index and warns. pandas 3 raises instead. "
-        "utc=True converts each value to the same instant in UTC (04:30 and 10:00 here), giving a proper DatetimeIndex you can sort, resample and subtract. "
-        "Logs collected from servers in different regions hit this constantly.",
-        code="import pandas as pd\nt = pd.to_datetime([\"2024-01-01 10:00+05:30\", \"2024-01-01 10:00+00:00\"], utc=True)\nprint(type(t).__name__, t.hour.tolist())",
+        "datetime64[ns, tz] has one timezone per column. With two different fixed offsets pandas 2.2 can't pick one, so it returns plain Python datetime objects in an object Index and gives a FutureWarning. pandas 3 raises instead. utc=True converts each value to the same instant in UTC (04:30 and 10:00 here), giving a proper DatetimeIndex you can sort, resample and subtract. Stripping the offsets would make two different instants look equal. Logs collected from servers in different regions hit this constantly.",
+        code="import pandas as pd\nt = pd.to_datetime([\"2024-01-01 10:00+05:30\", \"2024-01-01 10:00+00:00\"])\nprint(type(t).__name__, t.dtype)",
         topic="datetime", level=4),
     out("import pandas as pd\ns = pd.Series(range(10), index=pd.date_range(\"2024-01-01\", periods=10, freq=\"D\"))\nr = s.resample(\"W\").sum()\nprint(str(r.index[0].date()), r.tolist())",
         ["2024-01-07 [21, 24]", "2024-01-01 [21, 24]", "2024-01-07 [28, 17]", "2024-01-01 [0, 45]"], 0,
@@ -1662,13 +2086,12 @@ May31 label window: [Jun1 ---- Jun30]
         "Note how far one outlier pulls the upper cap. Winsorising by quantiles is common, but on small groups the cap can be far from 'typical' data. Compute the caps on the training split and reuse them on test.",
         topic="missing", level=3),
     mcq("You cap outliers with `s.clip(s.quantile(0.01), s.quantile(0.99))` on the whole dataset, then split into train and test. What's the issue?",
-        ["The caps are statistics of the test rows too, so test information leaks into training; fit the caps on train and apply the same numbers to test and serving",
-         "clip can't take quantiles",
-         "It removes outlier rows, shrinking the dataset",
-         "There is no issue, because clipping isn't learning"], 0,
+        ["The caps were computed with test rows included",
+         "The caps should be computed on each set separately",
+         "The caps drop 2% of the rows, so the sets shrink",
+         "The caps turn the outliers into missing values"], 0,
         "Is a quantile something learned from data?",
-        "Any number computed from data (mean, std, quantile caps, bin edges) is a fitted parameter. Computing it on all rows lets the test distribution shape the training features. The leak is small on big i.i.d. data, but it's still wrong and can be large for time series, where the future's extremes set today's caps. "
-        "Treat caps like a scaler: fit on train, save lo/hi, and apply them unchanged at serving time.",
+        "Any number computed from data (mean, std, quantile caps, bin edges) is a fitted parameter. Computing it on all rows lets the test distribution shape the training features. The leak is small on big i.i.d. data, but it's still wrong and can be large for time series, where the future's extremes set today's caps. Treat caps like a scaler: fit on train, save lo/hi, and apply the same numbers to test and serving. clip changes extreme values to the cap; it doesn't drop rows or create NaN.",
         topic="ml-prep", level=4,
         analogy="Like setting an API's rate-limit thresholds from last month's traffic, not from the traffic you're about to test against."),
     tf("`s.value_counts(normalize=True)` divides by the number of non-missing values, so with `dropna=False` the same categories get smaller shares.", True,
@@ -1678,11 +2101,11 @@ May31 label window: [Jun1 ---- Jun30]
         code="import pandas as pd\ns = pd.Series([\"a\", \"a\", None, \"b\"])\nprint(s.value_counts(normalize=True).round(2).tolist(), s.value_counts(normalize=True, dropna=False).round(2).tolist())",
         topic="duplicates", level=3),
     mcq("A sensor table stacks several devices. Missing readings are filled with `df['v'].ffill()`. Why is `df.groupby('device')['v'].ffill()` usually what you want?",
-        ["A plain ffill carries device A's last reading into device B's first missing rows; groupby restarts the fill at each device",
-         "groupby().ffill() is faster but gives the same result",
-         "A plain ffill also fills backwards",
-         "groupby().ffill() fills with the group mean"], 0,
-        "Picture device B's first reading missing, right after device A's rows.",
+        ["A plain ffill carries device A's last reading into device B",
+         "A plain ffill fills backwards when the first reading is missing",
+         "A plain ffill uses the mean of all devices for each gap",
+         "A plain ffill stops at the first gap and leaves the others"], 0,
+        "Does a plain ffill ever look at the device column?",
         "ffill copies the previous ROW's value, whatever entity it belongs to. On a stacked table that leaks one device's (or user's, or patient's) data into another's. groupby('device').ffill() keeps fills within each device, and a device whose first reading is missing stays NaN, which is honest. "
         "Sort by (device, time) first, and consider limit= so a device that went offline for a week isn't 'filled' with stale values.",
         code="import pandas as pd\nimport numpy as np\ndf = pd.DataFrame({\"device\": [\"A\", \"A\", \"B\", \"B\"], \"v\": [1.0, np.nan, np.nan, 4.0]})\nprint(df[\"v\"].ffill().tolist(), df.groupby(\"device\")[\"v\"].ffill().tolist())",
@@ -1712,18 +2135,17 @@ May31 label window: [Jun1 ---- Jun30]
         topic="groupby", level=1),
     mcq("You have `jan` and `feb` DataFrames with the same columns (one row per order). Which line stacks them into one table of all orders?",
         ["pd.concat([jan, feb], ignore_index=True)",
-         "jan.merge(feb)",
-         "jan.append(feb)",
-         "jan.join(feb)"], 0,
+         "pd.concat([jan, feb], axis=1)",
+         "jan.append(feb, ignore_index=True)",
+         "pd.merge(jan, feb, on='order_id')"], 0,
         "Stacking rows is a UNION, not a JOIN.",
-        "pd.concat puts feb's rows under jan's; ignore_index=True renumbers them 0..n-1. merge and join match rows by key (a JOIN), which is the wrong operation here. "
-        "DataFrame.append was removed in pandas 2.0, so old tutorials that use it raise AttributeError.",
+        "pd.concat puts feb's rows under jan's; ignore_index=True renumbers them 0..n-1. axis=1 would glue the tables side by side, and merge matches rows by key (a JOIN), which is the wrong operation here. DataFrame.append was removed in pandas 2.0, so old tutorials that use it raise AttributeError.",
         topic="concat", level=1),
     mcq("Your `order_date` column holds strings like '2024-03-15' (dtype object). What must you do before `df['order_date'].dt.month` works?",
-        ["Convert it: df['order_date'] = pd.to_datetime(df['order_date'])",
-         "Nothing, .dt works on any text column",
-         "Call df['order_date'].astype(str) first",
-         "Use df['order_date'].str.month instead"], 0,
+        ["df['order_date'] = pd.to_datetime(df['order_date'])",
+         "df['order_date'] = df['order_date'].astype(str)",
+         "df['order_date'] = df['order_date'].str.strip()",
+         "df['order_date'] = df['order_date'].astype('category')"], 0,
         ".dt is only available on one kind of dtype.",
         "The .dt accessor exists only on datetime64 (and timedelta) columns; on strings it raises AttributeError. pd.to_datetime parses the text into real timestamps, and then .dt.month, .dt.day_name() and date arithmetic all work. "
         "Pass format='%Y-%m-%d' when you know it: it's faster and fails loudly on rows that don't fit.",
@@ -1733,18 +2155,17 @@ May31 label window: [Jun1 ---- Jun30]
          "df.isna().sum()",
          "df.count() / df.shape[1]",
          "df.notna().sum() / len(df)"], 0,
-        "The mean of a True/False column is the share of Trues.",
+        "You want a share, not a count. What is True worth as a number?",
         "isna() gives a bool frame; the mean of bools is the fraction True, per column. isna().sum() gives counts, not fractions. df.notna().sum()/len(df) is the fraction PRESENT, the opposite. df.count()/df.shape[1] divides by the number of columns, which is meaningless. "
         "A missing-rate report like this decides which columns you drop, impute or flag.",
         topic="missing", level=2),
     mcq("An `age` column holds whole numbers, but after loading its dtype is float64. What is the most likely reason?",
-        ["At least one age is missing: NaN is a float, so the whole int column becomes float64",
-         "pandas always stores numbers as float64",
-         "Some ages are written as text like 'thirty'",
-         "read_csv converts any column with more than 1,000 rows to float"], 0,
-        "What dtype does NaN itself have?",
-        "Classic NumPy int64 has no 'missing' value, so one NaN forces the column to float64. Text like 'thirty' would make it object, not float. "
-        "If you need integers with gaps, use the nullable dtype: df['age'].astype('Int64') (capital I) keeps ints and shows <NA>.",
+        ["At least one age is missing",
+         "At least one age is written as text",
+         "At least one age is above 100",
+         "At least one age is a negative number"], 0,
+        "Which of these can't be stored in a NumPy int64 column?",
+        "NaN is a float, and classic NumPy int64 has no 'missing' value, so one NaN forces the whole column to float64. Text like 'thirty' would make it object, not float. If you need integers with gaps, use the nullable dtype: df['age'].astype('Int64') (capital I) keeps ints and shows <NA>.",
         topic="types", level=2),
     tf("In pandas 2, `s.str.replace('.', '')` treats '.' as a regex that matches any character, so it deletes every character.", False,
         "What is the default for regex= in str.replace in pandas 2?",
@@ -1752,19 +2173,19 @@ May31 label window: [Jun1 ---- Jun30]
         "Passing regex= explicitly in both calls makes the code readable and safe across versions.",
         topic="strings", level=2),
     mcq("What is the difference between `df.groupby('city')['sales'].sum()` and `df.groupby('city')[['sales']].sum()`?",
-        ["The first returns a Series, the second a one-column DataFrame; values are the same",
-         "The second sums every column, not just sales",
-         "The first drops cities with zero sales",
-         "There is no difference, both return a DataFrame"], 0,
-        "Single brackets pick one column; double brackets pick a list of columns.",
+        ["The first returns a Series, the second a one-column DataFrame",
+         "The first returns a one-column DataFrame, the second a Series",
+         "The first sums only sales, the second sums every column",
+         "The first gives one row per city, the second one row in total"], 0,
+        "What type does df['sales'] have, and what about df[['sales']]?",
         "['sales'] selects one column, so the result is a Series indexed by city. [['sales']] selects a list of columns, so the result keeps the DataFrame shape with a 'sales' column. The numbers are identical. "
         "It matters downstream: a Series has no .columns, so code that expects a DataFrame (to_csv headers, merge on a named column) behaves differently.",
         topic="groupby", level=2),
     mcq("A dashboard needs ONE row per region with its total revenue. Should you use `agg` or `transform`?",
-        ["agg: df.groupby('region')['revenue'].agg('sum') returns one row per region",
-         "transform: df.groupby('region')['revenue'].transform('sum') returns one row per region",
-         "transform, because agg can't compute sums",
-         "Either one, they return the same shape"], 0,
+        ["agg: it returns one row per group",
+         "transform: it returns one row per group",
+         "transform: it can sum, while agg can't",
+         "Either: both return the same shape"], 0,
         "Count the rows you want in the output.",
         "agg reduces each group to one value (GROUP BY), so you get one row per region. transform broadcasts the group's total back onto every ORIGINAL row (a window function, SUM() OVER (PARTITION BY region)); it's the right tool for a per-row column like 'share of region total', not for a summary table. "
         "Rule of thumb: summary table -> agg; new column on the same rows -> transform.",
@@ -1793,12 +2214,11 @@ cust  name       cust  amt        cust name amt
         topic="merge", level=2),
     mcq("You melted a wide table (`id`, `q1`, `q2`) into long rows (`id`, `variable`, `value`). Which call turns it back into one column per quarter?",
         ["long.pivot(index='id', columns='variable', values='value')",
-         "long.melt(id_vars='id')",
-         "long.stack()",
-         "long.groupby('id').sum()"], 0,
-        "melt goes wide -> long; what goes long -> wide?",
-        "pivot is the inverse of melt: index= becomes the rows, columns= becomes the new column headers and values= fills the cells. Melting again makes it even longer, and groupby().sum() would add q1 and q2 together. "
-        "If any (id, variable) pair appears twice, pivot raises; then use pivot_table with an explicit aggfunc.",
+         "long.pivot(index='variable', columns='id', values='value')",
+         "long.pivot(index='id', columns='value', values='variable')",
+         "long.groupby('id')['value'].sum().reset_index()"], 0,
+        "Which column holds the names of the new headers, and which holds the cell contents?",
+        "pivot is the inverse of melt: index= becomes the rows, columns= becomes the new column headers and values= fills the cells. Swapping index and columns gives one column per id, and groupby().sum() would add q1 and q2 together. If any (id, variable) pair appears twice, pivot raises; then use pivot_table with an explicit aggfunc.",
         topic="reshape", level=2),
     fill("Complete to name the bins instead of showing intervals: `pd.cut(ages, bins=[0, 18, 60, 100], ____=['kid', 'adult', 'senior'])`.",
         "labels",
@@ -1829,13 +2249,12 @@ cust  name       cust  amt        cust name amt
         "Convert it explicitly: df.replace([np.inf, -np.inf], np.nan), then handle it like any other missing value.",
         topic="missing", level=3),
     mcq("Before imputing `income` with the training median, a teammate adds `df['income_missing'] = df['income'].isna()`. Why is that often a good idea?",
-        ["Missingness can carry signal (people who skip the income field may behave differently), and the flag keeps that after imputation hides it",
-         "The flag makes the imputation itself more accurate",
-         "Models refuse to train on imputed columns without a flag",
-         "It's needed so that dropna() still works later"], 0,
+        ["Whether income was missing may itself help to predict",
+         "Whether income was missing makes the median more exact",
+         "Whether income was missing is needed to undo the filling",
+         "Whether income was missing decides which rows to drop"], 0,
         "After filling with the median, can the model still tell which rows were missing?",
-        "Data is often not missing at random: a blank income field can correlate with the target. Once you fill the gap with the median, that information is gone unless you keep a 0/1 indicator. The flag doesn't change the filled values; it adds a feature. "
-        "scikit-learn has this built in: SimpleImputer(add_indicator=True).",
+        "Data is often not missing at random: people who leave the income field blank may behave differently, so the blank can correlate with the target. Once you fill the gap with the median, that information is gone unless you keep a 0/1 indicator. The flag doesn't change the filled values; it adds a feature. scikit-learn has this built in: SimpleImputer(add_indicator=True).",
         analogy="Like logging 'field not provided' in an API request instead of silently defaulting it: the absence itself can be the interesting event.",
         topic="missing", level=3),
     tf("With the nullable dtypes ('Int64', 'boolean', 'string'), missing values are `pd.NA`, and `pd.NA == pd.NA` returns True.", False,
@@ -1845,7 +2264,7 @@ cust  name       cust  amt        cust name amt
         topic="types", level=3),
     mcq("You want a flat result table with columns `total_sales` and `avg_qty` per store. Which groupby call gives flat, named columns (no MultiIndex)?",
         ["df.groupby('store').agg(total_sales=('sales', 'sum'), avg_qty=('qty', 'mean'))",
-         "df.groupby('store').agg({'sales': ['sum'], 'qty': ['mean']})",
+         "df.groupby('store')[['sales', 'qty']].agg({'sales': ['sum'], 'qty': ['mean']})",
          "df.groupby('store')[['sales', 'qty']].agg(['sum', 'mean'])",
          "df.groupby('store').agg('sum', 'mean')"], 0,
         "Which syntax lets you choose the output column names?",
@@ -1853,10 +2272,10 @@ cust  name       cust  amt        cust name amt
         "It reads like SELECT SUM(sales) AS total_sales, AVG(qty) AS avg_qty.",
         topic="groupby", level=3),
     mcq("`df['g_mean'] = df.groupby('g')['v'].transform('mean')` where some rows have g = NaN. What do those rows get?",
-        ["NaN: groupby drops NaN keys by default, so those rows belong to no group",
-         "The mean of all the NaN-key rows, as their own group",
-         "The overall mean of v",
-         "A KeyError, because NaN can't be a group key"], 0,
+        ["NaN: they belong to no group",
+         "The mean of v over all the NaN-key rows",
+         "The mean of v over the whole table",
+         "A KeyError: NaN can't be a group key"], 0,
         "What is the default of groupby's dropna=?",
         "With dropna=True (the default), rows with a missing key are left out of every group; transform still returns one value per original row, so those rows get NaN. Pass dropna=False to make NaN its own group. "
         "If you then fillna with this column, rows with a missing category stay unfilled, which is often the bug behind 'why are there still NaNs after group-wise imputation?'.",
@@ -1867,13 +2286,12 @@ NaN   2   (none)    NaN   <- no group
 a     3   a         2.0""",
         topic="groupby-advanced", level=3),
     mcq("Sales rows exist only for days a store sold something. You need a row for EVERY (store, day) pair, with 0 where nothing sold. Which approach works?",
-        ["stores.merge(days, how='cross'), then left-merge the sales onto that grid and fillna(0)",
-         "sales.merge(stores, on='store', how='inner')",
-         "pd.concat([stores, days], axis=1)",
-         "sales.drop_duplicates(['store', 'day'])"], 0,
-        "First build the full grid of keys, then attach the facts.",
-        "how='cross' is a CROSS JOIN: every store paired with every day (3 stores x 30 days = 90 rows). Left-merging the sales onto it keeps every pair, and the unmatched ones get NaN, which you fill with 0. An inner merge keeps only pairs that already exist, so the zero days stay invisible. "
-        "This matters for ML: a rolling 'average daily sales' without the zero days is biased upwards.",
+        ["stores.merge(days, how='cross'), then left-merge sales and fillna(0)",
+         "pd.concat([stores, days], axis=1), then left-merge sales and fillna(0)",
+         "sales.merge(stores, on='store', how='inner'), then fillna(0)",
+         "sales.merge(days, on='day', how='right'), then fillna(0)"], 0,
+        "With 3 stores and 30 days, how many rows should the result have?",
+        "how='cross' is a CROSS JOIN: every store paired with every day (3 stores x 30 days = 90 rows). Left-merging the sales onto it keeps every pair, and the unmatched ones get NaN, which you fill with 0. An inner merge keeps only pairs that already exist, and a right merge on day adds a day only when no store at all sold on it, so most zero days stay invisible. concat(axis=1) just puts the two lists side by side. This matters for ML: a rolling 'average daily sales' without the zero days is biased upwards.",
         diagram="""
 stores x days (cross)   + left merge sales   fillna(0)
 A  d1                   A  d1  5             A  d1  5
@@ -1887,13 +2305,12 @@ B  d2                   B  d2  7             B  d2  7""",
         "It's the column-level equivalent of UNION over the common fields; use it when files from different sources have a few extra columns you don't want.",
         topic="concat", level=3),
     mcq("`pd.pivot_table(df, index='store', columns='month', values='qty', aggfunc='sum')` shows NaN for (store B, Mar). Why, and what's the usual fix?",
-        ["No rows exist for B in March; if 'no rows' means zero sales, pass fill_value=0",
-         "B's March qty values were all NaN; use dropna=False",
-         "pivot_table averages instead of summing; use aggfunc='mean'",
-         "A bug: pivot_table always fills missing cells with 0"], 0,
-        "What would the sum of zero rows look like in a pivot cell?",
-        "pivot_table builds the grid from all index x column values seen, so any combination with no rows becomes NaN. If absence really means zero (no sales), fill_value=0 fills those cells. If absence means 'unknown' (sensor offline), keep the NaN, because 0 would be a lie. "
-        "Decide this per business meaning, not per habit.",
+        ["B has no rows for March; pass fill_value=0 if that means no sales",
+         "B has only NaN quantities in March; pass dropna=False to sum them",
+         "B has several rows for March; pass aggfunc='mean' to combine them",
+         "B has sales that sum to zero in March; pass margins=True to show them"], 0,
+        "Which input rows would feed the cell (B, Mar)?",
+        "pivot_table builds the grid from all index x column values seen, so any combination with no rows becomes NaN. (Rows that exist but hold only NaN would sum to 0, not NaN.) If absence really means zero (no sales), fill_value=0 fills those cells. If absence means 'unknown' (sensor offline), keep the NaN, because 0 would be a lie. Decide this per business meaning, not per habit.",
         topic="reshape", level=3),
     tf("With `pd.cut(ages, bins=[0, 18, 60], right=False)`, an 18-year-old falls in the bin [18, 60).", True,
         "right=False flips which edge is included.",
@@ -1901,11 +2318,11 @@ B  d2                   B  d2  7             B  d2  7""",
         "Edge values like 18, 60 or a price of exactly 100 are common in real data, so pick the convention that matches the business rule ('18 and over').",
         topic="binning", level=3),
     mcq("`t = pd.Timestamp('2024-03-30 12:00', tz='Europe/Berlin')`. Clocks jump forward that night. What are `t + pd.Timedelta(days=1)` and `t + pd.DateOffset(days=1)`?",
-        ["13:00 and 12:00 on 31 March: Timedelta adds exactly 24 hours, DateOffset adds one calendar day",
-         "Both 12:00 on 31 March",
-         "Both 13:00 on 31 March",
-         "12:00 and 13:00: DateOffset adds 24 hours, Timedelta adds one calendar day"], 0,
-        "One is absolute elapsed time, the other follows the wall clock.",
+        ["13:00 and 12:00: only Timedelta adds exactly 24 hours",
+         "12:00 and 13:00: only DateOffset adds exactly 24 hours",
+         "12:00 and 12:00: both keep the local time of day",
+         "13:00 and 13:00: both add exactly 24 hours"], 0,
+        "The day with the clock change is only 23 hours long.",
         "Timedelta is a fixed duration: 24 real hours later, and because the night was only 23 hours long, the wall clock shows 13:00. DateOffset(days=1) means 'same local time tomorrow', 12:00. "
         "For 'one day later' in business logic (send at 9 am tomorrow) use DateOffset; for elapsed durations (24-hour SLA) use Timedelta.",
         diagram="""
@@ -1921,36 +2338,33 @@ B  d2                   B  d2  7             B  d2  7""",
         "SQL analogy: ROWS BETWEEN ... PRECEDING AND 1 PRECEDING instead of AND CURRENT ROW.",
         topic="windows", level=3),
     mcq("For a churn model trained on 2023 events, a teammate adds `df['user_total_spend'] = df.groupby('user')['amount'].transform('sum')` over the whole events table (2023 and 2024). What's wrong?",
-        ["Each 2023 row sees spending that happens later (including 2024), so the feature leaks the future; use a cumulative sum of PAST rows instead",
-         "transform('sum') returns one row per user, so the column misaligns",
-         "Nothing; totals per user are a standard, safe feature",
-         "It should use agg('sum') so the result is smaller"], 0,
-        "At the time of a 2023 event, could you have known the user's 2024 spending?",
-        "A whole-history total includes rows after the prediction time, so users who will keep buying get high totals and the model learns 'high total = not churned' from information it won't have when serving. Build point-in-time features: sort by (user, ts) and use groupby('user')['amount'].cumsum() minus the current amount, or shift(1) then cumsum. "
-        "This is the 'works great offline, fails in production' bug interviewers love.",
+        ["Each row's total includes spending that came after it",
+         "Each row's total is misaligned, since transform sorts by user",
+         "Each row's total leaves out the current purchase",
+         "Each row's total is repeated, so agg should be used"], 0,
+        "What would this column hold if you computed it live, at the moment of the event?",
+        "A whole-history total includes rows after the prediction time (here even 2024), so users who will keep buying get high totals and the model learns 'high total = not churned' from information it won't have when serving. Build point-in-time features: sort by (user, ts) and use groupby('user')['amount'].cumsum() minus the current amount. This is the 'works great offline, fails in production' bug interviewers love.",
         diagram="""
 user A:  t1 ---- t2 ---- t3 | ---- t4 (2024)
 feature at t2 must see:  t1      (past only)
 whole-history sum sees:  t1 t2 t3 t4   <- future""",
         topic="ml-features", level=3),
     mcq("A 5-million-row `city` column holds only 40 distinct strings and uses about 300 MB. What does `df['city'] = df['city'].astype('category')` do?",
-        ["Stores the 40 strings once plus a small integer code per row, cutting memory sharply and speeding up groupby on that column",
-         "Sorts the column alphabetically to save space",
-         "Compresses each string with gzip, so every read is slower",
-         "Converts the strings to one-hot columns"], 0,
-        "Think of a lookup table of unique values plus a pointer per row.",
-        "A categorical keeps a small array of categories and an int8/int16 code per row, so 5M Python string objects become 5M small integers (on a toy test, 300k repeated city names went from about 16 MB to 0.3 MB). groupby and value_counts work on the codes, so they get faster too. "
-        "It only pays off when the number of distinct values is small compared to the row count; for unique IDs it's worse. Remember observed=True when grouping by it.",
+        ["Stores each string once, plus a small integer code per row",
+         "Stores each string compressed, and unpacks it on every read",
+         "Stores one 0/1 column per string, and drops the original",
+         "Stores the rows sorted by string, so that repeats are skipped"], 0,
+        "How would you store 5 million values if only 40 different ones exist?",
+        "A categorical keeps a small array of categories and an int8/int16 code per row, so 5M Python string objects become 5M small integers and memory drops sharply. groupby and value_counts work on the codes, so they get faster too. It only pays off when the number of distinct values is small compared to the row count; for unique IDs it's worse. Remember observed=True when grouping by it.",
         analogy="Like a foreign key to a lookup table (or a database enum): store 'city_id = 3' per row, not the full name.",
         topic="ml-prep", level=3),
     mcq("Each click event needs the user's latest profile snapshot taken AT OR BEFORE the click. You use `pd.merge_asof(clicks, snapshots, on='ts', by='user')`. Which statement is right?",
-        ["The default direction='backward' picks the last snapshot with ts <= click ts, so no future data leaks in; both frames must be sorted by ts",
-         "merge_asof picks the nearest snapshot in either direction by default",
-         "merge_asof works on unsorted data as long as by= is given",
-         "direction='forward' is the leak-free choice because it uses the next snapshot"], 0,
+        ["By default it takes the last snapshot at or before the click",
+         "By default it takes the nearest snapshot on either side",
+         "By default it takes the first snapshot at or after the click",
+         "By default it takes all snapshots at or before the click"], 0,
         "As-of = 'as known at that moment'.",
-        "merge_asof is a point-in-time join: for each left row it takes the last right row whose key is <= the left key (direction='backward', the default). 'forward' and 'nearest' can pick a snapshot from after the click, which is future leakage. Both inputs must be sorted on the on= key, or it raises ValueError ('keys must be sorted'). "
-        "Pass allow_exact_matches=False if a snapshot written at the same timestamp might already include the click's outcome.",
+        "merge_asof is a point-in-time join: for each left row it takes the last right row whose key is <= the left key (direction='backward', the default), so no future data leaks in. 'forward' and 'nearest' can pick a snapshot from after the click, which is future leakage. Both inputs must be sorted on the on= key, or it raises ValueError ('keys must be sorted'). Pass allow_exact_matches=False if a snapshot written at the same timestamp might already include the click's outcome.",
         diagram="""
 snapshots:  s1(t=1)        s2(t=5)        s3(t=9)
 clicks:            c(t=4)         c(t=7)
@@ -1958,13 +2372,12 @@ backward:   c@4 -> s1        c@7 -> s2   (past only)
 forward:    c@4 -> s2        c@7 -> s3   (future!)""",
         topic="merge", level=4),
     mcq("With scikit-learn 1.6's `TargetEncoder`, why does `enc.fit_transform(X_train, y_train)` give DIFFERENT training values than `enc.fit(X_train, y_train).transform(X_train)`?",
-        ["fit_transform uses internal cross-fitting (cv=5): each row is encoded with category means learned from the other folds, so its own label never enters its feature",
-         "fit_transform adds random noise for regularisation",
-         "transform ignores the smoothing parameter",
-         "It's a bug; the two should always be identical"], 0,
+        ["fit_transform encodes each row with means from the other folds",
+         "fit_transform adds random noise to each category's mean",
+         "fit_transform encodes each row without smoothing its mean",
+         "fit_transform learns its means from a sample of the rows"], 0,
         "What would a row's encoding contain if it were computed from data including its own label?",
-        "fit().transform() on the training rows encodes each row with means that include its OWN target, which leaks the label and lets the model overfit rare categories. fit_transform does out-of-fold encoding for the training set, while the stored full-train means (smoothed towards the global mean) are used by transform on validation, test and serving data. "
-        "So always call fit_transform on train and transform on everything else; calling fit(...).transform(train) quietly brings the leak back.",
+        "fit().transform() on the training rows encodes each row with means that include its OWN target, which leaks the label and lets the model overfit rare categories. fit_transform uses internal cross-fitting (cv=5): each row gets means learned without its own fold, so its label never enters its feature. The stored full-train means (smoothed towards the global mean) are used by transform on validation, test and serving data. So always call fit_transform on train and transform on everything else; calling fit(...).transform(train) quietly brings the leak back.",
         diagram="""
 train folds: [F1][F2][F3][F4][F5]
 rows in F1 encoded with means from F2..F5
@@ -1978,13 +2391,12 @@ test rows encoded with means from ALL train""",
         "Use a gap at least as long as the label horizon (for 'churn in the next 30 days', 30 days of rows), otherwise the last training labels overlap the test period and the validation score is too optimistic.",
         topic="ml-features", level=4),
     mcq("You fit quartile edges on train with `_, edges = pd.qcut(train['income'], 4, retbins=True)`, then apply `pd.cut(test['income'], edges)`. Some test rows come back NaN. Why, and what's the fix?",
-        ["Test values below the train minimum or above the train maximum fall outside the edges; set edges[0] = -np.inf and edges[-1] = np.inf",
-         "pd.cut can't reuse edges from qcut; call pd.qcut(test['income'], 4) instead",
-         "Test income has NaN values only; there's nothing to fix",
-         "The edges must be sorted descending for pd.cut"], 0,
-        "The outer edges are the train min and max.",
-        "qcut's outer edges are the training min and max, so a test value outside that range belongs to no bin and becomes NaN. Opening the outer edges to -inf and +inf keeps the train-fitted inner cut points and catches every value. "
-        "Re-running qcut on test is the leakage bug: test would get its own quartiles and bin 3 would mean different incomes in train and test.",
+        ["They lie outside the train range; make the outer edges -inf and inf",
+         "They lie exactly on an inner edge; pass right=False to pd.cut",
+         "They need quartiles of their own; call pd.qcut on the test set",
+         "They need the edges as integers; round the edges before pd.cut"], 0,
+        "Where do the first and the last number in edges come from?",
+        "qcut's outer edges are the training min and max, so a test value below or above them belongs to no bin and becomes NaN. Setting edges[0] = -np.inf and edges[-1] = np.inf keeps the train-fitted inner cut points and catches every value. A value on an inner edge does get a bin. Re-running qcut on test is the leakage bug: test would get its own quartiles and bin 3 would mean different incomes in train and test. With the original edges, even a test value equal to the training minimum gets NaN, because pd.cut leaves the lowest edge out unless you pass include_lowest=True.",
         diagram="""
 train edges:  min      q1     q2     q3      max
                |------|------|------|-------|
@@ -1992,48 +2404,47 @@ test value: x (below min)            y (above max) -> NaN
 fixed:      -inf ----|------|------|------ +inf""",
         topic="binning", level=4),
     mcq("A log stores local Berlin times without a timezone. `pd.Series(times).dt.tz_localize('Europe/Berlin')` raises on '2024-03-31 02:30'. Why?",
-        ["That wall-clock time never happened: clocks jumped from 02:00 to 03:00, so it raises NonExistentTimeError (pass nonexistent= or store UTC)",
-         "tz_localize only accepts UTC",
-         "The string wasn't parsed as a datetime",
-         "02:30 happened twice that night, so it's ambiguous"], 0,
+        ["That local time was skipped when the clocks went forward",
+         "That local time came twice when the clocks went back",
+         "That local time has no seconds, so it can't be parsed",
+         "That local time must be converted to UTC before localizing"], 0,
         "What happens to the clock on the last Sunday of March in Europe?",
-        "On the spring-forward night the local hour 02:00-03:00 is skipped, so 02:30 doesn't exist and tz_localize raises NonExistentTimeError. In October 02:30 happens twice, which raises AmbiguousTimeError instead (the tempting wrong answer). Options: nonexistent='shift_forward', ambiguous='infer' or 'NaT'. "
-        "The real fix is upstream: have services log UTC (or an offset), and convert to local time only for display.",
+        "On the spring-forward night the clocks jump from 02:00 to 03:00, so 02:30 doesn't exist and tz_localize raises NonExistentTimeError. In October 02:30 happens twice, which raises AmbiguousTimeError instead (the tempting wrong answer). Options: nonexistent='shift_forward', ambiguous='infer' or 'NaT'. The real fix is upstream: have services log UTC (or an offset), and convert to local time only for display.",
         topic="datetime", level=4),
     mcq("`df['r'] = df.groupby('user')['v'].rolling(3, min_periods=1).mean()` raises TypeError ('incompatible index'). What's going on?",
-        ["groupby().rolling() returns a Series indexed by (user, original index), which doesn't match df's index; drop the user level with reset_index(level=0, drop=True) or use transform",
-         "rolling can't be used after groupby",
-         "min_periods must equal the window size inside a groupby",
-         "The result has fewer rows than df because the first rows are NaN"], 0,
+        ["The result is indexed by (user, row), not by df's plain index",
+         "The result is one row per user, not one row per row of df",
+         "The result has lost its first rows, which would have been NaN",
+         "The result is a DataFrame, which can't become a single column"], 0,
         "Print the index of the rolling result.",
         "groupby().rolling() prepends the group key as an extra index level, so the result's MultiIndex (user, row) can't be aligned onto df's plain index. Either .reset_index(level=0, drop=True) before assigning (alignment then works on the original row labels), or use groupby('user')['v'].transform(lambda s: s.rolling(3, min_periods=1).mean()), which returns df's index directly. "
         "Assigning via .values instead 'works' but silently misaligns rows when df isn't sorted by user, which is a far worse bug.",
         analogy="Like a SQL window query that returns (user_id, row_id, value): you join it back on row_id, not by position.",
         topic="windows", level=4),
     mcq("A `country_code` column loaded with `pd.read_csv` shows NaN for every Namibia row, even though the file contains 'NA'. What happened?",
-        ["read_csv's default na_values include 'NA' (and 'null', 'None', 'n/a', ''), so the string became NaN; pass keep_default_na=False and list your own na_values",
-         "The column was too long for read_csv",
-         "'NA' isn't valid UTF-8",
-         "read_csv drops strings shorter than 3 characters"], 0,
-        "Which strings does read_csv treat as missing out of the box?",
+        ["read_csv reads 'NA' as missing by default",
+         "read_csv reads 2-letter strings as missing",
+         "read_csv reads unknown codes as missing",
+         "read_csv reads words in capitals as missing"], 0,
+        "Which strings does read_csv treat specially out of the box?",
         "read_csv converts a built-in list of tokens to NaN by default: '', 'NA', 'N/A', 'n/a', 'NULL', 'null', 'None', 'nan' and more. That's handy for messy exports but destroys real values like Namibia's ISO code or a product named 'None'. keep_default_na=False plus na_values=[''] (or a per-column dict) gives you control. "
         "Note the contrast: in a Series you build yourself, the string 'n/a' is NOT missing; only read_csv converts it.",
         analogy="Like a JSON parser that maps the string \"null\" to null: convenient until a user is really called Null.",
         topic="missing", level=4),
     mcq("In `for _, row in df.iterrows(): ids.append(row['user_id'])`, the int `user_id` values come out as 1.0, 2.0... because df also has a float column. Why?",
-        ["iterrows builds each row as one Series, and a Series has a single dtype, so int and float values are upcast to float64",
-         "user_id was stored as float in the DataFrame all along",
-         "Python's append converts ints to floats",
-         "iterrows always returns strings that look like floats"], 0,
-        "A row of mixed types has to fit in one Series.",
+        ["Each row becomes one Series, which has a single dtype",
+         "Each row becomes a dict, which turns numbers into floats",
+         "Each append turns the value into a Python float",
+         "Each int column is stored as float once df has a float column"], 0,
+        "What type of object is row?",
         "Each row from iterrows is a Series, and a Series needs a common dtype, so ints next to floats become float64 (next to strings, everything becomes object). Large IDs can even lose precision above 2**53. itertuples keeps each column's type and is much faster. "
         "Best of all, avoid the loop: ids = df['user_id'].tolist() or a vectorised column expression.",
         topic="ml-prep", level=4),
     mcq("A date column mixes '2024-01-05' and '05/02/2024'. `pd.to_datetime(s, format='mixed')` parses without error. Why is that risky?",
-        ["The format is inferred per element, so ambiguous strings like '05/02/2024' are silently read month-first (2 May), and nothing warns you that rows used different rules",
-         "format='mixed' turns every unparseable value into NaT",
-         "It parses all dates as UTC",
-         "It always reads day-first, so '05/02/2024' becomes 5 February"], 0,
+        ["Ambiguous dates are read month-first without a warning",
+         "Ambiguous dates are read day-first without a warning",
+         "Ambiguous dates are turned into NaT without a warning",
+         "Ambiguous dates are moved to UTC without a warning"], 0,
         "When every row may follow its own rule, who decides day vs month?",
         "format='mixed' tells pandas to guess each element separately: flexible, slower, and silent about ambiguity. '05/02/2024' is read month-first unless you also pass dayfirst=True, and a file that mixes US and EU styles comes out half wrong with no error. "
         "Safer: find out which source produced which style, parse each group with an explicit format=, and check the min/max dates and the share of NaT afterwards.",
@@ -2042,21 +2453,18 @@ fixed:      -inf ----|------|------|------ +inf""",
     mcq("A customers table has blanks in `email` and in other columns too. You want only the rows that HAVE an email, without dropping rows just because some other column is empty. Which line?",
         ["df = df.dropna(subset=['email'])",
          "df = df.dropna()",
-         "df = df.fillna('')",
+         "df = df.dropna(axis='columns')",
          "df = df['email'].dropna()"], 0,
-        "Limit which column the missing-check looks at.",
-        "subset= tells dropna to look only at email, so a blank phone number doesn't cost you the row. Plain dropna() drops a row if ANY column is missing, which on wide real-world tables can delete most of the data. "
-        "fillna('') hides the gaps instead of removing them, and df['email'].dropna() returns just the email column (a Series), throwing the other columns away. "
-        "Print len(df) before and after every dropna in a pipeline; a silent 60% row loss is a common way to get a biased training set.",
+        "Which line keeps a row that has an email but no phone number, with all its columns?",
+        "subset= tells dropna to look only at email, so a blank phone number doesn't cost you the row. Plain dropna() drops a row if ANY column is missing, which on wide real-world tables can delete most of the data. axis='columns' drops whole columns that have a gap, email included, and df['email'].dropna() returns just the email column (a Series), throwing the other columns away. Print len(df) before and after every dropna in a pipeline; a silent 60% row loss is a common way to get a biased training set.",
         topic="missing", level=1),
     mcq("Which call tells you how many times each country appears in `df['country']`?",
         ["df['country'].value_counts()",
-         "df['country'].unique()",
+         "df['country'].drop_duplicates()",
          "df['country'].nunique()",
          "df['country'].count()"], 0,
         "You want one number PER country.",
-        "value_counts() returns each distinct value with its count, most frequent first. unique() lists the distinct values without counts, nunique() gives only HOW MANY distinct values there are (one number), and count() gives the number of non-missing cells in the whole column. "
-        "value_counts is usually the first thing you run on a category column: it exposes typos ('India' vs 'india'), placeholder values ('unknown') and class imbalance.",
+        "value_counts() returns each distinct value with its count, most frequent first. drop_duplicates() keeps the first copy of each value without counts, nunique() gives only HOW MANY distinct values there are (one number), and count() gives the number of non-missing cells in the whole column. value_counts is usually the first thing you run on a category column: it exposes typos ('India' vs 'india'), placeholder values ('unknown') and class imbalance.",
         topic="duplicates", level=1),
     fill("To turn a column of whole-number strings like '42' into real integers, write `df['age'] = df['age'].____(int)`.",
         "astype",
@@ -2070,9 +2478,7 @@ fixed:      -inf ----|------|------|------ +inf""",
          "df['email'] == '@gmail.com'",
          "df['email'].str.contains('@gmail.com$', regex=False)"], 0,
         "String methods on a column live behind an accessor.",
-        "The .str accessor runs endswith on every value and returns a True/False mask you can filter with. Without .str you get AttributeError, because a Series is not a string. == compares the WHOLE value, so it only matches an email that is literally '@gmail.com'. "
-        "The last option switches regex off, so '$' is searched for as a literal character and nothing matches. "
-        "Like LIKE '%@gmail.com' in SQL.",
+        "The .str accessor runs endswith on every value and returns a True/False mask you can filter with. Without .str you get AttributeError, because a Series is not a string. == compares the WHOLE value, so it only matches an email that is literally '@gmail.com'. With regex=False the '$' is searched for as a literal character, so contains finds nothing. Like LIKE '%@gmail.com' in SQL.",
         topic="strings", level=1),
     tf("`g = df.groupby('city')` on its own already computes the totals for every city.", False,
         "What do you see if you print g?",
@@ -2081,10 +2487,10 @@ fixed:      -inf ----|------|------|------ +inf""",
         analogy="Like building a SQL query object in an ORM: nothing runs until you call .all() or .first().",
         topic="groupby", level=1),
     mcq("`orders` and `customers` share a `cust_id` column. What does `orders.merge(customers, on='cust_id')` (the default inner join) return?",
-        ["Only the rows whose cust_id appears in BOTH tables, with the columns of both side by side",
-         "Every order, with NaN customer columns where there is no match",
-         "Every customer, with NaN order columns where there is no match",
-         "The orders rows followed by the customers rows, stacked"], 0,
+        ["Only rows whose cust_id is in both tables",
+         "Every order, with NaN where no customer matches",
+         "Every customer, with NaN where no order matches",
+         "All orders, followed by all customers below them"], 0,
         "The default join type is the same as a plain SQL JOIN.",
         "An inner join keeps only the keys that match on both sides: orders with an unknown customer and customers with no orders both disappear. 'Every order' is how='left', 'every customer' would be how='right' here, and stacking rows is pd.concat. "
         "Compare len(orders) with the merged length: if rows went missing, you have orphan keys you probably want to investigate.",
@@ -2097,12 +2503,11 @@ orders.cust_id    customers.cust_id
         topic="merge", level=1),
     mcq("Your manager wants an Excel-style summary: one row per region, one column per product, total sales in each cell. Which call builds it?",
         ["df.pivot_table(index='region', columns='product', values='sales', aggfunc='sum')",
-         "df.groupby('region')['sales'].sum()",
-         "df.melt(id_vars='region')",
-         "df.sort_values(['region', 'product'])"], 0,
-        "Rows from one column, columns from another, a sum in each cell.",
-        "pivot_table groups by region AND product, sums the sales of each pair, and spreads the products out as columns. groupby('region').sum() gives one total per region with no product breakdown. melt goes the other way (wide to long), and sorting just reorders rows. "
-        "Add fill_value=0 if a missing (region, product) pair really means 'no sales'.",
+         "df.pivot_table(index='product', columns='region', values='sales', aggfunc='sum')",
+         "df.melt(id_vars='region', value_vars='product', value_name='sales')",
+         "df.groupby(['region', 'product'], as_index=False)['sales'].sum()"], 0,
+        "Check what ends up as rows and what ends up as columns.",
+        "pivot_table groups by region AND product, sums the sales of each pair, and spreads the products out as columns. Swapping index and columns gives one row per product. groupby(['region', 'product']) computes the same totals but leaves them in long form, one row per pair. melt goes the other way (wide to long). Add fill_value=0 if a missing (region, product) pair really means 'no sales'.",
         analogy="Exactly Excel's PivotTable: region in Rows, product in Columns, Sum of sales in Values.",
         topic="reshape", level=1),
     tf("`pd.cut(ages, bins=[0, 18, 60, 100])` creates 4 bins, one per number in the list.", False,
@@ -2115,13 +2520,12 @@ bins:     (0, 18]   (18, 60]   (60, 100]
           bin 0      bin 1      bin 2     -> 4 edges, 3 bins""",
         topic="binning", level=1),
     mcq("A `date` column holds text like '9/1/2024' and '10/1/2024'. Why does `df.sort_values('date')` put October before September?",
-        ["They are strings, compared character by character: '1' comes before '9', so '10/...' sorts first; convert with pd.to_datetime before sorting",
-         "sort_values always sorts dates in reverse",
-         "pandas reads the dates as day-first",
-         "The column needs to be sorted with ascending=False"], 0,
+        ["The dates are strings, so they sort character by character",
+         "The dates are read day-first, so both fall in January",
+         "The dates are sorted newest first unless you say otherwise",
+         "The dates are sorted by day, since the month is the same"], 0,
         "What dtype does the column have before you parse it?",
-        "As object (text) the values sort alphabetically, so '10/1/2024' < '9/1/2024' because '1' < '9'. The same thing breaks min(), max() and date ranges. After pd.to_datetime the column becomes datetime64 and sorts by real time. "
-        "ISO strings like '2024-09-01' happen to sort correctly even as text, which is one reason APIs and logs should use ISO 8601.",
+        "As object (text) the values sort alphabetically, so '10/1/2024' < '9/1/2024' because '1' < '9'. The same thing breaks min(), max() and date ranges. After pd.to_datetime the column becomes datetime64 and sorts by real time. ISO strings like '2024-09-01' happen to sort correctly even as text, which is one reason APIs and logs should use ISO 8601.",
         diagram="""
 as text:      '10/1/2024'  <  '9/1/2024'    ('1' < '9')
 as datetime:  2024-09-01   <  2024-10-01    (real order)""",
@@ -2133,10 +2537,10 @@ as datetime:  2024-09-01   <  2024-10-01    (real order)""",
         "Moving averages smooth out day-to-day noise in dashboards and are a common time-series feature.",
         topic="windows", level=1),
     mcq("An `income` column has missing values and a few billionaires. Why do many people impute it with the median rather than the mean?",
-        ["The median ignores how extreme the top values are, so a few huge incomes don't drag the fill value far above a typical income",
-         "The median is always closer to zero",
-         "The mean can't be computed when values are missing",
-         "fillna only accepts the median"], 0,
+        ["A few huge incomes barely move the median",
+         "A few huge incomes push the median up",
+         "The mean can't be computed with gaps in the data",
+         "The mean falls to zero when values are missing"], 0,
         "One value of 10^9 in a column of 50,000s: what happens to each statistic?",
         "The mean is pulled toward outliers: one billionaire among a thousand normal earners can double it, so every imputed row gets an unrealistically high income. The median is the middle value and barely moves. "
         "mean() skips NaN, so it can be computed, and fillna takes any value you give it. "
@@ -2148,14 +2552,13 @@ as datetime:  2024-09-01   <  2024-10-01    (real order)""",
         "This is how you enforce a business key ('one account per email') rather than exact-row equality, the same idea as a UNIQUE constraint on one column.",
         topic="duplicates", level=2),
     mcq("`pd.to_numeric(pd.Series(['1,200', '350']), errors='coerce')` returns `[NaN, 350.0]`. Why, and what's the usual fix?",
-        ["The comma makes '1,200' unparseable, so coerce turns it into NaN; strip the commas first (s.str.replace(',', '')) or read the file with read_csv(thousands=',')",
-         "to_numeric can't parse numbers above 1,000",
-         "errors='coerce' rounds big numbers down to NaN",
-         "350 was parsed, and NaN is how pandas shows 1200 in float format"], 0,
-        "Is '1,200' a valid Python number literal?",
-        "to_numeric accepts plain numeric text only. The thousands separator makes the string invalid, and errors='coerce' converts anything invalid into NaN without telling you. Remove the separator first, or let read_csv handle it with thousands=','. "
-        "This is the danger of coerce: one formatting convention can silently turn real values into missing ones. Compare isna().sum() before and after the conversion.",
-        code="import pandas as pd\ns = pd.Series(['1,200', '350'])\nprint(pd.to_numeric(s, errors='coerce').tolist(), pd.to_numeric(s.str.replace(',', '')).tolist())",
+        ["The comma makes it invalid text; remove commas first",
+         "The comma makes it a list; take its first element first",
+         "The value is above 1,000; convert it to float first",
+         "The value was rounded down; pass errors='raise' instead"], 0,
+        "What does float('1,200') do in plain Python?",
+        "to_numeric accepts plain numeric text only. The thousands separator makes the string invalid, and errors='coerce' converts anything invalid into NaN without telling you. Remove the separator first (s.str.replace(',', '')), or let read_csv handle it with thousands=','. This is the danger of coerce: one formatting convention can silently turn real values into missing ones. Compare isna().sum() before and after the conversion.",
+        code="import pandas as pd\ns = pd.Series(['1,200', '350'])\nprint(pd.to_numeric(s, errors='coerce').tolist())",
         topic="types", level=2),
     fill("To keep all the order rows of customers who have more than 5 orders (SQL HAVING, but returning the detail rows), write `df.groupby('cust').____(lambda d: len(d) > 5)`.",
         "filter",
@@ -2181,10 +2584,10 @@ as datetime:  2024-09-01   <  2024-10-01    (real order)""",
         topic="concat", level=2),
     mcq("A `tags` column holds Python lists like ['sale', 'new']. You need one row per tag so you can count tags with value_counts. Which call?",
         ["df.explode('tags')",
+         "df.stack('tags')",
          "df.melt(id_vars='tags')",
-         "df['tags'].str.split(',')",
-         "df.pivot(columns='tags')"], 0,
-        "You want to 'blow up' each list into several rows.",
+         "df['tags'].str.split(',')"], 0,
+        "Each list has to become several rows, with the other columns repeated.",
         "explode turns each element of a list-like cell into its own row, repeating the other columns and keeping the original index label (so you can group back later). melt works on columns, not on lists inside cells, and str.split is for text, not lists that already exist. "
         "JSON from APIs often arrives with list fields like this; explode is the pandas version of UNNEST in SQL.",
         diagram="""
@@ -2194,13 +2597,12 @@ id  tags               id  tags
                        2   old""",
         topic="reshape", level=2),
     mcq("Orders span 2023 and 2024. You want total sales per calendar month. What's wrong with `df.groupby(df['ts'].dt.month)['sales'].sum()`?",
-        ["dt.month is just 1-12, so January 2023 and January 2024 land in the same group; group by df['ts'].dt.to_period('M') (or resample('MS')) instead",
-         "dt.month returns month names, which can't be grouped",
-         "groupby can't take a Series as the key",
-         "Nothing; it gives one row per calendar month"], 0,
+        ["January 2023 and January 2024 land in the same group",
+         "January becomes month 0, so every month is shifted",
+         "Months without any orders are given the previous total",
+         "Months are sorted by name, so April comes before January"], 0,
         "How many distinct values can dt.month take?",
-        "dt.month extracts the month number only, so every year's January is summed together into one row: 12 groups in total. to_period('M') keeps year and month (2023-01, 2024-01), as does resample('MS') on a DatetimeIndex. "
-        "The month-of-year number is still a useful seasonality FEATURE; it's just the wrong key for a timeline.",
+        "dt.month extracts the month number only (1-12), so every year's January is summed together into one row: 12 groups at most. df['ts'].dt.to_period('M') keeps year and month (2023-01, 2024-01), as does resample('MS') on a DatetimeIndex. The month-of-year number is still a useful seasonality FEATURE; it's just the wrong key for a timeline.",
         topic="datetime", level=2),
     fill("Since pandas 2.0, get_dummies makes True/False columns. To get 0/1 integers instead, call `pd.get_dummies(df, columns=['city'], ____=int)`.",
         "dtype",
@@ -2209,22 +2611,21 @@ id  tags               id  tags
         "columns= limits encoding to the listed columns; without it every object/category column is encoded.",
         topic="ml-prep", level=2),
     mcq("Which of these features is safe to compute on the FULL dataset before the train/test split?",
-        ["price_per_unit = price / qty, computed inside each row",
-         "price minus the mean price of the whole column",
-         "the rank of each row's price among all rows",
-         "price divided by the column's max price"], 0,
-        "Which one uses only the row itself?",
+        ["Each price divided by the quantity beside it",
+         "Each price minus the mean of the price column",
+         "Each price's rank within the price column",
+         "Each price divided by the highest price"], 0,
+        "Imagine adding 100 new rows. Which feature keeps its old values?",
         "A row-wise formula uses only values from the same row, so it is the same before or after the split and leaks nothing. The other three use a statistic of the whole column (mean, rank, max), which includes test rows: these must be fitted on train and then applied to test. "
         "A useful rule: if the feature needs .mean(), .max(), .quantile(), rank or a groupby over rows, it's a fitted transformation.",
         topic="ml-features", level=2),
     mcq("An old notebook uses `df['v'].fillna(method='ffill')`. What happens in pandas 2.2?",
-        ["It still fills, but emits a FutureWarning: the method= argument of fillna is deprecated; write df['v'].ffill() instead",
-         "It raises TypeError, because method= was removed in pandas 2.0",
-         "It silently fills with the column mean",
-         "It works with no warning; method= is the recommended style"], 0,
-        "Is there a dedicated method for forward fill?",
-        "In pandas 2.1+ fillna(method='ffill'/'bfill') still works but raises a FutureWarning, and pandas 3.0 removes the argument. The dedicated methods ffill() and bfill() do the same thing (with limit= if you need it). "
-        "Treat FutureWarnings in a training pipeline as bugs to fix now: when the library is upgraded in the serving image, the same code starts failing or changing results.",
+        ["It still fills, but gives a FutureWarning",
+         "It still fills, and gives no warning",
+         "It raises a TypeError about method=",
+         "It fills with the word 'ffill' instead"], 0,
+        "Deprecated and removed are two different stages.",
+        "In pandas 2.1+ fillna(method='ffill'/'bfill') still works but gives a FutureWarning, and pandas 3.0 removes the argument. The dedicated methods, df['v'].ffill() and bfill(), do the same thing (with limit= if you need it). Treat FutureWarnings in a training pipeline as bugs to fix now: when the library is upgraded in the serving image, the same code starts failing or changing results.",
         topic="missing", level=3),
     tf("For a column of strings '1', '?', '3', `s.replace('?', np.nan)` leaves the column as object dtype, still holding the strings '1' and '3'.", True,
         "replace swaps values; does it parse the others?",
@@ -2237,18 +2638,17 @@ id  tags               id  tags
          "df.groupby(['user', df['ts'].dt.isocalendar().week])['sales'].sum()",
          "df.resample('W')['sales'].sum()",
          "df.groupby('user')['sales'].rolling(7).sum()"], 0,
-        "Something that acts like resample but sits inside a groupby key list.",
+        "Is week 1 of 2023 kept apart from week 1 of 2024, and is each user kept apart?",
         "pd.Grouper(key='ts', freq='W') buckets the timestamps into real calendar weeks (labelled by the week's end date) and combines with other keys like 'user'. The ISO week number repeats every year, so week 1 of 2023 and week 1 of 2024 would merge. resample needs a DatetimeIndex (or on='ts') and doesn't split by user, and rolling(7) gives a trailing 7-row sum per row, not weekly totals. "
         "SQL equivalent: GROUP BY user, date_trunc('week', ts).",
         topic="groupby", level=3),
     mcq("What does `df.groupby('city').ngroup()` give you?",
-        ["One integer per original row: the number of that row's group (0, 1, 2... in sorted key order), so all rows of the same city share an id",
-         "The number of groups, as a single integer",
-         "The row number inside each group, starting at 0",
-         "The size of each group"], 0,
-        "Group number, not row number within the group.",
-        "ngroup labels each row with the id of its group, like a dense rank of the key. cumcount is the one that numbers rows WITHIN each group, and size() or len(g) give counts. "
-        "Useful for turning a composite key (city, store) into one compact integer id, or as the groups= argument for GroupKFold.",
+        ["The number of the group that each row belongs to",
+         "The number of rows in the group each row belongs to",
+         "The number of each row within its own group, from 0",
+         "The number of groups in total, as a single integer"], 0,
+        "ngroup returns one integer per row. Would two rows of the same city get the same one?",
+        "ngroup labels each row with the id of its group (0, 1, 2... in sorted key order), so all rows of a city share an id, like a dense rank of the key. cumcount is the one that numbers rows WITHIN each group, transform('size') gives the group's size on each row, and ngroups is the number of groups. Useful for turning a composite key (city, store) into one compact integer id, or as the groups= argument for GroupKFold.",
         analogy="SQL: DENSE_RANK() OVER (ORDER BY city) - 1.",
         code="import pandas as pd\ndf = pd.DataFrame({'city': ['Pune', 'Goa', 'Pune']})\nprint(df.groupby('city').ngroup().tolist())",
         topic="groupby-advanced", level=3),
@@ -2265,24 +2665,21 @@ id  tags               id  tags
         "Calling tz_convert on naive data raises TypeError, and localizing to the wrong zone shifts every event by hours without any error.",
         topic="datetime", level=3),
     mcq("On Python 3.13, `pd.Series(['C++', 'C#', 'Java']).str.contains('C++')` returns [True, True, False]. Why does 'C#' match?",
-        ["contains treats the pattern as a regex, and 'C++' is a possessive quantifier meaning 'one or more C', so any string with a C matches; pass regex=False to search for the literal text",
-         "contains ignores punctuation",
-         "contains only compares the first character",
-         "It's a bug in pandas 2.2"], 0,
+        ["As a regex, 'C++' means one or more C",
+         "As a regex, 'C++' means C and any symbol",
+         "contains drops punctuation before comparing",
+         "contains compares only the first character"], 0,
         "In a regex, what does + mean after a character?",
-        "str.contains is regex by default. Python 3.11+ reads 'C++' as a possessive 'C+' (one or more C), so 'C#' matches. Older Pythons rejected the pattern with 'multiple repeat'. Either way you didn't search for the text C++. "
-        "regex=False (or re.escape(term)) is a must whenever the pattern comes from user input or data, both for correctness and to avoid regex injection.",
-        code="import pandas as pd\ns = pd.Series(['C++', 'C#', 'Java'])\nprint(s.str.contains('C++').tolist(), s.str.contains('C++', regex=False).tolist())",
+        "str.contains is regex by default. Python 3.11+ reads 'C++' as a possessive 'C+' (one or more C), so any string with a C in it matches, including 'C#'. Older Pythons rejected the pattern with 'multiple repeat'. Either way you didn't search for the text C++. regex=False (or re.escape(term)) is a must whenever the pattern comes from user input or data, both for correctness and to avoid regex injection.",
+        code="import pandas as pd\ns = pd.Series(['C++', 'C#', 'Java'])\nprint(s.str.contains('C++').tolist())",
         topic="strings", level=3),
     mcq("A 40 GB CSV doesn't fit in memory. You read it with `chunksize=1_000_000` and need the overall mean of `amount`. What's correct?",
-        ["Keep a running sum and count across chunks, then divide at the end",
-         "Average the chunk means",
-         "Take the mean of the first chunk; it's a random sample",
-         "Call pd.concat on all chunks and then .mean()"], 0,
+        ["Add up each chunk's sum and count, then divide at the end",
+         "Add up each chunk's mean, then divide by the number of chunks",
+         "Take the mean of the first chunk as a random sample",
+         "Average the running mean with each new chunk's mean"], 0,
         "What if the last chunk is much smaller than the others?",
-        "A mean of means is only right when every chunk has the same number of non-missing values. Summing sum() and count() per chunk and dividing at the end is exact, and it's the same map-reduce idea behind distributed aggregations. "
-        "The first chunk is just the top of the file, often sorted by date or id, so it's not a random sample. Concatenating rebuilds the frame that didn't fit. "
-        "Also pass usecols= and compact dtypes so each chunk is cheaper.",
+        "A mean of means is only right when every chunk has the same number of non-missing values. Summing sum() and count() per chunk and dividing at the end is exact, and it's the same map-reduce idea behind distributed aggregations. Averaging a running mean with each new chunk's mean gives the last chunk half of all the weight. The first chunk is just the top of the file, often sorted by date or id, so it's not a random sample. Also pass usecols= and compact dtypes so each chunk is cheaper.",
         diagram="""
 chunk 1: sum=500, n=100  \\
 chunk 2: sum=900, n=300   >  mean = (500+900+40)/(100+300+10)
@@ -2297,20 +2694,19 @@ mean of means = (5.0 + 3.0 + 4.0)/3 = 4.0   (wrong)""",
         code="import pandas as pd\ns = pd.Series([0.0, 10.0, 10.0, 4.0])\nprint(s.ewm(span=3).mean().equals(s.ewm(alpha=0.5).mean()))",
         topic="windows", level=3),
     mcq("You count-encode `city` (replace it with how often it appears). How should the test set and serving requests be encoded?",
-        ["Map them with the counts learned on the training set (counts = train['city'].value_counts()), giving 0 to cities never seen in training",
-         "Recompute value_counts on the test set",
-         "Recompute value_counts on train + test together",
-         "Count encoding needs no fitting, so any of these is fine"], 0,
+        ["Map them with the counts from the training set",
+         "Map them with new counts from the test set",
+         "Map them with counts from train and test together",
+         "Map them with a count of 1 for every city"], 0,
         "Counts are a statistic of the data, just like a mean.",
-        "Count (frequency) encoding is a fitted mapping. Recomputing it on test changes what the number means (a test set is smaller, so all counts shrink), and including test rows leaks their distribution into training. Fit on train, then test['city'].map(counts).fillna(0). "
-        "At serving time a single request would get count 1 for everything if you recomputed, which shows why the mapping must be saved with the model.",
+        "Count (frequency) encoding is a fitted mapping: counts = train['city'].value_counts(). Recomputing it on test changes what the number means (a test set is smaller, so all counts shrink), and including test rows leaks their distribution into training. Fit on train, then test['city'].map(counts).fillna(0), so a city never seen in training gets 0. At serving time a single request would get count 1 for everything if you recomputed, which shows why the mapping must be saved with the model.",
         topic="ml-features", level=3),
     mcq("To fill missing `age`, a teammate fits an IterativeImputer on all columns of the training table, INCLUDING the target `churned`. Offline AUC jumps. What's the problem?",
-        ["The imputed ages are partly predicted from the label, so they carry target information, and at serving time there is no label to impute with; impute from features only",
-         "IterativeImputer can't take a binary column",
-         "Using more columns always makes imputation less accurate",
-         "Nothing; the imputer is fitted on train only, so there is no leak"], 0,
-        "Which column would be missing at prediction time?",
+        ["The filled-in ages are partly predicted from the label",
+         "The filled-in ages are partly predicted from test rows",
+         "The filled-in ages are less exact with more columns",
+         "The filled-in ages are rounded to 0 or 1 like the target"], 0,
+        "Which of those columns won't exist at prediction time?",
         "Fitting on train only stops leakage from TEST rows, but not from the label itself. If churned helps predict age, the filled-in ages of churners differ systematically, so the model reads the answer back out of a feature. In production the label doesn't exist, so the imputation (and the AUC) can't be reproduced. "
         "Keep y out of every preprocessing step: put the imputer inside a Pipeline that only sees X.",
         topic="missing", level=4),
@@ -2321,23 +2717,22 @@ mean of means = (5.0 + 3.0 + 4.0)/3 = 4.0   (wrong)""",
         code="import pandas as pd\nx = pd.to_numeric(pd.Series([0.1, 0.5]), downcast='float')\nprint(x.dtype, float(x[0]))",
         topic="types", level=4),
     mcq("In pandas 2.2, `df.groupby('g').apply(lambda d: d.sum())` emits a DeprecationWarning about grouping columns. What's changing, and how do you write it so it behaves the same in 2.2 and 3.0?",
-        ["apply currently passes the grouping column 'g' inside each sub-frame; pandas 3.0 excludes it, so pass include_groups=False (or select the value columns first)",
-         "apply is being removed from groupby in 3.0",
-         "The lambda must return a Series, not a scalar",
-         "groupby will no longer sort keys by default"], 0,
+        ["apply will stop passing 'g' to the function; use include_groups=False",
+         "apply will stop working on groupby; use a loop over the groups",
+         "apply will stop sorting the group keys; use sort=True in groupby",
+         "apply will stop accepting lambdas; use a named function instead"], 0,
         "Print d.columns inside the function.",
         "In 2.2 each sub-frame given to apply still contains the key column, so d.sum() also 'sums' g (concatenating strings or adding ids). That's deprecated: pandas 3.0 drops the grouping columns from what apply sees. include_groups=False opts into the new behaviour today, and df.groupby('g')[['v']].apply(f) makes it explicit. "
         "Ideally replace apply with agg/transform: they never include the key and run in compiled code.",
-        code="import pandas as pd\ndf = pd.DataFrame({'g': ['a', 'a', 'b'], 'v': [1, 2, 3]})\nprint(df.groupby('g').apply(lambda d: d.columns.tolist(), include_groups=False).tolist())",
+        code="import pandas as pd\ndf = pd.DataFrame({'g': ['a', 'a', 'b'], 'v': [1, 2, 3]})\nprint(df.groupby('g').apply(lambda d: d.sum()))",
         topic="groupby-advanced", level=4),
     mcq("Before running a merge on two big tables, how can you compute EXACTLY how many rows an inner join on `k` will return?",
         ["(a['k'].value_counts() * b['k'].value_counts()).sum()",
-         "len(a) * len(b)",
-         "max(len(a), len(b))",
-         "a['k'].nunique() * b['k'].nunique()"], 0,
-        "Each key contributes (left count) x (right count) rows.",
-        "For every key value, the inner join produces left_count x right_count rows. Multiplying the two value_counts Series aligns them by key (keys missing on one side become NaN and are skipped by sum), so the sum is the exact output size. len(a) * len(b) is a cross join, and the nunique product ignores how often each key repeats. "
-        "Running this first catches a many-to-many blow-up before it eats all the RAM of a notebook server.",
+         "a['k'].isin(b['k']).sum() * b['k'].isin(a['k']).sum()",
+         "a['k'].isin(b['k']).sum()",
+         "len(a) * len(b)"], 0,
+        "If a key appears 3 times on the left and twice on the right, how many rows does it produce?",
+        "For every key value, the inner join produces left_count x right_count rows. Multiplying the two value_counts Series aligns them by key (keys missing on one side become NaN and are skipped by sum), so the sum is the exact output size. len(a) * len(b) is a cross join, a['k'].isin(b['k']).sum() counts a's matching rows once each, and multiplying the two isin counts pairs up rows with different keys. Running this first catches a many-to-many blow-up before it eats all the RAM of a notebook server.",
         diagram="""
 key   count in a   count in b   rows
  1        3      x     2      =  6
@@ -2345,7 +2740,7 @@ key   count in a   count in b   rows
  3        1         (none)       0
  4     (none)          1         0
                        total  =  9""",
-        code="import pandas as pd\na = pd.DataFrame({'k': [1, 1, 1, 2, 3]})\nb = pd.DataFrame({'k': [1, 1, 2, 2, 2, 4]})\nprint((a['k'].value_counts() * b['k'].value_counts()).sum(), len(a.merge(b, on='k')))",
+        code="import pandas as pd\na = pd.DataFrame({'k': [1, 1, 1, 2, 3]})\nb = pd.DataFrame({'k': [1, 1, 2, 2, 2, 4]})",
         topic="merge", level=4),
     tf("In pandas 2.2, `pd.to_datetime('2300-01-01')` raises OutOfBoundsDatetime, even though `pd.Timestamp('2300-01-01')` works.", True,
         "What range can a nanosecond int64 cover?",
@@ -2353,10 +2748,10 @@ key   count in a   count in b   rows
         "Placeholder dates like '9999-12-31' for 'no end date' hit this. Either replace them with NaT before parsing, or build second-resolution arrays explicitly.",
         topic="datetime", level=4),
     mcq("Which statement about NULL/NaN group keys is correct when comparing SQL with pandas 2.2?",
-        ["SQL GROUP BY puts all NULLs into one group, while pandas groupby drops NaN keys by default (dropna=True), so totals can differ unless you pass dropna=False",
-         "Both drop NULL keys",
-         "Both keep NULL keys as one group",
-         "SQL drops NULL keys, pandas keeps them"], 0,
+        ["SQL keeps NULL keys as one group; pandas drops them by default",
+         "SQL drops NULL keys by default; pandas keeps them as one group",
+         "SQL and pandas both keep NULL keys as one group by default",
+         "SQL and pandas both drop NULL keys from the groups by default"], 0,
         "Run SELECT k, COUNT(*) ... GROUP BY k on a table with NULLs in your head.",
         "In SQL, NULL never equals NULL in a WHERE or JOIN, yet GROUP BY treats all NULLs as one group, so the counts add up to the table size. pandas groupby silently drops rows whose key is missing unless you pass dropna=False. "
         "Porting a SQL report to pandas, the per-group totals can stop adding up to the grand total with no error. Pass dropna=False, or fillna('unknown') on the key first.",
@@ -2374,25 +2769,23 @@ NULL  3       total =  6          total = 1""",
         code="import pandas as pd\ns = pd.Series([1.0, 2.0, 3.0, 4.0, 5.0])\nprint(s.rolling(3, closed='left').mean().equals(s.shift(1).rolling(3).mean()))",
         topic="windows", level=4),
     mcq("Each user has many rows (one per session). You use plain KFold cross-validation and get far better scores than in production. What's the likely leak, and the fix?",
-        ["The same user's sessions land in both the training and the validation folds, so the model memorises user-specific patterns; use GroupKFold(groups=df['user_id'])",
-         "KFold doesn't shuffle by default, so it's always optimistic",
-         "There are too many folds; use 2 folds",
-         "Cross-validation can't be used when there are repeated rows"], 0,
-        "In production, are the users you predict for already in the training data?",
-        "Rows from one entity are strongly correlated. With row-level folds the model sees a user's other sessions during training and recognises them in validation, so the score measures memorisation. GroupKFold keeps every user in exactly one fold, which simulates predicting for new users. "
-        "If production is 'existing users, future sessions', split by time instead (or do both).",
+        ["A user's rows sit in both train and validation; use GroupKFold",
+         "A user's rows are not shuffled; use KFold with shuffle=True",
+         "A user's rows are split into too many folds; use only 2 folds",
+         "A user's rows have unequal classes; use StratifiedKFold"], 0,
+        "Does plain KFold know which rows belong to the same user?",
+        "Rows from one entity are strongly correlated. With row-level folds the model sees a user's other sessions during training and recognises them in validation, so the score measures memorisation. GroupKFold, given groups=df['user_id'] when splitting, keeps every user in exactly one validation fold, which simulates predicting for new users. If production is 'existing users, future sessions', split by time instead (or do both).",
         diagram="""
 KFold (rows):     fold1: u1 u2 u3 | fold2: u1 u2 u3   <- shared
 GroupKFold:       fold1: u1 u1 u1 | fold2: u2 u2 u3   <- disjoint""",
         topic="ml-features", level=4),
     mcq("pandas 3.0 changes the default dtype of text columns. With `pd.options.future.infer_string = True` in pandas 2.2 you can preview it. What do you get for `pd.Series(['a', None])`?",
-        ["A dedicated string dtype (Arrow-backed when pyarrow is installed) instead of object, with the missing value shown as NaN",
-         "object dtype, as before",
-         "A category dtype",
-         "A bytes dtype with fixed width"], 0,
-        "The goal is to stop storing text as generic Python objects.",
-        "With the option on, 2.2 infers 'string[pyarrow_numpy]', the preview of pandas 3.0's default str dtype. It holds only strings, uses NaN as the missing marker (so isna and fillna behave as before), and runs many .str methods in compiled Arrow code with much less memory. "
-        "Code that checks dtype == object, or puts non-strings into a text column, will break on upgrade. Turning the option on in CI is a cheap way to find those spots early.",
+        ["A string dtype, with the missing value as NaN",
+         "An object dtype, with the missing value as None",
+         "A category dtype, with the missing value as code -1",
+         "A bytes dtype, with the missing value as b''"], 0,
+        "Think about why pandas would want to change how text is stored.",
+        "With the option on (and pyarrow installed), 2.2 infers 'string[pyarrow_numpy]', the preview of pandas 3.0's default str dtype. It holds only strings, uses NaN as the missing marker (so isna and fillna behave as before), and runs many .str methods in compiled Arrow code with much less memory. Code that checks dtype == object, or puts non-strings into a text column, will break on upgrade. Turning the option on in CI is a cheap way to find those spots early.",
         code="import pandas as pd\npd.options.future.infer_string = True\ns = pd.Series(['a', None])\nprint(s.dtype, s.isna().tolist())\npd.options.future.infer_string = False",
         topic="strings", level=4),
     fill("To make `pd.concat` raise instead of silently producing duplicate index labels (e.g. two files that both start at 0), pass `____=True`.",

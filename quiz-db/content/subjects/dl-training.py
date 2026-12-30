@@ -1,4 +1,4 @@
-from helpers import mcq, tf, out, fill
+from helpers import mcq, tf, out, fill, lesson
 
 SUBJECT = "dl-training"
 
@@ -20,14 +20,422 @@ TOPICS = [
     ("lr-schedule", "Learning-rate schedulers and warmup"),
 ]
 
+LESSONS = {
+    "fwd-bwd": lesson(
+        "Every training step has two halves: a forward pass that makes a prediction and a backward pass "
+        "that works out how to improve it. Once you can follow both, a training loop stops being magic.",
+        ["The forward pass sends the input through the layers to get a prediction, then computes the loss, "
+         "one number that says how wrong the prediction is.",
+         "The backward pass computes a gradient for every weight: how much the loss would change if that "
+         "weight changed a little. It does not change any weight.",
+         "Backpropagation is the chain rule: when the loss depends on a weight through several steps, "
+         "multiply the local derivative of each step, working from the loss back to the weight.",
+         "During the forward pass PyTorch records each operation in a graph (every result keeps a "
+         "`grad_fn`), and `backward()` walks that graph in reverse.",
+         "One backward sweep gives the gradients of all weights and costs about as much as one or two "
+         "forward passes, but it needs the values saved in the forward pass, so training uses more memory."],
+        example="""
+import torch
+x = torch.tensor(1.0, requires_grad=True)
+u = 3 * x                # forward: u = 3
+z = u ** 2               # forward: z = 9
+z.backward()             # backward: chain rule
+print(z.item())          # 9.0
+# dz/dx = dz/du * du/dx = (2 * 3) * 3
+print(x.grad.item())     # 18.0
+print(type(z.grad_fn).__name__)   # PowBackward0
+""",
+        trap="The backward pass does not update the weights. It only fills in the gradients; the weights "
+             "change later, when the optimizer takes its step."),
+    "autograd": lesson(
+        "Autograd is the part of PyTorch that computes gradients for you. Four names cover most of it: "
+        "`requires_grad`, `backward()`, `.grad` and `zero_grad()`.",
+        ["`requires_grad=True` tells PyTorch to record the operations on a tensor so it can compute "
+         "gradients for it; plain tensors default to `False`, model parameters to `True`.",
+         "A result computed from a tracked tensor is tracked too, which is how the graph grows from the "
+         "weights up to the loss.",
+         "After `loss.backward()`, each parameter's `.grad` holds the gradient of the loss with respect to "
+         "it, in the same shape as the parameter.",
+         "`backward()` adds to `.grad` instead of replacing it, so you must clear the gradients once per "
+         "training step with `optimizer.zero_grad()`.",
+         "Only leaf tensors (ones you created directly, such as parameters) keep `.grad`; in-between "
+         "results show `None`, and `backward()` with no argument needs a single-number output."],
+        example="""
+import torch
+w = torch.tensor(2.0, requires_grad=True)
+(w * 5).backward()
+print(w.grad.item())   # 5.0
+(w * 5).backward()     # adds, does not replace
+print(w.grad.item())   # 10.0
+w.grad = None          # what zero_grad() does
+(w * 5).backward()
+print(w.grad.item())   # 5.0
+""",
+        trap="Leaving out `zero_grad()` raises no error. Gradients from earlier batches keep adding up, so "
+             "each update uses the sum of all past gradients and the steps become wrong and far too large."),
+    "loop-arith": lesson(
+        "Epoch, batch and iteration are the units every training log and every schedule is counted in. "
+        "With one division you can say how many weight updates a run will make.",
+        ["A batch is the small group of examples the model processes together, and `batch_size` is how "
+         "many examples are in it.",
+         "One iteration (or step) is one batch going through forward, backward and one weight update; one "
+         "epoch is one full pass over the dataset, which takes many iterations.",
+         "Iterations per epoch = ceil(N / batch_size), because the leftover examples form a smaller last "
+         "batch; `len(loader)` gives this number, and `drop_last=True` drops that batch (floor).",
+         "Total steps = epochs x iterations per epoch, and this is the number a per-batch learning-rate "
+         "schedule must be given.",
+         "A `DataLoader` stacks examples from a `Dataset` into batches; shuffle the training data every "
+         "epoch, and keep validation in a fixed order."],
+        example="""
+import torch
+from torch.utils.data import TensorDataset, DataLoader
+ds = TensorDataset(torch.zeros(250, 2))
+loader = DataLoader(ds, batch_size=64)
+print(len(loader))         # 4 = ceil(250 / 64)
+sizes = [b[0].shape[0] for b in loader]
+print(sizes)               # [64, 64, 64, 58]
+print(5 * len(loader))     # 20 steps in 5 epochs
+""",
+        trap="An epoch is not an iteration. Passing the number of epochs where a schedule expects the "
+             "number of steps (or the other way round) makes the learning rate change at the wrong speed."),
+    "modes": lesson(
+        "A PyTorch model has a training mode and an evaluation mode, and gradient tracking is a separate "
+        "switch. Setting both correctly is what makes validation results trustworthy.",
+        ["`model.train()` and `model.eval()` run no training or evaluation; they only set a flag "
+         "(`training`) on every layer of the model.",
+         "Only layers that behave differently in training read that flag: in eval mode dropout is switched "
+         "off and BatchNorm uses its saved running statistics instead of the current batch.",
+         "`torch.no_grad()` is the other switch: inside the block PyTorch records no graph, which saves "
+         "memory and time, and results have `requires_grad=False`.",
+         "The two switches are independent, so evaluation uses both: `model.eval()` and then the loop "
+         "inside `with torch.no_grad():`.",
+         "The flag stays set until you change it, so call `model.train()` again before the next training "
+         "epoch."],
+        example="""
+import torch
+import torch.nn as nn
+net = nn.Sequential(nn.Linear(2, 2), nn.Dropout(0.5))
+x = torch.ones(1, 2)
+net.eval()                         # dropout off
+print(net(x).requires_grad)        # True: still tracked
+with torch.no_grad():              # no graph recorded
+    print(net(x).requires_grad)    # False
+net.train()                        # back to training
+print(net[1].training)             # True
+""",
+        trap="`model.eval()` does not stop gradient tracking, and `torch.no_grad()` does not switch dropout "
+             "off. Using only one of them gives either wasted memory or randomly changing predictions."),
+    "normalization": lesson(
+        "Normalisation layers keep the numbers that flow between layers on a steady scale, which makes "
+        "deep networks train faster and more reliably. The two you will meet most are BatchNorm and LayerNorm.",
+        ["Both subtract a mean and divide by a standard deviation, so the values come out with mean about "
+         "0 and spread about 1, then apply a learnable scale (gamma) and shift (beta).",
+         "BatchNorm computes the mean and variance of each feature across the examples in the batch, so "
+         "its output for one example depends on the others in that batch.",
+         "LayerNorm computes them for each example across its own features, so it needs no batch and "
+         "behaves the same in training and evaluation.",
+         "In eval mode BatchNorm stops using the batch and uses running averages of the mean and variance "
+         "that it collected during training.",
+         "Transformers use LayerNorm because sentences vary in length and batches can be tiny, which "
+         "makes batch statistics unreliable."],
+        example="""
+import torch
+import torch.nn as nn
+x = torch.tensor([[1.0, 10.0], [3.0, 30.0]])
+bn = nn.BatchNorm1d(2)    # per column (feature)
+ln = nn.LayerNorm(2)      # per row (example)
+r = lambda t: [[round(v, 2) for v in row] for row in t]
+print(r(bn(x).tolist()))  # [[-1.0, -1.0], [1.0, 1.0]]
+print(r(ln(x).tolist()))  # [[-1.0, 1.0], [-1.0, 1.0]]
+""",
+        trap="BatchNorm in training mode cannot work with a batch of one example: the variance of a single "
+             "value is 0, and `nn.BatchNorm1d` raises a `ValueError`. Very small batches give noisy statistics."),
+    "dropout": lesson(
+        "Dropout is a simple way to reduce overfitting, which is when a model memorises its training data "
+        "and does worse on new data. It works by making the network a little unreliable on purpose while it trains.",
+        ["During training, `nn.Dropout(p)` sets each input value to zero with probability `p`, choosing a "
+         "new random set on every forward pass.",
+         "Because any unit may vanish, the network cannot lean on a single unit and has to spread what it "
+         "learns, which helps it generalise.",
+         "The values that survive are multiplied by 1 / (1 - p) during training, so the average size of "
+         "the output stays the same (this is called inverted dropout).",
+         "In eval mode dropout does nothing at all: the output equals the input, so predictions are "
+         "repeatable.",
+         "Since dropout makes training harder but is off in evaluation, validation loss can be a little "
+         "lower than training loss without anything being wrong."],
+        example="""
+import torch
+import torch.nn as nn
+torch.manual_seed(0)
+drop = nn.Dropout(p=0.2)
+x = torch.ones(6)
+print(drop(x).tolist())   # training mode
+# [1.25, 1.25, 0.0, 1.25, 1.25, 1.25]
+drop.eval()
+print(drop(x).tolist())   # eval: unchanged
+# [1.0, 1.0, 1.0, 1.0, 1.0, 1.0]
+""",
+        trap="PyTorch does not rescale outputs at prediction time. The 1 / (1 - p) scaling happens in "
+             "training, and eval is a plain pass-through; forgetting `model.eval()` leaves dropout on and "
+             "predictions random."),
+    "curves": lesson(
+        "Plotting training loss and validation loss against epochs is the quickest health check for a "
+        "model. The shape of the two curves tells you whether to train longer, stop, or change the model.",
+        ["Training loss is measured on the data the model learns from; validation loss is measured on "
+         "held-out data it never trains on, so it shows how well the model generalises.",
+         "Overfitting looks like this: training loss keeps falling while validation loss turns and starts "
+         "to rise, because the model is memorising the training set.",
+         "Underfitting looks like this: both losses stay high and close together, because the model is "
+         "too simple, the learning rate is wrong, or training was too short.",
+         "Early stopping watches validation loss, keeps the weights from the best epoch, and stops after "
+         "`patience` epochs in a row with no improvement.",
+         "Validation loss below training loss is common and not a bug by itself, because dropout and "
+         "data augmentation are active only in training."],
+        example="""
+epoch  train  val
+  1    0.90   0.95
+  2    0.60   0.70
+  3    0.45   0.62   <- best val: keep these weights
+  4    0.35   0.66   val rising: overfitting starts
+  5    0.25   0.74
+patience = 2 -> stop after epoch 5, restore epoch 3
+""",
+        lang="text",
+        trap="Do not pick the stopping epoch with the test set. That is a choice made from the test data, "
+             "so the test score you report afterwards looks better than it really is; use a validation split."),
+    "grad-health": lesson(
+        "In a deep network the gradient reaching the early layers is a product of many factors, one per "
+        "layer. That product can blow up or shrink to nothing, and each case has clear symptoms and fixes.",
+        ["Exploding gradients: when the factors are larger than 1 the product grows very fast with depth, "
+         "so updates are huge and the loss spikes or turns into `inf` or NaN.",
+         "Vanishing gradients: when the factors are smaller than 1 the product shrinks towards 0, so the "
+         "early layers barely learn and the loss hardly moves.",
+         "Gradient clipping with `clip_grad_norm_(params, max_norm)` shrinks all gradients together so "
+         "their combined length is at most `max_norm`; the direction is kept.",
+         "Clipping goes after `loss.backward()` and before `optimizer.step()`, and the function returns "
+         "the norm measured before clipping, which is worth logging.",
+         "Clipping cannot enlarge a tiny gradient; vanishing gradients are handled with ReLU-type "
+         "activations, residual (skip) connections, normalisation layers and good initialisation."],
+        example="""
+import torch
+print(f"{1.2 ** 100:.1e}")    # 8.3e+07  explodes
+print(f"{0.8 ** 100:.1e}")    # 2.0e-10  vanishes
+p = torch.nn.Parameter(torch.zeros(2))
+p.grad = torch.tensor([6.0, 8.0])        # length 10
+clip = torch.nn.utils.clip_grad_norm_
+n = clip([p], max_norm=2.0)
+print(n.item())                          # 10.0
+print([round(g, 4) for g in p.grad.tolist()])
+# [1.2, 1.6]  same direction, length 2
+""",
+        trap="Clipping after `optimizer.step()` does nothing useful: the weights have already moved using "
+             "the unclipped gradients. Clip between `backward()` and `step()`."),
+    "precision-memory": lesson(
+        "How many bytes each number takes decides whether a model fits on your GPU. Mixed precision "
+        "halves that cost for much of the work, but the smaller number formats have limits you must know.",
+        ["A `float32` number takes 4 bytes; `float16` (fp16) and `bfloat16` (bf16) take 2 bytes, so the "
+         "same weights need half the memory.",
+         "Weight memory = number of parameters x bytes per number: 100 million `float32` weights take "
+         "about 400 MB, and about 200 MB in a 16-bit format.",
+         "The memory for saved activations grows with batch size, so the first fix for an out-of-memory "
+         "error is a smaller batch.",
+         "fp16 has a narrow range: values above 65504 overflow to `inf`, and very small gradients round "
+         "to 0. bf16 has the range of `float32` but keeps only about 3 significant digits.",
+         "Training with fp32 Adam needs about 16 bytes per parameter before activations: the weights, the "
+         "gradients and Adam's two moving averages, 4 bytes each."],
+        example="""
+import torch
+for dt in (torch.float32, torch.float16, torch.bfloat16):
+    print(torch.zeros(1, dtype=dt).element_size())
+# 4, then 2, then 2 (bytes per number)
+big = torch.tensor(1e5)
+print(big.half().item())       # inf: above fp16's max
+print(big.bfloat16().item())   # 99840.0: fits, rounded
+tiny = torch.tensor(1e-9)
+print(tiny.half().item())      # 0.0: underflow
+""",
+        trap="fp16 is not a free saving. A value above 65504 becomes `inf` and a tiny gradient becomes 0 "
+             "with no error raised, which is why fp16 training scales the loss up with a `GradScaler`."),
+    "checkpoint-repro": lesson(
+        "A checkpoint lets you stop a long run and continue later, or ship a trained model. Seeds let you "
+        "repeat an experiment. Both save hours when a job crashes or a result must be rechecked.",
+        ["A model's learned weights live in `model.state_dict()`, a dictionary that maps each parameter's "
+         "name to its tensor.",
+         "Save it with `torch.save(model.state_dict(), path)`, and load it into a model built by the same "
+         "code with `model.load_state_dict(torch.load(path))`.",
+         "Random numbers come from a generator; setting a seed with `torch.manual_seed(n)` restarts it, "
+         "so the same seed gives the same random numbers again.",
+         "The weights alone are enough for prediction, but to resume training you must also save the "
+         "optimizer state, the scheduler state and the current epoch or step.",
+         "Even with a seed, GPU runs may not match bit for bit, because some GPU operations are not "
+         "deterministic and Python, NumPy and data-loading workers have their own random generators."],
+        example="""
+import torch
+import torch.nn as nn
+torch.manual_seed(7)
+a = torch.rand(2)
+torch.manual_seed(7)             # same seed again
+b = torch.rand(2)
+print(torch.equal(a, b))         # True
+model = nn.Linear(3, 1)
+print(list(model.state_dict()))  # ['weight', 'bias']
+# save: torch.save(model.state_dict(), "model.pt")
+# load: model.load_state_dict(torch.load("model.pt"))
+""",
+        trap="Saving only the model's `state_dict` is not enough to resume training. The optimizer's "
+             "running averages, the learning-rate schedule position and the step count start again from "
+             "zero, and the loss often jumps."),
+    "debugging": lesson(
+        "A training loop can run without any error and still learn nothing. A short, fixed set of checks "
+        "finds most of these silent bugs in minutes.",
+        ["If the loss does not go down, first check that the weights change at all: `optimizer.step()` "
+         "must be called, and nothing may clear the gradients between `backward()` and `step()`.",
+         "Next check the learning rate (too small crawls, too large makes the loss jump or grow) and that "
+         "every label still belongs to its input.",
+         "Know the starting loss: a classifier with C classes that knows nothing has cross-entropy "
+         "ln(C), about 2.30 for 10 classes, and a loss stuck there means no learning is happening.",
+         "A NaN loss (NaN means 'not a number') comes from exploding values or invalid maths such as "
+         "log(0) or 0 / 0; lower the learning rate, clip gradients and check the inputs.",
+         "Log the loss with `loss.item()`, a plain number; adding up loss tensors keeps every graph alive "
+         "and memory grows step after step."],
+        example="""
+import torch
+w = torch.tensor(1.0, requires_grad=True)
+opt = torch.optim.SGD([w], lr=0.1)
+loss = (w - 3) ** 2
+loss.backward()
+print(torch.isfinite(loss).item())  # True: no NaN or inf
+print(w.grad.item())                # -4.0: gradient arrived
+before = w.item()
+opt.step()
+print(w.item() != before)           # True: weight moved
+""",
+        trap="Calling `optimizer.zero_grad()` between `backward()` and `step()` wipes the gradients just "
+             "before they are used. No error appears; the weights never move and the loss stays flat."),
+    "grad-accum": lesson(
+        "Sometimes the batch size you want does not fit in GPU memory. Gradient accumulation gets the "
+        "effect of a big batch by adding up the gradients of several small ones before each update.",
+        ["It relies on `backward()` adding into `.grad`: run k small batches (micro-batches), call "
+         "`backward()` on each, and call `optimizer.step()` only once after the k-th.",
+         "Effective batch size = micro-batch size x accumulation steps (x number of GPUs), for example "
+         "16 x 4 = 64, while memory use stays that of a batch of 16.",
+         "Divide each micro-batch loss by k, so that the summed gradient is the average over all the "
+         "examples and not k times too large.",
+         "Call `zero_grad()` once per optimizer step, after `step()`, and never inside the micro-batch "
+         "loop.",
+         "The optimizer steps once every k micro-batches, so a learning-rate schedule must count "
+         "optimizer steps, not micro-batches."],
+        example="""
+import torch
+w = torch.tensor(0.0, requires_grad=True)
+opt = torch.optim.SGD([w], lr=0.1)
+k = 4                              # accumulation steps
+for i, g in enumerate([2.0, 4.0, 6.0, 8.0]):
+    (w * g / k).backward()         # gradients add up
+    if (i + 1) % k == 0:
+        print(w.grad.item())       # 5.0: the average
+        opt.step()
+        opt.zero_grad()
+print(round(w.item(), 4))          # -0.5: one step
+""",
+        trap="If you forget to divide the loss by the number of accumulation steps, the gradient is k "
+             "times too large. That acts like a learning rate k times higher and can make training unstable."),
+    "loop-anatomy": lesson(
+        "Nearly every PyTorch model is trained by the same four calls in a loop. If you can say what each "
+        "one does to the gradients and the weights, you can read and debug any training script.",
+        ["`optimizer.zero_grad()` clears the old gradients; in PyTorch 2.x it sets each `.grad` to "
+         "`None` by default, not to zeros.",
+         "The forward pass, `loss = loss_fn(model(x), y)`, makes predictions and scores them with a "
+         "single loss number.",
+         "`loss.backward()` fills `.grad` for every parameter; it changes no weight.",
+         "`optimizer.step()` is the only call that changes the weights, using the values in `.grad` "
+         "(for plain SGD: w = w - lr * grad).",
+         "`zero_grad()` may sit at the start of the iteration or after `step()`; the one wrong place is "
+         "between `backward()` and `step()`."],
+        example="""
+import torch
+torch.manual_seed(0)
+x = torch.randn(32, 1)
+y = 3 * x + 1                         # the rule to learn
+model = torch.nn.Linear(1, 1)
+opt = torch.optim.SGD(model.parameters(), lr=0.1)
+for _ in range(200):
+    opt.zero_grad()                   # 1 clear
+    loss = ((model(x) - y) ** 2).mean()   # 2 forward
+    loss.backward()                   # 3 gradients
+    opt.step()                        # 4 update
+print(round(model.weight.item(), 2))  # 3.0
+""",
+        trap="A loop with no `optimizer.step()`, or with `step()` called before `backward()`, still runs "
+             "without errors. The weights do not move (or move using stale gradients), so the loss never "
+             "improves."),
+    "optim-wd": lesson(
+        "Autograd works out the gradients; the optimizer decides how to turn them into weight changes. "
+        "Its settings (learning rate, momentum, weight decay) shape how fast and how well a model learns.",
+        ["Plain SGD moves each weight against its gradient: w_new = w - lr * grad. With w = 2, grad = 5 "
+         "and lr = 0.1 the new weight is 2 - 0.5 = 1.5.",
+         "The learning rate `lr` sets the step size: too large and the loss overshoots and diverges, too "
+         "small and training crawls.",
+         "Momentum keeps a running sum of past gradients (buf = momentum * buf + grad) and steps with "
+         "it, so steady directions speed up and zig-zags cancel out.",
+         "Weight decay shrinks every weight a little towards 0 on each step to limit overfitting; for "
+         "plain SGD it is the same as adding an L2 penalty on the weights to the loss.",
+         "For Adam the two are not the same, which is why `torch.optim.AdamW` exists: it applies the "
+         "decay directly to the weights and is the usual choice for transformers."],
+        example="""
+import torch
+w = torch.tensor(1.0, requires_grad=True)
+opt = torch.optim.SGD([w], lr=0.1, momentum=0.9)
+for _ in range(2):
+    opt.zero_grad()
+    (3 * w).backward()           # gradient is 3 each time
+    opt.step()
+    print(round(w.item(), 4))    # 0.7, then 0.13
+# step 1: buf = 3            w = 1 - 0.3 = 0.7
+# step 2: buf = 2.7 + 3      w = 0.7 - 0.57 = 0.13
+""",
+        trap="`Adam(weight_decay=...)` is not AdamW. Adam mixes the decay into the gradient and then "
+             "rescales it, so the same `weight_decay` value can act very differently; use `AdamW` when you "
+             "want real weight decay."),
+    "lr-schedule": lesson(
+        "One fixed learning rate is rarely best for a whole run. A schedule changes it as training goes "
+        "on, and a wrong schedule is a common reason a good model trains badly.",
+        ["A learning-rate schedule is a rule that changes the learning rate during training, usually "
+         "larger early for fast progress and smaller later so the weights can settle.",
+         "`StepLR(opt, step_size=s, gamma=g)` multiplies the learning rate by `g` after every `s` calls "
+         "to `scheduler.step()`.",
+         "Warmup is a short opening phase in which the learning rate climbs from near 0 to its peak, so "
+         "the first updates on random weights are not too large.",
+         "Call `scheduler.step()` after `optimizer.step()`; the scheduler changes the `lr` stored in the "
+         "optimizer, which the next update then uses.",
+         "Know what your scheduler counts: one meant to step once per epoch decays far too fast if you "
+         "call it once per batch."],
+        example="""
+import torch
+w = torch.zeros(1, requires_grad=True)
+opt = torch.optim.SGD([w], lr=1.0)
+sched = torch.optim.lr_scheduler.StepLR(
+    opt, step_size=3, gamma=0.1)
+lrs = []
+for epoch in range(7):
+    lrs.append(round(opt.param_groups[0]["lr"], 4))
+    opt.step()
+    sched.step()              # after opt.step()
+print(lrs)  # [1.0, 1.0, 1.0, 0.1, 0.1, 0.1, 0.01]
+""",
+        trap="Putting `scheduler.step()` inside the batch loop when the schedule was planned in epochs "
+             "raises no error. The learning rate drops to almost 0 within the first epoch and the model "
+             "stops learning."),
+}
+
 QUESTIONS = [
     # ------------------------------------------------------------------ fwd-bwd
     mcq("What happens in the 'forward pass'?",
-        ["The input flows through the layers to produce a prediction, and then the loss is computed",
-         "The weights are updated",
-         "The gradients are computed",
-         "The data is shuffled"], 0,
-        "Forward = the direction from input to output.",
+        ["The input flows through the layers to give a prediction",
+         "The gradients flow through the layers back to the input",
+         "The weights move a small step to reduce the loss",
+         "The examples are shuffled and split into batches"], 0,
+        "Which has to come first: the prediction, the gradients or the update?",
         "Forward pass = run the model: input -> layers -> output -> loss. The backward pass then computes gradients, and the optimizer step changes the weights.",
         topic="fwd-bwd", level=1),
     tf("The chain rule is what lets backpropagation compute how a weight deep inside the network affects the final loss.",
@@ -50,18 +458,18 @@ QUESTIONS = [
         "During the forward pass PyTorch records a computational graph: each result remembers the function that made it (grad_fn). backward() walks these nodes in reverse.",
         topic="fwd-bwd", level=3),
     mcq("Roughly how expensive is the backward pass compared with the forward pass?",
-        ["About 1-2x the forward pass: all gradients come from one reverse sweep through the graph",
-         "One forward pass per parameter",
-         "Free: gradients are stored during forward",
-         "Exponential in the number of layers"], 0,
+        ["About one to two times the forward pass",
+         "About one forward pass per parameter",
+         "About one forward pass per layer",
+         "Almost free compared with the forward pass"], 0,
         "Reverse-mode autodiff reuses the intermediate results it saved.",
         "Reverse-mode differentiation gets the gradient for EVERY parameter in a single backward sweep that costs a small multiple of forward (about 2x in practice). That's why training costs about 3x a forward pass.",
         topic="fwd-bwd", level=3),
     mcq("Why does PyTorch use reverse-mode (not forward-mode) automatic differentiation for training?",
-        ["The model has millions of inputs (parameters) and one scalar output (loss); reverse mode gets all those partial derivatives in one backward pass",
-         "Forward mode cannot handle ReLU",
-         "Reverse mode uses no memory",
-         "Forward mode only works on CPUs"], 0,
+        ["There are many parameters but one loss, so one backward pass is enough",
+         "There are many examples but one model, so one backward pass is enough",
+         "Forward mode gives only rough estimates, while reverse mode is exact",
+         "Forward mode must store all the activations, while reverse mode needs none"], 0,
         "Count inputs vs outputs of the function being differentiated.",
         "Forward mode costs one pass per INPUT; reverse mode one pass per OUTPUT. With 1e9 parameters and 1 loss, reverse mode wins massively. The price is memory: the forward activations must be kept for the backward pass.",
         topic="fwd-bwd", level=4),
@@ -73,10 +481,10 @@ QUESTIONS = [
 
     # ----------------------------------------------------------------- autograd
     mcq("What does requires_grad=True on a tensor tell PyTorch?",
-        ["Record the operations on this tensor so gradients with respect to it can be computed",
-         "Make this tensor read-only",
-         "Move this tensor to the GPU",
-         "Round this tensor to integers"], 0,
+        ["Record operations on it so gradients can be computed",
+         "Update its values automatically after every batch",
+         "Keep its values fixed while other tensors are trained",
+         "Move it to the GPU, where gradients are computed"], 0,
         "Model parameters have it switched on automatically.",
         "Autograd tracks every operation on tensors with requires_grad=True. After loss.backward(), their .grad holds dloss/dtensor. nn.Parameter sets it to True for you.",
         topic="autograd", level=1),
@@ -135,10 +543,10 @@ QUESTIONS = [
 
     # --------------------------------------------------------------- loop-arith
     mcq("What is one 'iteration' (also called a step) in a training loop?",
-        ["Processing one batch: forward, backward and one weight update",
-         "One full pass over the dataset",
-         "One layer of the network",
-         "Restarting the program"], 0,
+        ["Processing one batch and updating the weights once",
+         "Processing the whole dataset once, batch by batch",
+         "Processing one example through a single layer",
+         "Processing the validation set after an epoch"], 0,
         "Smaller than an epoch.",
         "One iteration = one batch = one optimizer.step(). One epoch = enough iterations to see every example once.",
         topic="loop-arith", level=1),
@@ -159,7 +567,7 @@ QUESTIONS = [
         topic="loop-arith", level=2),
     mcq("You train for 10 epochs on 2,000 examples with batch size 64 (keeping the partial last batch). How many optimizer steps happen in total?",
         ["320", "310", "640", "20,000"], 0,
-        "Steps per epoch first: 2000 / 64 = 31.25.",
+        "Work out the steps per epoch first, and mind the partial batch.",
         "ceil(2000 / 64) = 32 steps per epoch, x 10 epochs = 320. Schedulers that count steps (warmup, cosine) need this number.",
         topic="loop-arith", level=2),
     out("import torch\nfrom torch.utils.data import TensorDataset, DataLoader\nds = TensorDataset(torch.zeros(100, 3))\nloader = DataLoader(ds, batch_size=32, drop_last=True)\nprint(len(loader), 10 * len(loader))",
@@ -170,37 +578,34 @@ QUESTIONS = [
     mcq("Which DataLoader setting is standard for training vs validation?",
         ["shuffle=True for training, shuffle=False for validation",
          "shuffle=False for training, shuffle=True for validation",
-         "shuffle=True for both",
-         "Shuffling is never used"], 0,
+         "shuffle=True for training, shuffle=True for validation",
+         "shuffle=False for training, shuffle=False for validation"], 0,
         "Does the ORDER of validation examples change the validation loss?",
         "Shuffling training data each epoch prevents the model from learning the data order (e.g. all cats, then all dogs). Validation order doesn't change the metric, so keep it fixed for reproducible results.",
         topic="loop-arith", level=3),
     mcq("You use a linear-warmup-then-cosine schedule that steps once per batch, with 5% warmup. Data: 12,800 examples, batch 32, 3 epochs. What should num_warmup_steps and num_training_steps be?",
-        ["60 and 1,200", "3 and 60", "640 and 12,800", "1,200 and 38,400"], 0,
+        ["60 and 1,200",
+         "20 and 400",
+         "640 and 12,800",
+         "1,920 and 38,400"], 0,
         "Per-batch scheduler: count batches, not epochs or examples.",
-        "12,800 / 32 = 400 steps per epoch x 3 = 1,200 total steps; 5% of that = 60 warmup steps. Using epochs (3) or examples (38,400) is the classic schedule bug.",
+        "12,800 / 32 = 400 steps per epoch x 3 = 1,200 total steps; 5% of that = 60 warmup steps. 400 covers only one epoch. Counting examples (12,800 per epoch, 38,400 in all) instead of batches is the classic schedule bug: the run ends long before the schedule does.",
         topic="loop-arith", level=4),
 
     # -------------------------------------------------------------------- modes
     mcq("Before measuring your model on the validation set, what should you call?",
-        ["model.eval(), and run the loop inside torch.no_grad()",
-         "model.train()",
-         "optimizer.step()",
-         "loss.backward()"], 0,
-        "Validation should not change the model or waste memory on gradients.",
+        ["model.eval(), with the loop inside torch.no_grad()",
+         "model.train(), with the loop inside torch.no_grad()",
+         "model.eval(), with loss.backward() after each batch",
+         "model.train(), with optimizer.step() after each batch"], 0,
+        "What does training need that validation doesn't?",
         "model.eval() switches dropout off and BatchNorm to its saved statistics; torch.no_grad() stops recording the graph. No backward or step during validation.",
-        code="""
-import torch
-import torch.nn as nn
-model = nn.Sequential(nn.Linear(2, 1), nn.Dropout(0.1))
-loss_fn = nn.MSELoss()
-val_loader = [(torch.zeros(4, 2), torch.zeros(4, 1))]
-val_loss = 0.0
+        diagram="""
 model.eval()
 with torch.no_grad():
     for x, y in val_loader:
         val_loss += loss_fn(model(x), y).item()
-model.train()
+model.train()    # back to training mode
 """,
         topic="modes", level=1),
     out("import torch\nx = torch.tensor(1.0, requires_grad=True)\nwith torch.no_grad():\n    y = x * 2\nprint(y.requires_grad)",
@@ -209,12 +614,12 @@ model.train()
         "Inside torch.no_grad(), results don't require grad even if their inputs do. This saves memory and time at inference.",
         topic="modes", level=2),
     mcq("Which layers behave differently after model.eval()?",
-        ["Dropout (switched off) and BatchNorm (uses running statistics instead of the batch's)",
-         "Linear and Conv2d (their weights freeze)",
-         "Every layer: eval() deletes the gradients",
-         "None; eval() only prints the model"], 0,
+        ["Dropout and BatchNorm",
+         "Linear and Conv2d",
+         "ReLU and Softmax",
+         "Embedding and LayerNorm"], 0,
         "Only layers that have training-specific behaviour.",
-        "eval() sets self.training = False on every module. Only modules that check that flag (Dropout, BatchNorm, some others) change behaviour. Linear layers compute the same thing either way.",
+        "eval() sets self.training = False on every module. Only modules that check that flag change behaviour, mainly Dropout (switched off) and BatchNorm (uses its running statistics instead of the batch's). Linear, LayerNorm and activation layers such as ReLU compute the same thing either way.",
         topic="modes", level=2),
     out("import torch\nimport torch.nn as nn\nnet = nn.Sequential(nn.Linear(3, 2), nn.Dropout(0.5))\nnet.eval()\nout_ = net(torch.ones(1, 3))\nprint(out_.requires_grad, net.training)",
         ["True False", "False False", "True True", "False True"], 0,
@@ -227,29 +632,29 @@ model.train()
        "Dropout looks at module.training, which only model.eval() / model.train() change. no_grad and eval() are independent switches; evaluation needs both.",
        topic="modes", level=3),
     mcq("A training loop runs validation at the end of every epoch with model.eval() but never calls model.train() again. What happens from epoch 2 on?",
-        ["The model keeps training with dropout off and BatchNorm using frozen running statistics, so regularisation is lost and BN stats stop updating",
-         "Training stops with an error",
-         "Gradients are no longer computed",
-         "Nothing; eval mode only lasts until the next batch"], 0,
-        "eval() is a sticky flag on the modules.",
-        "The flag stays set. Training still updates weights, but without dropout and with BN in inference mode the model overfits and BN statistics go stale. Always pair eval() with train() at the top of each training epoch.",
+        ["Dropout stays off and BatchNorm's running statistics stop updating",
+         "Dropout stays on and BatchNorm's running statistics keep updating",
+         "Gradients are no longer computed, so the weights stop updating",
+         "The first backward() call of epoch 2 stops with a RuntimeError"], 0,
+        "When does the flag set by eval() go away?",
+        "The flag stays set. Training still updates the weights, but without dropout the model overfits more easily, and BatchNorm keeps using running statistics that go stale. Always pair eval() with train() at the top of each training epoch.",
         topic="modes", level=4),
 
     # ------------------------------------------------------------ normalization
     mcq("What is the basic idea of batch normalisation?",
-        ["Rescale each layer's activations to have roughly mean 0 and standard deviation 1, then let the network learn its own scale and shift",
-         "Sort the training batches by size",
-         "Make every batch contain the same classes",
-         "Divide the learning rate by the batch size"], 0,
+        ["Rescale each feature to mean 0 and std 1 over the batch",
+         "Rescale each example's label to mean 0 and std 1",
+         "Rescale the gradients so that their norm is at most 1",
+         "Rescale the learning rate to match the batch size"], 0,
         "It keeps the numbers flowing between layers on a stable scale.",
         "BatchNorm subtracts the batch mean and divides by the batch std for each feature, then applies learnable gamma (scale) and beta (shift). Stable scales make training faster and less sensitive to init and lr.",
         topic="normalization", level=1),
     mcq("BatchNorm and LayerNorm both normalise. Over which values does each compute the mean and variance?",
-        ["BatchNorm: each feature across the examples in the batch. LayerNorm: each example across its own features",
-         "BatchNorm: each example across its features. LayerNorm: each feature across the batch",
-         "Both use the whole dataset",
-         "Both use only the first example"], 0,
-        "Batch norm needs a batch. Layer norm needs only one example.",
+        ["BatchNorm: each feature over the batch. LayerNorm: each example over its features",
+         "BatchNorm: each example over its features. LayerNorm: each feature over the batch",
+         "BatchNorm: each feature over the dataset. LayerNorm: each feature over the batch",
+         "BatchNorm: all values in the batch. LayerNorm: each feature over the dataset"], 0,
+        "Which of the two still works with a batch of one example?",
         "For x of shape (batch, features): BN averages down the columns (dim 0); LN averages along each row (last dim).",
         diagram="""
           f1  f2  f3
@@ -285,22 +690,22 @@ model.train()
         "Batch mean 10 -> 0.9 * 0 + 0.1 * 10 = 1.0. Unbiased batch var of [8, 12] = 8 -> 0.9 * 1 + 0.1 * 8 = 1.7. Running stats are an exponential moving average, so a few batches aren't enough for good eval-mode statistics.",
         topic="normalization", level=4),
     mcq("Why do transformers use LayerNorm rather than BatchNorm?",
-        ["LayerNorm works per token and doesn't depend on batch size or sequence padding, and behaves identically in training and inference",
-         "BatchNorm can't be used on GPUs",
-         "LayerNorm has no learnable parameters",
-         "BatchNorm only works for regression"], 0,
+        ["It treats each token alone, so batch size and padding don't matter",
+         "It averages over the batch, so padding tokens are smoothed out",
+         "It keeps running statistics, so long sequences are generated faster",
+         "It has no learnable parameters, so deep models need less memory"], 0,
         "Think: variable-length sentences, small per-GPU batches, generation one token at a time.",
         "BN statistics across a batch of padded, variable-length sequences are noisy and differ between training and generation. LN normalises each token's vector on its own, so there's no train/eval mismatch.",
         topic="normalization", level=4),
 
     # ------------------------------------------------------------------ dropout
     mcq("What does a Dropout(p=0.2) layer do during training?",
-        ["Randomly sets about 20% of its inputs to zero on each forward pass",
-         "Deletes 20% of the training data",
-         "Removes 20% of the layers permanently",
-         "Lowers the learning rate by 20%"], 0,
-        "A different random subset each time.",
-        "Each forward pass, every unit is zeroed with probability 0.2. The network can't rely on any single unit, which reduces overfitting.",
+        ["Sets a random 20% or so of its inputs to zero on each pass",
+         "Sets the smallest 20% of its inputs to zero on each pass",
+         "Removes a random 20% of its units for the whole training run",
+         "Skips a random 20% of the examples in each batch"], 0,
+        "Is the choice made once, or again and again?",
+        "Each forward pass, every unit is zeroed with probability 0.2. The network can't rely on any single unit, which reduces overfitting. The values that survive are scaled up by 1/(1 - p) to keep the expected sum the same.",
         analogy="Like a team where random people are out sick each day: everyone has to be able to cover, so no single person becomes a bottleneck.",
         topic="dropout", level=1),
     tf("Dropout should normally stay active when you make predictions on new data in production.",
@@ -319,20 +724,20 @@ model.train()
        "PyTorch uses inverted dropout: the 1/(1 - p) scaling happens during training, so inference is a plain pass-through with no rescaling.",
        topic="dropout", level=3),
     mcq("One common way to explain why dropout works is that it...",
-        ["Trains a huge ensemble of thinned sub-networks that share weights, and eval mode approximately averages them",
-         "Makes the model smaller, so it trains faster",
-         "Adds more training data",
-         "Increases the learning rate for dropped units"], 0,
-        "Each random mask defines a different smaller network.",
+        ["trains many thinned sub-networks that share their weights",
+         "trains many full networks that each have their own weights",
+         "removes the weak units for good, leaving a smaller network",
+         "adds new training examples by hiding some of the labels"], 0,
+        "What is left of the network after one random mask? And after the next?",
         "Each mask is a different sub-network; training updates them all through shared weights. Using all units with the right scaling at test time approximates averaging that ensemble's predictions, which reduces variance.",
         topic="dropout", level=4),
 
     # ------------------------------------------------------------------- curves
     mcq("Training loss keeps going down, but validation loss starts going UP after epoch 8. What is happening?",
-        ["The model is overfitting: memorising the training data instead of learning patterns that generalise",
-         "The model is underfitting",
-         "The learning rate is too small",
-         "Everything is fine; keep training"], 0,
+        ["Overfitting: it is memorising the training data",
+         "Underfitting: it needs more layers or more training",
+         "Slow convergence: the learning rate is too small",
+         "Vanishing gradients: the early layers don't learn"], 0,
         "Good on practice questions, worse on the real exam.",
         "The growing gap means the model is fitting noise in the training set. Fixes: stop early (keep the epoch-8 checkpoint), more data/augmentation, dropout, weight decay, a smaller model.",
         diagram="""
@@ -347,12 +752,12 @@ model.train()
 """,
         topic="curves", level=1),
     mcq("Both training and validation loss are high and flat, close to each other. What does this suggest?",
-        ["Underfitting: the model is too simple, the lr is wrong, or training is too short",
-         "Overfitting",
-         "A perfect model",
-         "The validation set is too large"], 0,
-        "It can't even do well on the data it trains on.",
-        "If training loss itself is high, the model hasn't learned the patterns. Try a bigger model, a better lr, longer training or better features.",
+        ["Underfitting: it hasn't learned even the training data",
+         "Overfitting: it has memorised the training data",
+         "Good fit: the two losses agree, so training is done",
+         "Data leakage: validation data is in the training set"], 0,
+        "What does the training loss alone tell you?",
+        "If training loss itself is high, the model hasn't learned the patterns: it may be too simple, the lr may be wrong, or training too short. Try a bigger model, a better lr, longer training or better features. Two losses that agree are only good news when both are low.",
         topic="curves", level=2),
     fill("Stopping training when the validation loss hasn't improved for several epochs, and keeping the best checkpoint, is called ____ stopping.",
          "early",
@@ -365,20 +770,20 @@ model.train()
        "Dropout and data augmentation make training harder than evaluation, and training loss is averaged over an epoch while the model was still improving. Val < train is common; leakage is only one possible cause.",
        topic="curves", level=3),
     mcq("A training-loss curve is smooth for 2,000 steps, then suddenly spikes up by 10x and slowly comes back down. Most likely cause and fix?",
-        ["A destabilising update (lr too high for that region, or a bad batch) caused a gradient spike; lower the peak lr, add gradient clipping or warmup",
-         "The dataset ran out",
-         "The model switched to eval mode",
-         "The validation set was too small"], 0,
-        "Spikes are big, sudden updates.",
+        ["A gradient spike from one big update; clip gradients or lower the lr",
+         "Vanishing gradients in early layers; raise the lr or add skip connections",
+         "Overfitting to the training set; add dropout or increase weight decay",
+         "A learning rate that is too small; raise it or train for more epochs"], 0,
+        "What can change the weights a lot in a single step?",
         "Loss spikes come from occasional huge gradients (outlier batch, high lr, sharp region). Gradient clipping caps the update; a lower lr or warmup makes it less likely. Spikes that never recover end in divergence/NaN.",
         topic="curves", level=4),
 
     # -------------------------------------------------------------- grad-health
     mcq("What is the 'exploding gradients' problem?",
-        ["Gradients grow huge as they flow back through many layers, so updates are enormous and the loss jumps or becomes NaN",
-         "Gradients become zero and learning stops",
-         "The GPU overheats",
-         "The model has too many layers to print"], 0,
+        ["Gradients grow layer by layer, so updates become huge",
+         "Gradients shrink layer by layer, so updates become tiny",
+         "Gradients pile up over batches, as zero_grad() is missing",
+         "Gradients take more memory each step, so the GPU fills up"], 0,
         "The opposite of vanishing.",
         "If each layer multiplies the gradient by more than 1, the product grows exponentially with depth (common in RNNs). Symptoms: loss spikes, inf/NaN, huge weight changes.",
         topic="grad-health", level=2),
@@ -393,30 +798,25 @@ model.train()
         "clip_grad_norm_ returns the original total norm (5.0) and rescales the gradients by 1/5: [0.6, 0.8]. [1.0, 1.0] would be clip_grad_value_, which clips each element and changes the direction.",
         topic="grad-health", level=3),
     mcq("Where in the training step must gradient clipping go?",
-        ["After loss.backward() and before optimizer.step()",
-         "Before loss.backward()",
-         "After optimizer.step()",
-         "Before the forward pass"], 0,
-        "You must have gradients to clip, and the update must use the clipped ones.",
+        ["After loss.backward(), before optimizer.step()",
+         "After the forward pass, before loss.backward()",
+         "After optimizer.step(), before optimizer.zero_grad()",
+         "After optimizer.zero_grad(), before the forward pass"], 0,
+        "Which call fills .grad, and which one reads it?",
         "Before backward there are no fresh gradients; after step the update has already used the unclipped ones. (With AMP: scaler.unscale_(optimizer) first, then clip, then scaler.step.)",
-        code="""
-import torch
-import torch.nn as nn
-model = nn.Linear(3, 1)
-optimizer = torch.optim.SGD(model.parameters(), lr=0.1)
-loss = model(torch.randn(4, 3)).pow(2).mean()
-loss.backward()
-torch.nn.utils.clip_grad_norm_(model.parameters(), max_norm=1.0)
-optimizer.step()
-optimizer.zero_grad()
+        diagram="""
+loss.backward()                 # fills .grad
+clip_grad_norm_(params, 1.0)    # caps .grad
+optimizer.step()                # reads .grad
+optimizer.zero_grad()           # clears .grad
 """,
         topic="grad-health", level=3),
     mcq("Which change does NOT help with vanishing gradients in a very deep network?",
         ["Switching hidden activations from ReLU to sigmoid",
-         "Adding residual (skip) connections",
-         "Adding normalisation layers (BatchNorm/LayerNorm)",
-         "Using He initialisation"], 0,
-        "Which activation has a maximum derivative of 0.25?",
+         "Adding residual (skip) connections around layers",
+         "Adding normalisation layers such as LayerNorm",
+         "Using He initialisation for the ReLU layers"], 0,
+        "For each change, does the per-layer gradient factor get closer to 1 or further away?",
         "Sigmoid makes vanishing worse. Residual connections give the gradient a direct path (d(x + f(x))/dx = 1 + f'), normalisation keeps activations in a healthy range, and He init keeps the variance stable.",
         topic="grad-health", level=4),
     tf("Gradient clipping fixes vanishing gradients as well as exploding ones.",
@@ -428,7 +828,7 @@ optimizer.zero_grad()
     # --------------------------------------------------------- precision-memory
     mcq("How many bytes does one float32 number take?",
         ["4", "2", "8", "32"], 0,
-        "32 bits / 8 bits per byte.",
+        "How many bits are there in one byte?",
         "float32 = 32 bits = 4 bytes. float16 and bfloat16 take 2 bytes; float64 takes 8.",
         topic="precision-memory", level=1),
     out("import torch\ndtypes = (torch.float32, torch.float16, torch.bfloat16, torch.int8)\nprint([torch.zeros(1, dtype=dt).element_size() for dt in dtypes])",
@@ -437,12 +837,12 @@ optimizer.zero_grad()
         "float32 = 4, float16 = 2, bfloat16 = 2, int8 = 1. Halving the bytes halves the memory for weights: why 8-bit and 4-bit quantised LLMs fit on small GPUs.",
         topic="precision-memory", level=2),
     mcq("Your training run hits 'CUDA out of memory'. Which change most directly reduces activation memory?",
-        ["Reduce the batch size (and use gradient accumulation to keep the effective batch)",
-         "Increase the learning rate",
-         "Train for fewer epochs",
-         "Use a bigger validation set"], 0,
-        "Activation memory scales with how many examples go through at once.",
-        "Saved activations grow linearly with batch size. Other levers: mixed precision, activation (gradient) checkpointing, a smaller model. Epochs and lr don't change peak memory.",
+        ["Reduce the batch size",
+         "Reduce the learning rate",
+         "Reduce the number of epochs",
+         "Reduce the validation set"], 0,
+        "Which of these changes what is held in memory at one time?",
+        "Saved activations grow linearly with batch size. Gradient accumulation keeps the effective batch size the same. Other levers: mixed precision, activation (gradient) checkpointing, a smaller model. Epochs and lr don't change peak memory.",
         topic="precision-memory", level=2),
     out("import torch\nbig = torch.tensor(70000.0)\nprint(big.half().item(), big.bfloat16().item())",
         ["inf 70144.0", "70000.0 70000.0", "inf inf", "65504.0 70144.0"], 0,
@@ -460,12 +860,12 @@ optimizer.zero_grad()
         "Under autocast, matmuls run in the low-precision dtype (output bfloat16) while the master weights stay float32, so small updates aren't lost to rounding. That's 'mixed' precision.",
         topic="precision-memory", level=4),
     mcq("Roughly how much GPU memory does full fine-tuning of a 1B-parameter model with plain fp32 Adam need, before counting activations?",
-        ["About 16 GB: 4 bytes each for weights, gradients, Adam's first moment and second moment",
-         "About 4 GB: just the weights",
-         "About 8 GB: weights and gradients",
-         "About 2 GB: Adam stores nothing extra"], 0,
+        ["About 16 GB",
+         "About 12 GB",
+         "About 8 GB",
+         "About 4 GB"], 0,
         "Count the tensors of size 'number of parameters' that live in memory.",
-        "Weights (4 B) + grads (4 B) + m (4 B) + v (4 B) = 16 bytes/param = 16 GB for 1B params. Mixed precision with fp32 master weights is similar or more. That's why LoRA (train few params) and 8-bit optimizers exist.",
+        "Weights (4 B) + grads (4 B) + Adam's first moment m (4 B) + second moment v (4 B) = 16 bytes/param = 16 GB for 1B params. Mixed precision with fp32 master weights is similar or more. That's why LoRA (train few params) and 8-bit optimizers exist.",
         topic="precision-memory", level=4),
     tf("bfloat16 training usually doesn't need a GradScaler, while float16 training usually does.",
        True,
@@ -476,10 +876,10 @@ optimizer.zero_grad()
     # -------------------------------------------------------- checkpoint-repro
     mcq("What is the recommended way to save a PyTorch model's learned weights?",
         ["torch.save(model.state_dict(), 'model.pt')",
-         "print(model) and copy the output",
-         "pickle the Python source file",
-         "Save the training data instead"], 0,
-        "A dictionary of parameter name -> tensor.",
+         "torch.save(model.parameters(), 'model.pt')",
+         "torch.save(optimizer.state_dict(), 'model.pt')",
+         "torch.load(model.state_dict(), 'model.pt')"], 0,
+        "When loading, each tensor has to find the right layer again.",
         "state_dict() maps names like '0.weight' to tensors. Load with model.load_state_dict(torch.load('model.pt')) into a model built by the same code.",
         topic="checkpoint-repro", level=1),
     out("import torch\ntorch.manual_seed(0)\na = torch.randn(3)\ntorch.manual_seed(0)\nb = torch.randn(3)\nc = torch.randn(3)\nprint(torch.equal(a, b), torch.equal(b, c))",
@@ -493,24 +893,22 @@ optimizer.zero_grad()
         "dst started with different random weights, but load_state_dict overwrote them with src's. The state_dict holds one entry per parameter/buffer: 'weight' and 'bias'.",
         topic="checkpoint-repro", level=2),
     mcq("You saved only model.state_dict() at epoch 10 of an Adam + cosine-schedule run. What goes wrong when you 'resume' from it?",
-        ["Adam's moment estimates, the scheduler position and the step count restart from scratch, so the resumed run behaves differently (often a loss jump)",
-         "Nothing; the model weights are all you need",
-         "The model can't be loaded at all",
-         "The training data is lost"], 0,
+        ["Adam's moment estimates and the schedule restart from the beginning",
+         "Adam's moment estimates are recomputed from the weights, which is slow",
+         "The weights can't be loaded without the optimizer that trained them",
+         "The weights load, but they are frozen until the optimizer is loaded"], 0,
         "What else carries state across steps?",
-        "A resumable checkpoint stores model, optimizer, scheduler (and GradScaler) state_dicts plus epoch/step and ideally RNG states. Weights alone are fine for inference, not for resuming.",
+        "The resumed run behaves differently, often with a loss jump, because the moments, the scheduler position and the step count are gone. A resumable checkpoint stores model, optimizer, scheduler (and GradScaler) state_dicts plus epoch/step and ideally RNG states. Weights alone are fine for inference, not for resuming.",
         code="""
 import io
 import torch
 import torch.nn as nn
 model = nn.Linear(3, 1)
 optimizer = torch.optim.Adam(model.parameters())
-scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=10)
-epoch, ckpt_file = 10, io.BytesIO()   # a real run would use "ckpt.pt"
-torch.save({"model": model.state_dict(),
-            "optimizer": optimizer.state_dict(),
-            "scheduler": scheduler.state_dict(),
-            "epoch": epoch}, ckpt_file)
+scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=50)
+ckpt_file = io.BytesIO()   # a real run would use "ckpt.pt"
+# ... after 10 of the 50 epochs:
+torch.save(model.state_dict(), ckpt_file)
 """,
         topic="checkpoint-repro", level=3),
     tf("Calling torch.manual_seed(0) once at the top guarantees bit-identical training runs on a GPU.",
@@ -526,11 +924,11 @@ torch.save({"model": model.state_dict(),
 
     # ---------------------------------------------------------------- debugging
     mcq("Your training loss doesn't go down at all. Which is NOT a likely cause?",
-        ["Using shuffle=False in the validation DataLoader",
-         "Forgetting to call optimizer.step()",
-         "A learning rate that is far too small or too large",
-         "Labels misaligned with their inputs"], 0,
-        "Which one only affects the evaluation, not the updates?",
+        ["Shuffling is off in the validation DataLoader",
+         "The call to optimizer.step() is missing",
+         "The learning rate is far too small or too large",
+         "The labels don't line up with their inputs"], 0,
+        "Ask of each one: can it change a weight update?",
         "Missing step() means weights never change; a bad lr stalls or diverges; misaligned labels make the task unlearnable. Validation shuffling has no effect on training.",
         topic="debugging", level=2),
     out("import torch\nw = torch.tensor(1.0, requires_grad=True)\nopt = torch.optim.SGD([w], lr=0.5)\nfor _ in range(3):\n    loss = (w - 3) ** 2\n    loss.backward()\n    opt.zero_grad()\n    opt.step()\nprint(w.item())",
@@ -549,20 +947,20 @@ torch.save({"model": model.state_dict(),
         "log(0) = -inf and 0 * (-inf) = nan; any sum with nan is nan. One bad element poisons the whole loss. Clamp inputs (torch.log(x.clamp_min(1e-12))) or use the library's stable losses.",
         topic="debugging", level=3),
     mcq("Your loss becomes NaN after a few hundred steps. Which is the BEST first set of checks?",
-        ["Lower the learning rate / add gradient clipping, look for log(0) or division by zero in the loss, check the inputs for NaN/inf, and check fp16 overflow",
-         "Increase the batch size and the number of epochs",
-         "Switch the model to eval mode",
-         "Delete the validation set"], 0,
-        "NaN comes from exploding values or invalid math.",
-        "Typical sources: exploding gradients (high lr), invalid ops (log(0), sqrt of negative, 0/0), bad data, fp16 overflow. torch.autograd.set_detect_anomaly(True) pinpoints the op that first produced NaN in backward.",
+        ["Check the lr, the inputs, log(0) or 0/0 in the loss, and fp16 overflow",
+         "Check the batch size, the number of epochs, and the shuffling order",
+         "Check the validation split, the metric, and the early-stopping patience",
+         "Check the number of layers, the dropout rate, and the class balance"], 0,
+        "Which operations can produce a NaN or an inf in the first place?",
+        "Typical sources: exploding gradients (high lr), invalid ops (log(0), sqrt of a negative, 0/0), NaN/inf in the data, fp16 overflow. Lowering the lr or adding gradient clipping is a quick test for the first. torch.autograd.set_detect_anomaly(True) pinpoints the op whose backward first produced NaN.",
         topic="debugging", level=3),
     mcq("A classic sanity check before a long training run is to try to overfit a single small batch. What does it tell you?",
-        ["If the model can't drive the loss near zero on ~10 examples, there's a bug in the model, loss, labels or loop, not a data-size problem",
-         "It measures the final test accuracy",
-         "It finds the best learning rate automatically",
-         "It checks that the GPU is fast enough"], 0,
-        "A healthy model with enough capacity should memorise 10 examples easily.",
-        "Memorising a tiny batch should be trivial. Failure points to wiring bugs: wrong loss/target format, missing step, detached graph, softmax applied twice, frozen params. It's the training-loop equivalent of a smoke test.",
+        ["Whether the model, loss, labels and loop are wired up correctly",
+         "Whether the model will generalise well to new and unseen examples",
+         "Whether the learning rate is the best one for the full dataset",
+         "Whether the dataset is large enough for a model of this size"], 0,
+        "What should a healthy model with enough capacity do with 10 examples?",
+        "Memorising about 10 examples should be trivial, with the loss close to zero. Failure points to wiring bugs, not to a lack of data: wrong loss/target format, missing step, detached graph, softmax applied twice, frozen params. It's the training-loop equivalent of a smoke test.",
         analogy="Like running one unit test locally before kicking off the full CI pipeline.",
         topic="debugging", level=4),
     out("import torch\nimport torch.nn as nn\ntorch.manual_seed(0)\nmodel = nn.Linear(2, 1)\nopt = torch.optim.SGD(model.parameters(), lr=0.1)\nfor p in model.parameters():\n    p.requires_grad_(False)\nx, y = torch.randn(4, 2), torch.randn(4, 1)\ntry:\n    ((model(x) - y) ** 2).mean().backward()\nexcept RuntimeError:\n    print('RuntimeError')",
@@ -573,16 +971,16 @@ torch.save({"model": model.state_dict(),
 
     # --------------------------------------------------------------- grad-accum
     mcq("What is gradient accumulation?",
-        ["Running several small batches, adding up their gradients, and only then calling optimizer.step(), to act like one bigger batch",
-         "Saving all gradients to disk",
-         "Doubling the learning rate every step",
-         "Accumulating training data over time"], 0,
-        "It uses the fact that .grad adds up.",
-        "If batch 64 doesn't fit in memory, run 4 micro-batches of 16, call backward() on each (gradients add up), then step and zero once. Same update as batch 64, at the memory cost of 16.",
+        ["Summing gradients over several small batches before one step",
+         "Taking one step per small batch with a larger learning rate",
+         "Keeping a running average of the gradients of all past steps",
+         "Averaging the weights of several models after each epoch"], 0,
+        "How could you imitate a batch that doesn't fit in memory?",
+        "If batch 64 doesn't fit in memory, run 4 micro-batches of 16, call backward() on each with the loss divided by 4 (gradients add up in .grad), then step and zero once. For layers that don't mix examples it's the same update as batch 64, at about the memory cost of 16.",
         topic="grad-accum", level=2),
     mcq("Per-GPU micro-batch = 8, gradient accumulation steps = 4, 2 GPUs (data parallel). What is the effective batch size?",
         ["64", "32", "16", "8"], 0,
-        "Multiply all three.",
+        "How many examples contribute to one optimizer step?",
         "8 examples x 4 accumulation steps x 2 GPUs = 64 examples per optimizer step. That's the number to use when choosing the lr.",
         topic="grad-accum", level=3),
     out("import torch\nimport torch.nn as nn\ntorch.manual_seed(0)\nmodel = nn.Linear(3, 1)\nx, y = torch.randn(8, 3), torch.randn(8, 1)\nloss_fn = nn.MSELoss()\nloss_fn(model(x), y).backward()\nfull = model.weight.grad.clone(); model.zero_grad()\nfor xb, yb in zip(x.chunk(2), y.chunk(2)):\n    (loss_fn(model(xb), yb) / 2).backward()\nprint(torch.allclose(full, model.weight.grad, atol=1e-6))",
@@ -596,12 +994,12 @@ torch.save({"model": model.state_dict(),
         "Without dividing by the accumulation steps, the gradient is 4x the full-batch gradient, which is like silently using a 4x learning rate. Use loss / accum_steps.",
         topic="grad-accum", level=4),
     mcq("A model with BatchNorm is trained with micro-batch 4 and 16 accumulation steps (effective batch 64). How does this compare with a true batch of 64?",
-        ["The weight update matches batch 64 for most layers, but BatchNorm still computes its statistics over only 4 examples, so its behaviour (and noise) is that of batch 4",
-         "It is exactly identical in every respect",
-         "BatchNorm automatically sees all 64 examples",
-         "Accumulation is impossible with BatchNorm"], 0,
+        ["BatchNorm's mean and variance still come from 4 examples at a time",
+         "BatchNorm's mean and variance come from all 64 examples together",
+         "BatchNorm's gradients are lost, since only the last batch counts",
+         "BatchNorm's scale and shift are updated 16 times per optimizer step"], 0,
         "Accumulation sums gradients. What does BN compute in the forward pass?",
-        "BN's mean/variance (and running stats) come from the 4 examples in each forward pass. Accumulation fixes the gradient's batch size, not BN's. Options: GroupNorm/LayerNorm, or frozen BN statistics when fine-tuning.",
+        "BN's mean/variance (and running stats) come from the 4 examples in each forward pass, so it has the noise of batch 4. Accumulation fixes the gradient's batch size, not BN's; layers that don't mix examples do match batch 64. Options: GroupNorm/LayerNorm, or frozen BN statistics when fine-tuning.",
         topic="grad-accum", level=4),
     out("import torch\nw = torch.tensor(0.0, requires_grad=True)\nopt = torch.optim.SGD([w], lr=0.1)\naccum = 2\nsteps = 0\nfor i, g in enumerate([1.0, 3.0, 2.0, 2.0]):\n    (w * g / accum).backward()\n    if (i + 1) % accum == 0:\n        opt.step(); opt.zero_grad(); steps += 1\nprint(round(w.item(), 4), steps)",
         ["-0.4 2", "-0.8 4", "-0.4 4", "-0.2 2"], 0,
@@ -609,12 +1007,12 @@ torch.save({"model": model.state_dict(),
         "Step 1 uses (1 + 3)/2 = 2 -> w = -0.2. Step 2 uses (2 + 2)/2 = 2 -> w = -0.4. Four micro-batches, but only two optimizer steps: schedulers must count 2, not 4.",
         topic="grad-accum", level=4),
     mcq("What does calling model.train() do?",
-        ["Puts every layer into training behaviour (dropout on, BatchNorm using batch statistics); it does not run any training by itself",
-         "Runs one full epoch of training",
-         "Resets the weights to random values",
-         "Downloads training data"], 0,
-        "The name sounds like it trains. It only flips a switch.",
-        "model.train() sets a 'training' flag on every module. The actual training happens in your loop (forward, backward, step). Its partner is model.eval().",
+        ["It switches layers such as dropout to training mode",
+         "It runs one full epoch of training over the DataLoader",
+         "It sets requires_grad=True on all the parameters",
+         "It resets all the weights to new random values"], 0,
+        "Does this call need any data?",
+        "model.train() sets a 'training' flag on every module: dropout is on and BatchNorm uses batch statistics. It runs no training by itself; that happens in your loop (forward, backward, step). Its partner is model.eval().",
         topic="modes", level=1),
     tf("Storing a model's weights in float16 instead of float32 halves the memory they take.",
        True,
@@ -638,12 +1036,12 @@ torch.save({"model": model.state_dict(),
         analogy="Like a request handler: reset the request context, handle the request, compute the error report, then commit the change.",
         topic="loop-anatomy", level=1),
     mcq("In a training loop, what does optimizer.step() do?",
-        ["Changes each parameter using the gradient stored in its .grad (for SGD: w = w - lr * grad)",
-         "Computes the gradients",
-         "Moves to the next batch of data",
-         "Computes the loss"], 0,
+        ["Changes the parameters using their gradients",
+         "Computes the gradients of the parameters",
+         "Clears the gradients of the parameters",
+         "Changes the learning rate for the next step"], 0,
         "backward() already did the calculus. What is left?",
-        "backward() fills .grad; step() is the only call that actually changes the weights. A loop without step() computes gradients forever and never learns: the loss stays flat.",
+        "backward() fills .grad; step() reads it and changes the weights (for plain SGD: w = w - lr * grad). A loop without step() computes gradients forever and never learns: the loss stays flat.",
         topic="loop-anatomy", level=1),
     tf("Putting optimizer.zero_grad() at the very start of each iteration (before the forward pass) is just as correct as putting it after optimizer.step().",
        True,
@@ -688,12 +1086,12 @@ torch.save({"model": model.state_dict(),
 
     # ---------------------------------------------------------------- optim-wd
     mcq("What is the job of an optimizer such as torch.optim.SGD or torch.optim.Adam?",
-        ["Use the gradients in .grad to update the model's parameters, with the learning rate setting the step size",
-         "Compute the loss",
-         "Compute the gradients",
-         "Choose the model architecture"], 0,
+        ["To update the parameters using their gradients",
+         "To compute the gradients of the parameters",
+         "To measure the error of the predictions",
+         "To choose the number of layers and of hidden units"], 0,
         "It's the object you call step() on.",
-        "Autograd computes gradients; the optimizer decides how to turn them into weight changes. SGD takes a plain step against the gradient; Adam adapts the step size per parameter.",
+        "Autograd computes gradients; the optimizer decides how to turn them into weight changes, with the learning rate setting the step size. SGD takes a plain step against the gradient; Adam adapts the step size per parameter.",
         topic="optim-wd", level=1),
     fill("Plain gradient descent updates a weight as: w_new = w - ____ * grad",
          "lr",
@@ -706,10 +1104,10 @@ torch.save({"model": model.state_dict(),
         "w = 1 - 0.1 * 4 = 0.6. 1.4 is the sign mistake (adding the gradient instead of subtracting it); 0.8 forgets the factor 2 in the derivative.",
         topic="optim-wd", level=2),
     mcq("What does momentum add to SGD?",
-        ["A running average of past gradients, so steps keep going in directions that stay consistent and noisy zig-zags cancel out",
-         "A larger batch size",
-         "A random kick on every step",
-         "A cap on the gradient norm"], 0,
+        ["A decaying sum of past gradients that steers each step",
+         "A decaying sum of squared gradients that scales each step",
+         "A random change of direction that is added to each step",
+         "An upper limit on the gradient norm that caps each step"], 0,
         "Picture a ball rolling downhill.",
         "With momentum the update uses buf = momentum * buf + grad. Consistent directions build up speed; directions that flip sign each step average out. Typical value 0.9.",
         analogy="Like a heavy ball rolling down a bumpy valley: small bumps don't stop it, and it speeds up on a long slope.",
@@ -735,10 +1133,10 @@ torch.save({"model": model.state_dict(),
        "The gradient of (lambda/2) w^2 is lambda * w, exactly what SGD's weight_decay adds. This equivalence is why people use 'weight decay' and 'L2' as synonyms, but it breaks for adaptive optimizers like Adam.",
        topic="optim-wd", level=3),
     mcq("Why was AdamW introduced instead of just using Adam(weight_decay=...)?",
-        ["Adam adds the L2 term to the gradient, which then gets divided by Adam's per-parameter scale, so the decay is uneven; AdamW shrinks the weights directly, separate from the adaptive step",
-         "Adam cannot take a weight_decay argument",
-         "AdamW uses less memory than Adam",
-         "AdamW removes the need for a learning rate"], 0,
+        ["Adam rescales the L2 term per parameter, so the decay is uneven",
+         "Adam ignores the weight_decay argument, so nothing is decayed",
+         "Adam applies the L2 term twice, so the weights shrink too fast",
+         "Adam applies the L2 term to the biases only, so weights keep growing"], 0,
         "Follow the L2 term through Adam's m / sqrt(v) division.",
         "In Adam, lambda * w enters the gradient and is normalised away for parameters with large gradients, so those barely decay. AdamW applies w -= lr * lambda * w on its own (decoupled). It's the default for transformers; Adam + weight_decay is a common silent mistake.",
         topic="optim-wd", level=3),
@@ -758,20 +1156,20 @@ torch.save({"model": model.state_dict(),
         "On step 1, m_hat / sqrt(v_hat) = g / |g| = 1 for both, so both move by lr = 0.1 despite a million-fold gradient difference. Adam is scale-invariant per parameter: lr is roughly 'max distance per step', which is why Adam lrs (1e-3) look nothing like SGD lrs.",
         topic="optim-wd", level=4),
     mcq("A common recipe excludes biases and LayerNorm/BatchNorm weights from weight decay. How is that done in PyTorch, and why?",
-        ["Build two param groups, one with weight_decay=0 for biases and norm parameters; decaying them toward 0 doesn't reduce overfitting and can hurt (a norm gain of 0 kills the signal)",
-         "Call model.eval() on those layers",
-         "Set requires_grad=False on biases",
-         "Weight decay automatically skips 1-D tensors"], 0,
-        "The optimizer applies one weight_decay per param group.",
-        "Weight decay controls model complexity through the big weight matrices. Biases and norm scales are few and act as offsets and gains; pulling LayerNorm's gamma toward 0 shrinks whole activations. Typical code: params with p.ndim < 2 go into the no-decay group. Freezing them (requires_grad=False) would stop them learning at all.",
+        ["Put them in a param group with weight_decay=0, as decay can hurt them",
+         "Put them in a param group with lr=0, as any update can hurt them",
+         "Set requires_grad=False on them, as their values should stay fixed",
+         "Leave them out of the optimizer, as the forward pass updates them"], 0,
+        "Which settings can differ from one set of parameters to another?",
+        "Weight decay controls model complexity through the big weight matrices. Biases and norm scales are few and act as offsets and gains, so decaying them does little against overfitting, and pulling LayerNorm's gamma toward 0 shrinks whole activations. Typical code: params with p.ndim < 2 go into the no-decay group. Freezing them (requires_grad=False) would stop them learning at all.",
         topic="optim-wd", level=4),
     mcq("SGD with momentum: one parameter's .grad is None after zero_grad(set_to_none=True), another's is a tensor of zeros. What does step() do to each?",
-        ["The None-grad parameter is skipped entirely; the zero-grad one still moves, because its momentum buffer keeps pushing",
-         "Both stay exactly where they are",
-         "Both move by the momentum buffer",
-         "step() raises an error for the None gradient"], 0,
-        "Optimizers loop over params and 'continue' when p.grad is None.",
-        "A None grad means 'this parameter wasn't used', so the optimizer skips it: no momentum, no weight decay. A zero grad is real data: buf = 0.9 * buf + 0 still moves the weight. That's one reason set_to_none=True became the default, and why frozen-by-None params really stay frozen.",
+        ["The None one is skipped; the zero one still moves by its momentum",
+         "The None one still moves by its momentum; the zero one is skipped",
+         "Both are skipped, because neither of them has a useful gradient",
+         "Both still move by momentum, because their buffers are kept"], 0,
+        "Is 'no gradient' the same as 'a gradient of zero' to an optimizer?",
+        "The optimizer passes over any parameter whose .grad is None: no momentum, no weight decay. A zero grad is real data: buf = 0.9 * buf + 0 still moves the weight. That's one of the behaviour changes that came with set_to_none=True as the default, and why parameters whose grad stays None really stay frozen.",
         diagram="""
  p.grad = None   -> skipped: w unchanged
  p.grad = 0      -> buf = 0.9*buf + 0 -> w -= lr*buf
@@ -780,11 +1178,11 @@ torch.save({"model": model.state_dict(),
 
     # ------------------------------------------------------------- lr-schedule
     mcq("What is a learning-rate schedule?",
-        ["A rule that changes the learning rate during training, usually larger early and smaller later",
-         "A timetable for when to run validation",
-         "The order in which batches are loaded",
-         "A list of models to try"], 0,
-        "Big steps to get close, small steps to settle in.",
+        ["A rule that changes the learning rate during training",
+         "A rule that changes the batch size during training",
+         "A rule that stops training when the loss is flat",
+         "A rule that sets a learning rate for each layer"], 0,
+        "Is one step size right for the whole run?",
         "Early on, a large lr makes fast progress; later, a smaller lr lets the weights settle into a minimum instead of bouncing around it. StepLR, cosine and warmup schedules all follow this idea.",
         analogy="Like parking a car: fast down the street, then slow and careful in the last metre.",
         topic="lr-schedule", level=1),
@@ -841,12 +1239,12 @@ torch.save({"model": model.state_dict(),
 """,
         topic="lr-schedule", level=4),
     mcq("You switch from batch size 256 to 1,024 with SGD and want similar training dynamics. What is the usual starting point for the learning rate?",
-        ["Multiply it by about 4 (linear scaling rule), usually with a warmup, then tune",
-         "Divide it by 4, since each step sees more data",
-         "Keep it the same; lr doesn't depend on batch size",
-         "Multiply it by 16"], 0,
+        ["Multiply it by about 4, usually with a warmup",
+         "Divide it by about 4, usually with a warmup",
+         "Multiply it by about 16, usually with a warmup",
+         "Keep it the same, but add a longer warmup"], 0,
         "A bigger batch gives a less noisy gradient but 4x fewer steps per epoch.",
-        "With 4x fewer steps, each step must go further to cover the same ground, so lr scales roughly with batch size for SGD (with warmup to avoid early blow-ups). It breaks down at very large batches, and for Adam a square-root rule is often closer. Either way it's a starting point for tuning, not a law.",
+        "With 4x fewer steps, each step must go further to cover the same ground, so lr scales roughly with batch size for SGD (the linear scaling rule, with warmup to avoid early blow-ups). It breaks down at very large batches, and for Adam a square-root rule is often closer. Either way it's a starting point for tuning, not a law.",
         topic="lr-schedule", level=4),
     tf("Warmup is mainly needed because, in the first steps, the weights are random and Adam's second-moment estimates are based on very few gradients, so full-size updates can push the model into a bad region it never recovers from.",
        True,
@@ -854,11 +1252,11 @@ torch.save({"model": model.state_dict(),
        "Early gradients can be large and Adam's v estimate is noisy, so the effective step can be huge. Ramping the lr up over a few hundred to a few thousand steps avoids early divergence; it matters most for transformers and large batches.",
        topic="lr-schedule", level=3),
     mcq("A resumed run's lr curve restarts at the warmup value even though training restarted at step 5,000. What is missing?",
-        ["The scheduler's state_dict (its last_epoch / step counter) was not saved and loaded",
-         "The model's state_dict",
-         "The DataLoader's batch size",
-         "The validation set"], 0,
-        "Schedulers have their own state.",
+        ["The scheduler's state_dict was not loaded",
+         "The model's state_dict was not loaded",
+         "The GradScaler's state_dict was not loaded",
+         "The DataLoader's random state was not loaded"], 0,
+        "The formula for the lr is fine. What has forgotten how far the run had got?",
         "A scheduler is a counter plus a formula. Unless you save scheduler.state_dict() and load it back (or fast-forward it), it starts from step 0 and repeats the warmup and the high-lr phase, which often shows up as a loss spike after resuming.",
         topic="lr-schedule", level=3),
 
@@ -880,12 +1278,12 @@ torch.save({"model": model.state_dict(),
        "Picking the stopping epoch by test loss is model selection on the test set, so the reported test score is optimistically biased. Early-stop on a validation split and touch the test set once at the end.",
        topic="curves", level=3),
     mcq("After epoch 6, validation loss (cross-entropy) starts rising, but validation accuracy keeps slowly improving until epoch 12. What is the most likely explanation?",
-        ["The model gets more confident: a few wrong predictions become very confidently wrong, which cross-entropy punishes heavily, while more examples cross the 0.5 threshold correctly",
-         "There must be a bug in the accuracy code",
-         "The learning rate is too low",
-         "The validation set changed between epochs"], 0,
-        "Cross-entropy cares about confidence; accuracy only about which side of the threshold you land.",
-        "Loss and accuracy measure different things. Overconfidence (miscalibration) can raise the loss while accuracy still improves. Early-stop on the metric you actually care about, and consider calibration (temperature scaling) if you need good probabilities.",
+        ["A few wrong predictions become very confident, which the loss punishes",
+         "The learning rate is too low, so the loss lags behind the accuracy",
+         "The model is underfitting, so the loss and the accuracy both go up",
+         "The validation set is too easy, so the loss stops being meaningful"], 0,
+        "What does cross-entropy see in a prediction that accuracy doesn't?",
+        "Loss and accuracy measure different things: cross-entropy looks at confidence, accuracy only at which class wins. Overconfidence on a few wrong examples can raise the loss while more examples end up on the right side. Early-stop on the metric you actually care about, and consider calibration (temperature scaling) if you need good probabilities.",
         topic="curves", level=4),
 
     # ----------------------------------------------- deeper: debugging / NaN
@@ -910,12 +1308,12 @@ torch.save({"model": model.state_dict(),
         "At x = 0 the derivative is 1 / 0 = inf. One inf gradient times the lr turns the weight into inf, and the next forward pass gives NaN. Norms like sqrt(sum(x^2)) of an all-zero vector hit this: add an epsilon inside the sqrt.",
         topic="debugging", level=3),
     mcq("A 10-class classifier's training loss sits at about 2.30 from the first step and never moves. What does that number tell you?",
-        ["2.30 = ln(10): the model is predicting a uniform distribution, so it isn't learning at all (lr 0, step() missing, frozen params, or labels unrelated to inputs)",
-         "The model has reached 23% accuracy",
-         "It is a normal starting loss and will drop after a few epochs",
-         "The loss is in the wrong units"], 0,
-        "What is the cross-entropy when every class gets probability 1/10?",
-        "Uniform predictions give -ln(1/10) = 2.303. Seeing it at step 0 is a good sign (sane init); being stuck there means no learning signal is getting to the weights. Knowing the expected starting loss, ln(num_classes), is a quick sanity check.",
+        ["The model predicts all classes as equally likely",
+         "The model is sure of the same class every time",
+         "The model is right on about 23% of the examples",
+         "The model is overfitting to its first batches"], 0,
+        "Which probability p gives -ln(p) = 2.30?",
+        "Uniform predictions give -ln(1/10) = ln(10) = 2.303. Seeing it at step 0 is a good sign (sane init); being stuck there means no learning signal is getting to the weights: lr 0, step() missing, frozen params, or labels unrelated to the inputs. Knowing the expected starting loss, ln(num_classes), is a quick sanity check. A model that was sure of one class would have a far higher loss, because it would be confidently wrong on most examples.",
         topic="debugging", level=3),
     fill("To make PyTorch raise an error at the operation that first produced a NaN during backward, call torch.autograd.set_detect_____(True).",
          "anomaly",
@@ -952,20 +1350,20 @@ torch.save({"model": model.state_dict(),
         "Near 2048, float16 values are 2 apart; near 256, bfloat16 values are 2 apart, so adding 1 rounds straight back. A small update to a large weight simply vanishes. That's why mixed precision keeps fp32 'master' weights for the optimizer step and uses fp16/bf16 only for the forward/backward math.",
         topic="precision-memory", level=3),
     mcq("In fp16 training with torch.amp.GradScaler, what happens on a step where the scaled gradients contain inf or NaN?",
-        ["scaler.step() skips optimizer.step() for that iteration and scaler.update() lowers the scale factor (halves it by default)",
-         "Training crashes with an overflow error",
-         "The infs are replaced with zeros and the step goes ahead",
-         "The scale factor is doubled"], 0,
-        "The scaler is a feedback loop: too big a scale causes overflow.",
-        "GradScaler starts with a large scale (65536), skips any step whose gradients overflowed, halves the scale, and slowly grows it again after a run of clean steps. A few skipped steps early on are normal; skipping every step means a real NaN source in the model.",
+        ["The step is skipped and the scale factor is lowered",
+         "The step is skipped and the scale factor is raised",
+         "The infs become zeros and the step goes ahead",
+         "The run stops with an overflow RuntimeError"], 0,
+        "The scale adjusts itself. What does an overflow say about its current value?",
+        "GradScaler starts with a large scale (65536). scaler.step() skips optimizer.step() when the gradients overflowed, scaler.update() halves the scale, and it slowly grows again after a run of clean steps. A few skipped steps early on are normal; skipping every step means a real NaN source in the model.",
         topic="precision-memory", level=4),
     mcq("With AMP and GradScaler, you want clip_grad_norm_(params, 1.0). Where does it go?",
-        ["scaler.scale(loss).backward(); scaler.unscale_(optimizer); clip_grad_norm_(...); scaler.step(optimizer); scaler.update()",
-         "Right after scaler.scale(loss).backward(), with no unscale",
-         "After scaler.step(optimizer)",
-         "Before scaler.scale(loss).backward()"], 0,
+        ["After scaler.unscale_(optimizer), before scaler.step(optimizer)",
+         "After scaler.step(optimizer), before scaler.update() is called",
+         "After scaler.scale(loss).backward(), before scaler.unscale_(optimizer)",
+         "After the forward pass, before scaler.scale(loss).backward()"], 0,
         "What are the gradients multiplied by right after the scaled backward?",
-        "After the scaled backward, every gradient is multiplied by the scale (e.g. 65536), so clipping to 1.0 then would shrink them to almost nothing. unscale_ divides them back to true values first; scaler.step knows they're already unscaled and won't do it twice.",
+        "Order: scaler.scale(loss).backward(), scaler.unscale_(optimizer), clip_grad_norm_(...), scaler.step(optimizer), scaler.update(). After the scaled backward, every gradient is multiplied by the scale (e.g. 65536), so clipping to 1.0 then would shrink them to almost nothing. unscale_ divides them back to true values first; scaler.step knows they're already unscaled and won't do it twice.",
         diagram="""
  scale(loss).backward()   grads x 65536
  unscale_(opt)            grads back to true size
@@ -979,12 +1377,12 @@ torch.save({"model": model.state_dict(),
         "Ten sigmoid layers multiply ten factors of 0.25 or less, leaving about 4e-7 of the gradient at the input: vanishing gradients in action. ReLU (derivative 1 for positive inputs) and residual connections avoid this long product of small factors.",
         topic="grad-health", level=3),
     mcq("You fully fine-tune a 7B-parameter model with mixed precision and AdamW (bf16 weights and gradients for compute, fp32 master weights and Adam moments). Roughly how much memory goes to weights, gradients and optimizer state, before activations?",
-        ["About 112 GB: 2 + 2 + 4 + 4 + 4 = 16 bytes per parameter",
-         "About 14 GB: 2 bytes per parameter",
-         "About 28 GB: 4 bytes per parameter",
-         "About 56 GB: 8 bytes per parameter"], 0,
-        "List every per-parameter tensor: bf16 copy, bf16 grad, fp32 master, m, v.",
-        "Mixed precision saves activation memory and speeds up the math, but NOT optimizer memory: still about 16 bytes/param, 7e9 x 16 = 112 GB. 14 GB is only bf16 inference weights. This arithmetic is why 7B full fine-tuning needs multi-GPU sharding (ZeRO/FSDP), or LoRA.",
+        ["About 112 GB",
+         "About 56 GB",
+         "About 28 GB",
+         "About 14 GB"], 0,
+        "List every per-parameter tensor and its number of bytes.",
+        "Per parameter: bf16 weight 2 + bf16 gradient 2 + fp32 master weight 4 + Adam's m 4 + v 4 = 16 bytes, and 7e9 x 16 = 112 GB. Mixed precision saves activation memory and speeds up the math, but NOT optimizer memory. 14 GB is only bf16 inference weights. This arithmetic is why 7B full fine-tuning needs multi-GPU sharding (ZeRO/FSDP), or LoRA.",
         topic="precision-memory", level=4),
     out("import torch\nw = torch.zeros(3, requires_grad=True)\nopt = torch.optim.Adam([w], lr=0.1)\nprint(len(opt.state_dict()['state']))\nw.sum().backward()\nopt.step()\nprint(sorted(opt.state_dict()['state'][0].keys()))",
         ["0\n['exp_avg', 'exp_avg_sq', 'step']", "1\n['exp_avg', 'exp_avg_sq', 'step']", "0\n['lr', 'momentum']", "0\n['exp_avg', 'step']"], 0,
@@ -997,19 +1395,19 @@ torch.save({"model": model.state_dict(),
         "With strict=False, loading succeeds and reports what didn't match: the new head '2.*' keeps its random init. Without strict=False it raises RuntimeError. Always print these lists when loading a pretrained backbone: a typo or a 'module.' prefix can make EVERY key missing and leave the whole model random.",
         topic="checkpoint-repro", level=4),
     mcq("A checkpoint saved from a model wrapped in nn.DataParallel fails to load into a plain model with 'Missing key(s): 0.weight ... Unexpected key(s): module.0.weight'. What is the fix?",
-        ["Strip the 'module.' prefix from the keys (or save model.module.state_dict() in the first place)",
-         "Load it with strict=False and carry on",
-         "Retrain the model without DataParallel",
-         "Call model.eval() before loading"], 0,
+        ["Strip the 'module.' prefix from the checkpoint's keys",
+         "Load the checkpoint with strict=False and carry on",
+         "Call model.eval() on the plain model before loading",
+         "Move the plain model to the GPU before loading"], 0,
         "Compare the key names in the error.",
         "The wrapper stores the real model as .module, so every key gets a 'module.' prefix. Rename the keys ({k.removeprefix('module.'): v}) or save the inner model. strict=False would 'succeed' but load nothing, leaving random weights.",
         topic="checkpoint-repro", level=3),
     mcq("What two methods must a map-style torch.utils.data.Dataset define so a DataLoader can batch it?",
         ["__len__ and __getitem__",
          "__iter__ and __next__",
-         "forward and backward",
-         "load and save"], 0,
-        "The DataLoader asks 'how many?' and 'give me item i'.",
+         "__init__ and __call__",
+         "__enter__ and __exit__"], 0,
+        "What must a sampler know before it can ask for example i?",
         "__len__ tells the sampler how many indices exist; __getitem__(i) returns one example (e.g. an (x, y) tuple). The DataLoader picks indices, calls __getitem__ for each and stacks them into batch tensors.",
         analogy="Like a paginated REST API: one endpoint for the total count, one to fetch a record by id.",
         topic="loop-arith", level=1),

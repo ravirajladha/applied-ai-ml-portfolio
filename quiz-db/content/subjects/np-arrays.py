@@ -1,6 +1,6 @@
 from textwrap import dedent
 
-from helpers import mcq, tf, out, fill
+from helpers import mcq, tf, out, fill, lesson
 
 
 def C(s):
@@ -29,14 +29,331 @@ TOPICS = [
     ("ml-arrays", "Arrays in ML code: batches, images, sequences"),
 ]
 
+LESSONS = {
+    "why-arrays": lesson(
+        "A NumPy array stores numbers of one type in one packed block of memory. That is why maths on "
+        "a million values takes one short line and runs fast.",
+        ["Every element of an array has the same data type, called its dtype; a Python list can mix "
+         "ints, strings and other lists.",
+         "Arithmetic on an array works element by element: `arr * 2` doubles each value and `arr + arr` "
+         "adds matching positions.",
+         "Vectorised code means you write one array expression and NumPy runs the loop in compiled C, "
+         "instead of a slow Python `for` loop.",
+         "If you mix types when creating an array, NumPy upcasts to one type that fits all: ints with "
+         "one float become all floats.",
+         "A million int64 values take 8 MB in an array; a list of the same ints needs several times "
+         "more, because it stores a pointer plus a full Python object per number."],
+        example="""
+import numpy as np
+lst = [1, 2, 3]
+arr = np.array([1, 2, 3])
+print(lst * 2)             # [1, 2, 3, 1, 2, 3]
+print(arr * 2)             # [2 4 6]
+print(arr + 10)            # [11 12 13]
+print(np.array([1, 2.5]))  # [1.  2.5]
+print(arr.nbytes)          # 24
+""",
+        trap="`*` and `+` mean different things for lists and arrays. `[1, 2] * 2` repeats the list and "
+             "`[1, 2] + [3, 4]` joins two lists; on arrays both do element-wise maths."),
+    "creating": lesson(
+        "You rarely type array values by hand. A few functions build ranges, grids, constant arrays "
+        "and random numbers for you.",
+        ["`np.arange(start, stop, step)` counts like `range` and leaves out `stop`: `np.arange(1, 5)` "
+         "ends at 4.",
+         "`np.linspace(start, stop, num)` gives exactly `num` evenly spaced floats and includes `stop`, "
+         "unless you pass `endpoint=False`.",
+         "`np.zeros`, `np.ones` and `np.eye` give float64 by default, and a shape with more than one "
+         "axis goes in as ONE tuple: `np.zeros((2, 3))`.",
+         "`np.full(shape, value)` fills with your value and takes its dtype; `np.empty` only reserves "
+         "memory, so it holds whatever was there before.",
+         "`rng = np.random.default_rng(0)` makes a seeded random generator: the same seed gives the "
+         "same numbers on every run."],
+        example="""
+import numpy as np
+print(np.arange(1, 5))        # [1 2 3 4]
+print(np.linspace(0, 1, 5))   # [0.   0.25 0.5  0.75 1.  ]
+print(np.zeros((2, 3)).shape) # (2, 3)
+print(np.full(3, 7))          # [7 7 7]
+rng = np.random.default_rng(0)
+print(rng.integers(0, 10, size=3))   # [8 6 5]
+""",
+        trap="`np.arange` with a float step can give one element more or less than you expect, because "
+             "of rounding. When you need an exact number of points, use `np.linspace`."),
+    "attributes": lesson(
+        "Before you use an array, ask it what it is. Six attributes tell you its layout, its element "
+        "type and how much memory it takes.",
+        ["`shape` is a tuple with the length of each axis, `ndim` is the number of axes, and `size` is "
+         "the total number of elements (the product of the shape).",
+         "`dtype` is the element type, `itemsize` is the bytes one element takes, and `nbytes` is "
+         "`size * itemsize`.",
+         "A 1D array of 5 values has shape `(5,)`: a tuple with one entry, which is why the comma is "
+         "there.",
+         "`len(a)` is the length of the first axis only, `a.shape[0]`, so for a 2D array it counts "
+         "rows, not elements.",
+         "`(5,)` is a flat vector, `(5, 1)` is a column with 2 axes and `(1, 5)` is a row; they are "
+         "three different shapes and behave differently in maths."],
+        example="""
+import numpy as np
+a = np.zeros((3, 4), dtype=np.float32)
+print(a.shape, a.ndim, a.size)        # (3, 4) 2 12
+print(a.dtype, a.itemsize, a.nbytes)  # float32 4 48
+print(len(a))                         # 3
+print(np.zeros(5).shape)              # (5,)
+print(np.zeros((5, 1)).shape)         # (5, 1)
+""",
+        trap="Treating `(5,)` and `(5, 1)` as the same thing. Subtracting a `(5,)` array from a `(5, 1)` "
+             "array does not raise; it quietly gives a `(5, 5)` result."),
+    "dtypes": lesson(
+        "The dtype decides what an array can hold and what happens when a value does not fit. Most "
+        "silent number bugs in data code come from here.",
+        ["Whole numbers become `int64` and numbers with a decimal point become `float64` by default; "
+         "one float in the input makes the whole array float.",
+         "Assigning into an array never changes its dtype: putting 9.7 into an int array stores 9, "
+         "with no warning.",
+         "`astype` returns a new array of another type; going from float to int cuts off the decimals, "
+         "towards zero, so -1.7 becomes -1.",
+         "Mixing types in arithmetic gives the wider type: int array + float array is float64, `/` "
+         "always gives floats, and `//` keeps ints. `True` counts as 1 and `False` as 0.",
+         "Small types save memory but wrap around: `uint8` holds 0 to 255 in one byte, so 250 + 10 "
+         "gives 4."],
+        example="""
+import numpy as np
+a = np.array([1, 2, 3])
+print(a.dtype)                     # int64
+a[0] = 9.7
+print(a)                           # [9 2 3]
+print(np.array([1.7, -1.7]).astype(int))   # [ 1 -1]
+print((a + 0.5).dtype)             # float64
+print(a / 2, a // 2)               # [4.5 1.  1.5] [4 1 1]
+print(np.array([True, False, True]).sum()) # 2
+px = np.array([250], dtype=np.uint8)
+print(px + 10)                     # [4]
+""",
+        trap="Expecting an error when a value does not fit. `np.array([300]).astype(np.uint8)` gives "
+             "`[44]`, and uint8 image maths wraps the same way. Convert to a wider type such as float32 "
+             "before doing arithmetic on pixels."),
+    "indexing": lesson(
+        "Indexing picks single elements and slicing picks ranges. In 2D you give one entry per axis, "
+        "which is how you pull out a row, a column or a block.",
+        ["Positions start at 0, negative positions count from the end (`a[-1]` is the last element), "
+         "and a slice `a[1:3]` leaves out the stop position.",
+         "In 2D, write `a[row, col]`; `a[0]` alone is the whole first row, and `:` means everything "
+         "along that axis, so `a[:, 1]` is column 1.",
+         "An integer index removes its axis and a slice keeps it: `a[:, 1]` has shape `(3,)` but "
+         "`a[:, 1:2]` has shape `(3, 1)`.",
+         "A third number is the step: `a[::2]` takes every second element and `a[::-1]` reverses.",
+         "A single index outside the array raises IndexError, but a slice never does: it is clipped "
+         "to the array and may simply come back empty."],
+        example="""
+import numpy as np
+a = np.arange(12).reshape(3, 4)   # rows 0-3, 4-7, 8-11
+print(a[1, 2], a[-1, -1])         # 6 11
+print(a[0])                       # [0 1 2 3]
+print(a[:, 1])                    # [1 5 9]
+print(a[:, 1].shape, a[:, 1:2].shape)  # (3,) (3, 1)
+print(a[0, ::-1])                 # [3 2 1 0]
+print(a[0, 5:2])                  # []
+""",
+        trap="Picking a column with `a[:, 1]` and expecting a column shape. You get a flat `(3,)` array. "
+             "Use `a[:, 1:2]` when the result must stay 2D with shape `(3, 1)`."),
+    "masks-fancy": lesson(
+        "A boolean mask lets you select by condition, like \"all marks above 40\", without a loop. "
+        "An index list lets you pick any positions in any order.",
+        ["Comparing an array gives a mask, an array of True/False of the same shape; `a[mask]` keeps "
+         "only the elements where the mask is True.",
+         "Combine conditions with `&` (and), `|` (or) and `~` (not), with brackets around each "
+         "condition: `(a > 2) & (a < 9)`.",
+         "True counts as 1, so `(a > 4).sum()` counts the matches and `(a > 4).mean()` gives the "
+         "fraction that match.",
+         "Indexing with a list of positions, called fancy indexing, returns those elements in that "
+         "order, and repeats are allowed: `a[[0, 2, 0]]`.",
+         "A mask on the left of `=` changes the array in place: `a[a < 0] = 0`. For a new array that "
+         "leaves `a` alone, use `np.where(a < 0, 0, a)`."],
+        example="""
+import numpy as np
+a = np.array([3, 8, 1, 9])
+print(a > 4)                     # [False  True False  True]
+print(a[a > 4])                  # [8 9]
+print((a > 4).sum())             # 2
+print(a[(a > 2) & (a < 9)])      # [3 8]
+print(a[[0, 2, 0]])              # [3 1 3]
+a[a < 4] = 0
+print(a)                         # [0 8 0 9]
+""",
+        trap="Writing `(a > 2) and (a < 9)`. Python's `and` needs one True/False for the whole array, "
+             "so it raises ValueError. Use `&`, and keep the brackets, because `&` binds tighter "
+             "than `>` and `<`."),
+    "views-copies": lesson(
+        "Some NumPy operations hand you a window onto the same data and others hand you fresh data. "
+        "Knowing which is which explains why an array sometimes changes \"by itself\".",
+        ["A view is a new array object that looks at the same memory as the original; a copy has its "
+         "own memory.",
+         "A slice such as `a[1:3]` is a view, so writing into it also changes `a`. This is different "
+         "from Python lists, where a slice is a new list.",
+         "Indexing with a list or a boolean mask returns a copy, so writing into that result leaves "
+         "`a` untouched.",
+         "`b = a` copies nothing at all: it is a second name for the same array. Use `a.copy()` when "
+         "you want independent data.",
+         "`np.shares_memory(a, b)` tells you whether two arrays overlap in memory."],
+        example="""
+import numpy as np
+a = np.array([1, 2, 3, 4])
+s = a[1:3]         # slice: a view
+s[0] = 99
+print(a)           # [ 1 99  3  4]
+f = a[[1, 2]]      # index list: a copy
+f[0] = -1
+print(a)           # [ 1 99  3  4]
+print(np.shares_memory(a, s))   # True
+print(np.shares_memory(a, f))   # False
+""",
+        trap="Using `s = a[:]` to copy, as you would with a list. For an array it is a view of the "
+             "whole thing, so changes to `s` show up in `a`. Write `a.copy()`."),
+    "reshaping": lesson(
+        "Reshaping changes how the same elements are arranged into rows, columns and extra axes. "
+        "You need it every time data must match the shape a function or model expects.",
+        ["`reshape` keeps the elements in the same order and refills the new shape row by row; the "
+         "total number of elements must stay the same, or it raises ValueError.",
+         "One dimension may be `-1`, meaning \"work this one out\": 12 elements with `reshape(3, -1)` "
+         "gives shape `(3, 4)`.",
+         "`.T` (transpose) swaps rows and columns, so shape `(2, 5)` becomes `(5, 2)`. It moves "
+         "elements to new neighbours; `reshape` does not.",
+         "`a[:, np.newaxis]` or `np.expand_dims(a, axis=1)` adds an axis of length 1, turning shape "
+         "`(4,)` into `(4, 1)`; `np.squeeze` removes axes of length 1.",
+         "`ravel` flattens to 1D and returns a view when it can; `flatten` always returns a copy."],
+        example="""
+import numpy as np
+a = np.arange(6)
+m = a.reshape(2, 3)
+print(m.tolist())                 # [[0, 1, 2], [3, 4, 5]]
+print(m.T.tolist())               # [[0, 3], [1, 4], [2, 5]]
+print(m.reshape(3, 2).tolist())   # [[0, 1], [2, 3], [4, 5]]
+print(a.reshape(3, -1).shape)     # (3, 2)
+print(a[:, np.newaxis].shape)     # (6, 1)
+print(np.squeeze(np.zeros((1, 3, 1))).shape)   # (3,)
+""",
+        trap="Using `reshape` to swap axes. `m.reshape(3, 2)` and `m.T` have the same shape but hold "
+             "the values in a different arrangement. To turn rows into columns, use `.T` or "
+             "`transpose`."),
+    "stack-split": lesson(
+        "Real data arrives in pieces: files, batches, feature columns. These functions glue arrays "
+        "together and cut them apart again.",
+        ["`np.concatenate([a, b])` joins arrays along an axis that already exists (axis 0 by default); "
+         "the number of axes stays the same.",
+         "`np.stack([a, b])` creates a NEW axis: two arrays of shape `(3,)` become one of shape "
+         "`(2, 3)`, or `(3, 2)` with `axis=1`.",
+         "`np.vstack` puts arrays on top of each other as rows; `np.hstack` joins them side by side, "
+         "which for 1D arrays just makes one longer 1D array.",
+         "When joining, every axis except the one you join along must have the same length, otherwise "
+         "you get ValueError.",
+         "`np.split(a, n)` cuts into `n` equal parts; `np.array_split(a, n)` also works when the "
+         "length does not divide evenly."],
+        example="""
+import numpy as np
+a = np.array([1, 2, 3])
+b = np.array([4, 5, 6])
+print(np.concatenate([a, b]))        # [1 2 3 4 5 6]
+print(np.vstack([a, b]).shape)       # (2, 3)
+print(np.hstack([a, b]).shape)       # (6,)
+print(np.stack([a, b], axis=1).shape)  # (3, 2)
+parts = np.array_split(np.arange(7), 3)
+print([p.tolist() for p in parts])
+# [[0, 1, 2], [3, 4], [5, 6]]
+""",
+        trap="`np.split(np.arange(7), 3)` raises ValueError because 7 does not divide into 3 equal "
+             "parts. Use `np.array_split`, which makes the first parts one element longer."),
+    "memory-layout": lesson(
+        "An array is one flat block of bytes plus a recipe for walking through it. Knowing the recipe "
+        "explains why transpose is instant and why some loops are slower than others.",
+        ["A 2D array is stored as one long line of values. C order, the default, stores it row by "
+         "row; F (Fortran) order stores it column by column.",
+         "`strides` gives the number of bytes to jump for one step along each axis: a `(2, 3)` int64 "
+         "array has strides `(24, 8)`.",
+         "`.T` and slices with a step do not move any data; they return a view with different "
+         "strides, so they cost the same for any array size.",
+         "An array is C-contiguous when its elements sit in memory in row-by-row order with no gaps; "
+         "the transpose of a C-contiguous 2D array is F-contiguous instead.",
+         "Walking along the last axis of a C-order array reads neighbouring memory and is "
+         "cache-friendly; `np.ascontiguousarray` makes a C-order copy when one is needed."],
+        example="""
+import numpy as np
+a = np.arange(6, dtype=np.int64).reshape(2, 3)
+print(a.strides)               # (24, 8)
+print(a.T.strides)             # (8, 24)
+print(a[:, ::2].strides)       # (24, 16)
+print(a.flags['C_CONTIGUOUS'])     # True
+print(a.T.flags['C_CONTIGUOUS'])   # False
+print(np.shares_memory(a, a.T))    # True
+c = np.ascontiguousarray(a.T)
+print(c.strides)               # (16, 8)
+""",
+        trap="Assuming `a.T` rearranged the data. Nothing moved: it is a view with swapped strides, so "
+             "writing into `a.T` changes `a`, and reading it row by row jumps around in memory."),
+    "special-values": lesson(
+        "Missing or impossible results show up in float arrays as NaN (\"not a number\") and inf "
+        "(infinity). One NaN can quietly ruin a sum, a mean or a comparison.",
+        ["NaN is not equal to anything, not even itself, so `x == np.nan` is always False. Find NaNs "
+         "with `np.isnan(x)`.",
+         "NaN spreads: `sum`, `mean` and `max` of an array that contains a NaN give NaN. "
+         "`np.nansum`, `np.nanmean` and `np.nanmax` skip the NaNs.",
+         "Dividing a non-zero float array by zero gives `inf` or `-inf` with a warning, not an "
+         "error; `0.0 / 0` gives NaN.",
+         "NaN and inf are float values: an int array cannot hold them, and assigning NaN into one "
+         "raises ValueError.",
+         "A structured array gives each element named fields with their own dtypes, like a table "
+         "row; `people[\"age\"]` pulls out one field as an array."],
+        example="""
+import numpy as np
+a = np.array([1.0, np.nan, 3.0])
+print(np.nan == np.nan)          # False
+print(a == np.nan)               # [False False False]
+print(np.isnan(a))               # [False  True False]
+print(a.sum(), np.nansum(a))     # nan 4.0
+print(a.max(), np.nanmax(a))     # nan 3.0
+with np.errstate(divide="ignore", invalid="ignore"):
+    print(np.array([1.0, -2.0, 0.0]) / 0)
+# [ inf -inf  nan]
+print(np.array_equal(a, a, equal_nan=True))  # True
+""",
+        trap="Checking for missing values with `a == np.nan`. It is False everywhere, so the check "
+             "finds nothing and the NaNs flow on into your totals. Use `np.isnan(a)`."),
+    "ml-arrays": lesson(
+        "Machine learning libraries expect data in a few standard shapes. Reading a shape correctly "
+        "tells you what each axis means and prevents most shape errors.",
+        ["A table of data is a 2D array of shape `(n_samples, n_features)`: one row per example, one "
+         "column per feature. So `X.mean(axis=0)` gives one mean per feature.",
+         "A colour image is `(height, width, channels)`, so `img[y, x]` takes the row first; a batch "
+         "of images adds a first axis, such as `(32, 28, 28)` for 32 grayscale images.",
+         "Slicing `X[i:i + batch_size]` in a loop cuts mini-batches; the last one is shorter when the "
+         "sample count does not divide evenly.",
+         "`np.stack` turns a list of equal-shape arrays into one batch with a new first axis.",
+         "One-hot labels come from picking rows of an identity matrix, `np.eye(k)[y]`, and "
+         "`argmax(axis=1)` turns them back into class numbers."],
+        example="""
+import numpy as np
+X = np.arange(20).reshape(10, 2)   # 10 samples, 2 features
+print([len(X[i:i + 4]) for i in range(0, 10, 4)])
+# [4, 4, 2]
+print(X.mean(axis=0))              # [ 9. 10.]
+y = np.array([2, 0])
+onehot = np.eye(3, dtype=int)[y]
+print(onehot.tolist())             # [[0, 0, 1], [1, 0, 0]]
+print(onehot.argmax(axis=1))       # [2 0]
+imgs = [np.zeros((28, 28)) for _ in range(4)]
+print(np.stack(imgs).shape)        # (4, 28, 28)
+""",
+        trap="Shuffling `X` and `y` separately breaks the link between each row and its label. Make "
+             "one permutation, `p = rng.permutation(len(X))`, and index both with it: `X[p]`, `y[p]`."),
+}
+
 QUESTIONS = [
     # ------------------------------------------------------------------ why-arrays
     mcq("What is the main reason ML code stores numbers in a NumPy array instead of a Python list?",
-        ["Maths on the whole array runs in fast compiled code, with no Python loop",
-         "Arrays can hold any mix of types, lists cannot",
-         "Arrays are the only way to store more than 1000 items",
-         "Lists cannot hold decimal numbers"], 0,
-        "Think about who does the looping: Python or C.",
+        ["Whole-array maths runs in compiled code, not a Python loop",
+         "An array can mix strings, ints and floats, while a list can't",
+         "An array can keep growing cheaply, while a list has a fixed size",
+         "An array stores decimals exactly, while a list rounds them off"], 0,
+        "What has to happen for each number when you double a million of them?",
         "An array is one block of same-typed numbers, so NumPy can loop over it in compiled C. "
         "Lists can hold anything, which is exactly why they are slow for maths.",
         analogy="A list is a drawer of labelled boxes you open one by one; an array is a single "
@@ -81,13 +398,12 @@ QUESTIONS = [
         topic="why-arrays", level=2),
     mcq("You store one million int64 numbers. Roughly how much memory does the NumPy array need, "
         "versus a Python list of the same numbers?",
-        ["About 8 MB for the array; the list needs about 8 MB of pointers PLUS a separate int object per number",
-         "Both need exactly 8 MB",
-         "The list is smaller because Python compresses ints",
-         "The array needs 28 MB, the list 8 MB"], 0,
+        ["About 8 MB for the array, and about 40 MB for the list",
+         "About 8 MB for the array, and about 8 MB for the list",
+         "About 40 MB for the array, and about 8 MB for the list",
+         "About 1 MB for the array, and about 8 MB for the list"], 0,
         "int64 = 8 bytes. What does a list actually hold?",
-        "The array is one raw buffer of 8-byte values. A list holds 8-byte pointers to full Python int "
-        "objects (about 28 bytes each), so it uses several times more memory.",
+        "The array is one raw buffer of 8-byte values: 8 MB. A list holds an 8-byte pointer per item (8 MB) plus a separate Python int object for each number (28 bytes, rounded up to 32 when allocated), so it needs roughly 40 MB, about five times more. Counting only the pointers gives 8 MB, which is all that sys.getsizeof(lst) reports.",
         diagram="""
 array:  | 1 | 2 | 3 | 4 |   raw 8-byte values, side by side
 list:   | * | * | * | * |   pointers...
@@ -96,13 +412,12 @@ list:   | * | * | * | * |   pointers...
 """,
         topic="why-arrays", level=2),
     mcq("Why is `arr.sum()` on a big array much faster than `sum(lst)` on a list of the same numbers?",
-        ["The array is a contiguous typed buffer summed in a C loop; the list loop unboxes a Python object at each step",
-         "NumPy uses the GPU by default",
-         "Python's sum() is written in Python",
-         "NumPy caches the sum when the array is created"], 0,
+        ["It adds packed numbers in C, with no type check per element",
+         "It adds the numbers on the GPU, with no Python code involved",
+         "It reads a total that was cached when the array was created",
+         "It turns the array into a list, then adds on every CPU core"], 0,
         "What does each step of the list loop have to do?",
-        "For a list, every step must follow a pointer, check the object's type and unbox the value. "
-        "NumPy knows the dtype once and runs a tight C loop over packed memory (cache-friendly, SIMD).",
+        "For a list, every step must follow a pointer, check the object's type and unbox the value, even though Python's own sum() is written in C. NumPy knows the dtype once and runs a tight C loop over packed memory (cache-friendly, SIMD).",
         topic="why-arrays", level=3),
     out(C("""
         import numpy as np
@@ -116,11 +431,11 @@ list:   | * | * | * | * |   pointers...
         "So a[0] is the string '1' and '1' + '1' is '11'.",
         topic="why-arrays", level=3),
     mcq("`np.array([1, None, 3])` creates an array of dtype `object`. What does that mean for performance?",
-        ["It stores Python object pointers, so most operations fall back to slow per-element Python calls",
-         "It is just as fast as int64 because NumPy ignores None",
-         "It raises an error, NumPy arrays cannot contain None",
-         "It is converted to float64 with NaN automatically"], 0,
-        "An object array is basically a list in disguise.",
+        ["It holds pointers, so maths calls each element's own Python method",
+         "It holds pointers, but the C loops follow them at nearly int64 speed",
+         "It holds the values as text, so each operation has to parse them",
+         "It holds int64 values plus a mask, so only the None costs extra time"], 0,
+        "What can each 8-byte slot hold when the values are not all numbers?",
         "dtype=object arrays hold pointers to Python objects. You lose the packed buffer and the C loops; "
         "maths calls each object's Python method. Use float with np.nan for missing numbers instead.",
         topic="why-arrays", level=4),
@@ -157,13 +472,12 @@ list:   | * | * | * | * |   pointers...
         "Write np.zeros((2, 3)) with the shape as one tuple.",
         topic="creating", level=1),
     mcq("What does `np.linspace(0, 1, 5)` return?",
-        ["[0.   0.25 0.5  0.75 1.  ]  (5 evenly spaced points, end included)",
-         "[0.  0.2 0.4 0.6 0.8]  (step 0.2, end excluded)",
-         "[0 1 2 3 4]",
-         "[0.   0.25 0.5  0.75]  (4 points)"], 0,
+        ["[0.   0.25 0.5  0.75 1.  ]",
+         "[0.  0.2 0.4 0.6 0.8]",
+         "[0.  0.2 0.4 0.6 0.8 1. ]",
+         "[0.   0.25 0.5  0.75]"], 0,
         "linspace asks for HOW MANY points, not the step size.",
-        "linspace(start, stop, num) gives num points evenly spaced, and includes stop by default. "
-        "5 points from 0 to 1 means a gap of 0.25.",
+        "linspace(start, stop, num) gives num points evenly spaced, and includes stop by default. 5 points from 0 to 1 means 4 gaps of 0.25. Steps of 0.2 come from dividing 1 by the number of points instead of the number of gaps.",
         topic="creating", level=1),
     out(C("""
         import numpy as np
@@ -190,10 +504,10 @@ list:   | * | * | * | * |   pointers...
         "np.eye(n) is the n x n identity matrix: ones on the diagonal, zeros elsewhere, float by default.",
         topic="creating", level=2),
     mcq("What is inside `np.empty((2, 3))` right after you create it?",
-        ["Whatever bytes were already in that memory: arbitrary values",
-         "All zeros, guaranteed",
-         "All NaN",
-         "Nothing: it has shape (0,)"], 0,
+        ["Leftover values: whatever was already in that memory",
+         "All zeros: NumPy clears the memory before you use it",
+         "All NaN: a marker that no value has been assigned yet",
+         "No values yet: its shape stays (0,) until you fill it"], 0,
         "'empty' skips a step to save time.",
         "np.empty allocates memory without clearing it, so the values are leftovers. Only use it when "
         "you will overwrite every element anyway.",
@@ -260,10 +574,10 @@ list:   | * | * | * | * |   pointers...
        "seed it directly: default_rng(42).",
        topic="creating", level=3),
     mcq("Why is `rng = np.random.default_rng(seed)` passed around in modern code instead of calling `np.random.rand()`?",
-        ["Each generator owns its state, so components don't silently share or reset one global random stream",
-         "np.random.rand() was removed in NumPy 2",
-         "default_rng is always cryptographically secure",
-         "Generators are faster only on GPU"], 0,
+        ["Its state is explicit, so unrelated code can't reseed or shift it",
+         "Its numbers are cryptographically secure, so they suit passwords",
+         "Its numbers come from the GPU, so large draws cost no CPU time",
+         "Its legacy rival, np.random.rand(), no longer exists in NumPy 2"], 0,
         "Think about global mutable state in a big codebase.",
         "The legacy functions share one hidden global state: any library that reseeds it changes your results. "
         "A Generator is an explicit object (dependency injection for randomness) and uses the better PCG64 algorithm.",
@@ -282,7 +596,7 @@ list:   | * | * | * | * |   pointers...
         topic="attributes", level=1),
     mcq("An array has shape `(2, 3, 4)`. What is its `ndim`?",
         ["3", "24", "4", "2"], 0,
-        "ndim = number of axes = length of the shape tuple.",
+        "Multiplying the numbers would give the size. This asks for something else.",
         "ndim counts how many numbers are in the shape: (2, 3, 4) has 3 axes. 24 would be the size.",
         topic="attributes", level=1),
     ask("What is the shape of np.zeros(5)?", C("""
@@ -290,7 +604,7 @@ list:   | * | * | * | * |   pointers...
         print(np.zeros(5).shape)
         """),
         ["(5,)", "(5)", "5", "(1, 5)"], 0,
-        "A 1D shape is still a tuple.",
+        "How does Python write a tuple with one item?",
         "Shapes are always tuples. A one-element tuple is written (5,) with a trailing comma.",
         topic="attributes", level=1),
     out(C("""
@@ -308,7 +622,7 @@ list:   | * | * | * | * |   pointers...
         print(len(a))
         """),
         ["2", "6", "3", "(2, 3)"], 0,
-        "len() only looks at the first axis.",
+        "What does len() count for a plain list of lists?",
         "len(a) is the length of axis 0, here the number of rows (2). Use a.size for all elements.",
         topic="attributes", level=2),
     tf("An array of shape `(5,)` and an array of shape `(5, 1)` are the same thing.", False,
@@ -329,7 +643,7 @@ list:   | * | * | * | * |   pointers...
         print(s.shape, s.ndim, s.size)
         """),
         ["() 0 1", "(1,) 1 1", "(5,) 1 5", "() 1 1"], 0,
-        "A single number wrapped in an array has no axes.",
+        "How many indexes do you need to reach the number inside?",
         "np.array(5) is a 0-d array: shape () (empty tuple), ndim 0, but it still holds 1 element.",
         topic="attributes", level=3),
     mcq("For a 1,000 x 1,000 float64 array `a`, which is closest to `a.nbytes`?",
@@ -374,8 +688,11 @@ list:   | * | * | * | * |   pointers...
         a[0] = 9.7
         print(a)
         """),
-        ["[9 2 3]", "[9.7 2.  3. ]", "[10  2  3]", "TypeError"], 0,
-        "Assigning into an array never changes its dtype.",
+        ["[9 2 3]",
+         "[9.7 2.  3. ]",
+         "[10  2  3]",
+         "[1 2 3]"], 0,
+        "What dtype did a get when it was created?",
         "a stays int64, so 9.7 is truncated to 9. The array does not 'upgrade' itself to float.",
         topic="dtypes", level=2),
     out(C("""
@@ -495,7 +812,7 @@ list:   | * | * | * | * |   pointers...
         topic="indexing", level=1),
     mcq("In a 2D array `a`, what does `a[1, 2]` select?",
         ["The element in row 1, column 2", "Rows 1 and 2", "The element in row 2, column 1", "Columns 1 to 2"], 0,
-        "The first number is always the row (axis 0).",
+        "Read the two numbers in the same order as the shape.",
         "a[row, col]. With 0-based indexing, a[1, 2] is the second row, third column.",
         diagram="""
          col0 col1 col2
@@ -524,7 +841,7 @@ row1   [  3    4   (5)]]   a[1, 2] = 5
         print(a[:, 1].shape, a[:, 1:2].shape)
         """),
         ["(3,) (3, 1)", "(3, 1) (3, 1)", "(3,) (3,)", "(1, 3) (3, 1)"], 0,
-        "An integer index removes an axis; a slice keeps it.",
+        "On a plain list, compare what x[1] and x[1:2] give you.",
         "a[:, 1] drops the column axis (1D). a[:, 1:2] is a slice of length 1, so the axis stays: a column vector.",
         topic="indexing", level=2),
     out(C("""
@@ -632,7 +949,7 @@ block 0          block 1
         print(a[[0, 2, 0]])
         """),
         ["[3 1 3]", "[3 1]", "[3 8 1]", "IndexError"], 0,
-        "A list of indexes picks those positions, repeats allowed.",
+        "The inner list holds positions, not values. How many does it ask for?",
         "Fancy indexing with a list returns the elements at those positions, in that order, repeats included.",
         topic="masks-fancy", level=2),
     ask("What is `a` after the masked assignment?", C("""
@@ -669,7 +986,10 @@ block 0          block 1
         r = a[a % 2 == 0]
         print(r.shape)
         """),
-        ["(6,)", "(3, 2)", "(3, 4)", "(2, 3)"], 0,
+        ["(6,)",
+         "(12,)",
+         "(3, 2)",
+         "(3, 4)"], 0,
         "Each row could keep a different number of elements.",
         "A boolean mask over a 2D array returns a flat 1D array of the selected elements, because the "
         "result cannot be guaranteed to be rectangular.",
@@ -726,7 +1046,7 @@ block 0          block 1
         print(a)
         """),
         ["[ 1 99  3  4]", "[1 2 3 4]", "[99  2  3  4]", "[ 1 99 99  4]"], 0,
-        "b is a view of a.",
+        "Does a slice get its own memory?",
         "b[0] is a[1], so the 99 shows up in a.",
         topic="views-copies", level=2),
     ask("What is `a` after writing through the list-indexed result?", C("""
@@ -828,13 +1148,12 @@ block 0          block 1
         topic="views-copies", level=4),
     mcq("You slice a 10 MB view `small = big[:10]` from a 2 GB array, delete `big`, and keep `small` in a cache. "
         "What happens to memory?",
-        ["The whole 2 GB buffer stays alive, because small.base still references it",
-         "Only 10 MB is kept; NumPy trims the buffer",
-         "small becomes invalid and raises on access",
-         "Python frees the 2 GB, and small now holds garbage"], 0,
-        "A view keeps its owner alive.",
-        "A view holds a reference to the base buffer, so the full 2 GB cannot be freed. Store small.copy() "
-        "instead when caching a tiny piece of a huge array.",
+        ["All 2 GB stay allocated, because small is a view of that buffer",
+         "Only 10 MB stay allocated, because NumPy trims the buffer",
+         "All memory is freed, so reading small later raises an error",
+         "All memory is freed, so reading small later gives garbage"], 0,
+        "del removes a name. When is the memory behind it really freed?",
+        "A view holds a reference to the base buffer (small.base), so the full 2 GB cannot be freed. Store small.copy() instead when caching a tiny piece of a huge array.",
         topic="views-copies", level=4),
     tf("`b = a[a > 0]` followed by `b[:] = 0` sets the positive elements of `a` to zero.", False,
        "Is boolean indexing a view?",
@@ -879,7 +1198,7 @@ block 0          block 1
         print(a.T.shape)
         """),
         ["(5, 2)", "(2, 5)", "(10,)", "(5,)"], 0,
-        ".T swaps rows and columns.",
+        "In which row and column does a[0, 4] end up?",
         "The transpose of a 2x5 matrix is 5x2.",
         topic="reshaping", level=2),
     out(C("""
@@ -896,8 +1215,11 @@ block 0          block 1
         a = np.zeros((1, 3, 1))
         print(np.squeeze(a).shape)
         """),
-        ["(3,)", "(1, 3)", "(3, 1)", "(1, 3, 1)"], 0,
-        "squeeze removes every axis of length 1.",
+        ["(3,)",
+         "(1, 3)",
+         "(3, 1)",
+         "(1,)"], 0,
+        "Which axes have only one possible index?",
         "Both length-1 axes go, leaving (3,). Pass axis= to remove only one of them.",
         topic="reshaping", level=2),
     fill("Which function adds a new axis of length 1 at a given position, as in `np.____(a, axis=0)`?",
@@ -942,7 +1264,7 @@ a.T read row by row: 0 3 1 4 2 5
     mcq("A batch of images has shape `(32, 28, 28)`. Which call flattens each image into a row for a linear model?",
         ["X.reshape(32, -1)  -> (32, 784)", "X.reshape(-1)  -> (25088,)", "X.flatten()  -> (25088,)",
          "X.reshape(-1, 32)  -> (784, 32)"], 0,
-        "Keep the batch axis, merge the rest.",
+        "What should one row of the result hold?",
         "reshape(32, -1) keeps one row per image and merges 28 x 28 = 784 pixels. reshape(-1, 32) has the "
         "right numbers but mixes pixels from different images in each column.",
         diagram="""
@@ -1076,13 +1398,12 @@ axis=0: [[1 2 3]      axis=1: [[1 4]
         "Split points [3, 7] give a[:3], a[3:7], a[7:]. Handy for train/val/test cuts on shuffled data.",
         topic="stack-split", level=4),
     mcq("You build a 100,000-row array inside a loop with `arr = np.append(arr, row)`. Why is this slow, and what is the fix?",
-        ["Each append copies the whole array (O(n^2) total); collect rows in a list and call np.array / np.stack once",
-         "np.append is slow only for floats; switch to int",
-         "The loop is slow because NumPy locks the array; use threads",
-         "It is not slow, np.append grows the buffer like a Python list"], 0,
+        ["Each append copies the whole array: collect rows in a list, convert once",
+         "Each append converts ints to floats: use an int array from the start",
+         "Each append locks the whole array: fill it from several threads instead",
+         "Each append returns a view of the last array: copy it on every step"], 0,
         "Do NumPy arrays have spare capacity like a list or ArrayList?",
-        "Arrays have a fixed size; np.append allocates a new array and copies everything every time. "
-        "Python lists over-allocate (amortised O(1) append), so build a list, then convert once.",
+        "Arrays have a fixed size; np.append allocates a new array and copies everything every time, so the loop does O(n^2) work in total. Python lists over-allocate (amortised O(1) append), so build a list, then call np.array or np.stack once. (To add rows, np.append also needs axis=0: without it the result is flattened to 1D.)",
         analogy="Like building a string with += in a loop in Java instead of using a StringBuilder.",
         topic="stack-split", level=4),
 
@@ -1121,7 +1442,7 @@ a.T swaps the strides: (8, 32)
         print(a.flags["C_CONTIGUOUS"], a.T.flags["C_CONTIGUOUS"], a.T.flags["F_CONTIGUOUS"])
         """),
         ["True False True", "True True True", "True False False", "False False True"], 0,
-        "Transposing a row-major block gives a column-major view.",
+        "The transpose swaps the strides. Which index now moves through memory fastest?",
         "a is C-contiguous. a.T uses the same memory with swapped strides, which is exactly an F-contiguous layout.",
         topic="memory-layout", level=3),
     ask("What strides are printed?", C("""
@@ -1133,14 +1454,13 @@ a.T swaps the strides: (8, 32)
         "Stride = step x itemsize.",
         "int64 is 8 bytes; stepping 3 elements jumps 24 bytes. In int32 (4 bytes) the same step is 12 bytes.",
         topic="memory-layout", level=3),
-    mcq("For a big C-ordered 2D array, why is summing each row usually faster than summing each column?",
-        ["Each row is contiguous in memory, so reading it is cache-friendly; a column jumps by a full row each step",
-         "Columns are stored on disk",
-         "NumPy only vectorises along axis 0",
-         "There is no difference; memory layout never matters"], 0,
-        "Think CPU cache lines.",
-        "The CPU loads memory in cache lines (64 bytes). Walking along a row uses every byte loaded; walking "
-        "down a column skips a whole row per step and wastes most of each line.",
+    mcq("For a big C-ordered 2D array `a`, why is a Python loop over the rows, `a[i].sum()`, usually faster than one over the columns, `a[:, j].sum()`?",
+        ["A row is contiguous, so each cache line loaded is fully used",
+         "A row is summed in C, while a column is summed in Python",
+         "A row is summed as a view, while a column is copied first",
+         "A row is split over all cores, while a column uses only one"], 0,
+        "How far apart in memory are a[0, 0] and a[0, 1]? And a[0, 0] and a[1, 0]?",
+        "The CPU loads memory in cache lines (64 bytes). Walking along a row uses every byte loaded; walking down a column skips a whole row per step and wastes most of each line. Both slices are views and both sums run in C. The gap belongs to slicing one row or column at a time: a single a.sum(axis=0) call can walk memory row by row, so it need not be slower than a.sum(axis=1).",
         topic="memory-layout", level=3),
     ask("What are the strides and the writeable flag of the broadcast view?", C("""
         import numpy as np
@@ -1166,17 +1486,15 @@ row 2 ----^
         """),
         ["(4, 3) (24, 8) False", "(4, 3) (8, 32) True", "(3, 4) (32, 8) False", "(4, 3) (24, 8) True"], 0,
         "A C-contiguous (4, 3) float64 array: what are its strides?",
-        "ascontiguousarray must copy a.T into row-major order: the next row is 3 x 8 = 24 bytes away. "
-        "Libraries that need C-contiguous input (some C extensions, torch.from_numpy views) rely on this.",
+        "ascontiguousarray must copy a.T into row-major order: the next row is 3 x 8 = 24 bytes away. Call it before handing an array to a C extension that expects one packed, row-major buffer.",
         topic="memory-layout", level=4),
-    mcq("Why is `a[::2]` a view but `a[[0, 2]]` a copy?",
-        ["A view must be describable as (start pointer, shape, strides); a regular step fits that, an arbitrary index list does not",
-         "Lists are slower than slices, so NumPy copies to speed them up",
-         "It is a historical accident with no technical reason",
-         "Both are views; only assignment makes a copy"], 0,
+    mcq("Why is `a[::2]` a view but `a[[0, 1, 3]]` a copy?",
+        ["A slice is described by one fixed stride, while an index list may not be",
+         "A slice is quick to read, while an index list is copied to speed it up",
+         "A slice keeps the array's shape, while an index list always changes it",
+         "A slice is read-only and safe to share, while an index list is writeable"], 0,
         "What metadata does an ndarray have to describe its memory?",
-        "An ndarray is a buffer + offset + shape + strides. Every step-based slice is expressible that way. "
-        "[0, 2, 3] or a mask has no constant stride in general, so NumPy has to gather values into new memory.",
+        "An ndarray is a buffer + offset + shape + strides. Every start:stop:step slice can be described that way. The steps in [0, 1, 3] are 1 and then 2, so no single stride fits, and NumPy has to gather the values into new memory. It decides by the kind of index, so even a regular list like [0, 2] is copied.",
         topic="memory-layout", level=4),
     ask("What shape and strides does the sliding-window view have, and does it copy?", C("""
         import numpy as np
@@ -1202,7 +1520,7 @@ row 2 ----^
         print(a.sum(), np.nansum(a))
         """),
         ["nan 4.0", "4.0 4.0", "nan nan", "4.0 nan"], 0,
-        "NaN poisons every calculation it touches.",
+        "What is 1 + nan? And what does the nan prefix in nansum promise?",
         "Any arithmetic with NaN gives NaN, so the plain sum is nan. np.nansum treats NaNs as missing and skips them.",
         topic="special-values", level=2),
     out(C("""
@@ -1252,7 +1570,7 @@ row 2 ----^
         print(np.max(a), np.nanmax(a), np.nanmean(a))
         """),
         ["nan 3.0 2.0", "3.0 3.0 2.0", "nan 3.0 1.3333333333333333", "3.0 nan nan"], 0,
-        "max also propagates NaN.",
+        "Which of the three function names say how they treat missing values?",
         "max / mean / min return nan when any element is NaN. The nan-versions ignore them: nanmean = (1 + 3) / 2.",
         topic="special-values", level=3),
     out(C("""
@@ -1317,13 +1635,12 @@ row 2 ----^
        "Same values 0..4, but arange(5) is int64 while linspace always returns float64 by default.",
        topic="creating", level=2),
     mcq("Which dtype would you choose for pixel values 0-255 to save memory, and what is the catch?",
-        ["uint8 (1 byte each); arithmetic can wrap around, so convert to float before maths",
-         "int64; it is the only dtype images can use",
-         "float16; it is exact for all integers",
-         "bool; it stores 0-255 in one bit"], 0,
-        "Smallest type that fits 0..255.",
-        "uint8 holds exactly 0..255 in one byte. But 200 + 100 wraps to 44 in uint8, so cast to float32 "
-        "(and scale to 0..1) before normalising.",
+        ["uint8: one byte per pixel, but sums above 255 wrap around",
+         "int8: one byte per pixel, but division drops the decimals",
+         "float16: two bytes per pixel, but it can't hold whole numbers",
+         "bool: one bit per pixel, but values need scaling to 0-1 first"], 0,
+        "How many bits do you need to count from 0 to 255?",
+        "uint8 holds exactly 0..255 in one byte; int8 stops at 127. The catch: 200 + 100 wraps to 44 in uint8, so cast to float32 (and scale to 0..1) before doing maths such as normalising.",
         topic="dtypes", level=2),
     tf("Indexing a 2D array with a single integer, `a[0]`, returns the first row as a 1D array.", True,
        "Missing indexes mean ':'.",
@@ -1350,13 +1667,12 @@ row 2 ----^
        topic="stack-split", level=3),
     mcq("A C extension expects a C-contiguous float32 buffer. You have `x = big[:, ::2].T` in float64. "
         "What is the cheapest correct conversion?",
-        ["np.ascontiguousarray(x, dtype=np.float32): one copy that fixes both layout and dtype",
-         "x.astype(np.float32) then np.ascontiguousarray: always one copy",
-         "x.view(np.float32)",
-         "x.reshape(x.shape)"], 0,
-        "Can one call do both jobs?",
-        "ascontiguousarray with dtype converts and lays out in one pass. astype(...) defaults to order='K' "
-        "(keeps the strided layout), so a second copy may follow. view reinterprets bytes (wrong values) and reshape changes nothing.",
+        ["np.ascontiguousarray(x, dtype=np.float32)",
+         "np.asfortranarray(x, dtype=np.float32)",
+         "np.ascontiguousarray(x.view(np.float32))",
+         "x.astype(np.float32, order=\"K\")"], 0,
+        "Two things about x need to change. Check that each call fixes both.",
+        "ascontiguousarray with dtype converts the type and lays the data out in C order in one copy. asfortranarray gives column-major order. astype with order='K' (its default) keeps the order x already has, which is column-major after the .T, so a second copy would be needed. view never converts numbers, it reinterprets their bytes, and on this strided array it raises ValueError.",
         topic="memory-layout", level=4),
     tf("`np.isnan` works on integer arrays and always returns all False for them.", True,
        "Integers can't hold NaN, but is the function defined for them?",
@@ -1408,11 +1724,11 @@ row 2 ----^
         topic="memory-layout", level=3),
     ask("Why does `np.zeros((10_000, 10_000))[:, 0].sum()` touch far more memory than the 10,000 numbers it adds?",
         None,
-        ["Each value sits in a different cache line, so the CPU loads 64 bytes to use 8",
-         "NumPy copies the whole array before slicing a column",
-         "Column slices are converted to Python floats first",
-         "sum always reads the base array, not the view"], 0,
-        "Think about what the CPU fetches from RAM: single numbers or whole lines?",
+        ["Each number sits in its own 64-byte cache line, loaded whole",
+         "The slice copies the whole array before it picks the column",
+         "The column is converted to Python floats before the sum",
+         "The sum reads the whole base array, as a view has no data"], 0,
+        "What is the smallest amount the CPU fetches from RAM at a time?",
         "A column of a C-ordered array has a stride of 80,000 bytes, so every element is in its own 64-byte cache line: "
         "you pay for 8x the bytes you use and the prefetcher can't help. No copy happens; the slice is a view. "
         "Like scanning one column of a row-store database table: every row page gets read anyway.",
@@ -1424,7 +1740,7 @@ row 2 ----^
         print(a[::2, ::-1].strides)
         """),
         ["(48, -8)", "(48, 8)", "(24, -8)", "(-48, 8)"], 0,
-        "A step multiplies the stride; a negative step flips its sign.",
+        "A step multiplies the stride. What does that mean for a step of -1?",
         "Row stride is 24 bytes; step 2 doubles it to 48. Column stride 8 with step -1 becomes -8, and the view's start "
         "pointer moves to the last column. Negative strides are why a[::-1] is O(1), and why some C libraries "
         "(and torch.from_numpy) reject such arrays until you call np.ascontiguousarray.",
@@ -1454,10 +1770,10 @@ row 2 ----^
         "The reshape to (9, 9) is the moment a copy happens.",
         topic="memory-layout", level=4),
     mcq("Why is `np.lib.stride_tricks.as_strided` considered dangerous, while `sliding_window_view` is safe?",
-        ["as_strided does no bounds checks, so wrong strides read or write memory outside the buffer",
-         "as_strided always copies, which can exhaust memory",
-         "as_strided only works on float arrays",
-         "sliding_window_view runs in Python, as_strided in C"], 0,
+        ["It trusts your shape and strides, so it can go outside the buffer",
+         "It copies every window it makes, so it can use up all the memory",
+         "It changes the strides of the original, so its other views break",
+         "It rounds the strides to whole rows, so some values are skipped"], 0,
         "What stops you from asking for shape (100, 100) on a 5-element array?",
         "as_strided trusts whatever shape and strides you give it: one wrong number and you see garbage or crash the "
         "process. sliding_window_view computes the strides for you and returns a read-only view. "
@@ -1511,7 +1827,7 @@ row 2 ----^
         """),
         ["[0 1 2 3 4 5] [0 3 1 4 2 5] True", "[0 3 1 4 2 5] [0 3 1 4 2 5] True",
          "[0 1 2 3 4 5] [0 1 2 3 4 5] False", "[0 1 2 3 4 5] [0 3 1 4 2 5] False"], 0,
-        "ravel's default is C order whatever the memory layout; order='K' means 'as stored'.",
+        "order='K' means 'as stored'. What is ravel's default order?",
         "f holds the same values in column-major memory. ravel() promises logical C order, so it must copy. "
         "ravel(order='K') reads in memory order (0 3 1 4 2 5) and can return a view. "
         "Tempting wrong answer: assuming ravel() follows the memory layout; it follows the logical one unless you ask.",
@@ -1600,7 +1916,7 @@ row 2 ----^
         print(np.bincount(idx, weights=w, minlength=4))
         """),
         ["[4. 0. 2. 0.]", "[1. 0. 2. 3.]", "[3. 0. 2. 0.]", "[4. 2.]"], 0,
-        "Each weight is added into the bin named by its index.",
+        "Which weights land in bin 0?",
         "bincount sums weights per index: bin 0 gets 1 + 3, bin 2 gets 2, minlength pads to 4 bins. For 1D "
         "non-negative int keys this is a fast alternative to np.add.at (scatter-add), e.g. summing loss per class "
         "or counting tokens per id. a[idx] += w would give bin 0 only 3, because repeated indices are buffered.",
@@ -1614,14 +1930,12 @@ row 2 ----^
         topic="masks-fancy", level=4),
     mcq("In a hand-written embedding layer, `grad_E[token_ids] += grad_out` is used to accumulate gradients for a batch "
         "where some token ids repeat. What goes wrong?",
-        ["Repeated ids get only one of their gradient rows; use np.add.at(grad_E, token_ids, grad_out)",
-         "Nothing: += with fancy indexing adds every row",
-         "It raises IndexError on repeated ids",
-         "It adds every row but in a random order, so results are not reproducible"], 0,
-        "Fancy-index += is read all, add, write all.",
-        "a[idx] += v is a[idx] = a[idx] + v: the reads happen first, then the writes, so duplicates overwrite each "
-        "other and frequent tokens get too little gradient. No error is raised, so the model just trains worse. "
-        "np.add.at is unbuffered and adds every occurrence, which is what frameworks do for embedding backward.",
+        ["A repeated id keeps only one of its rows; np.add.at adds them all",
+         "A repeated id raises an IndexError; np.unique removes the repeats",
+         "A repeated id writes to a copy of grad_E; a slice avoids the copy",
+         "A repeated id adds its rows in random order; sorting ids fixes it"], 0,
+        "Expand += into a read, an add and a write. Follow one repeated id.",
+        "a[idx] += v is a[idx] = a[idx] + v: the reads happen first, then the writes, so duplicates overwrite each other and frequent tokens get too little gradient. No error is raised, so the model just trains worse. np.add.at(grad_E, token_ids, grad_out) is unbuffered and adds every occurrence, which is what frameworks do for embedding backward.",
         topic="masks-fancy", level=4),
 
     # ------------------------------------------------------------------ round 2 depth: dtypes
@@ -1645,7 +1959,10 @@ row 2 ----^
         b = np.array([20, 190], dtype=np.uint8)
         print(a - b, np.abs(a.astype(np.int16) - b))
         """),
-        ["[246  10] [10 10]", "[-10  10] [10 10]", "[0 10] [10 10]", "[246  10] [246  10]"], 0,
+        ["[246  10] [10 10]",
+         "[-10  10] [10 10]",
+         "[ 0 10] [10 10]",
+         "[246  10] [246  10]"], 0,
         "There is no -10 in uint8.",
         "10 - 20 wraps to 246, so a small change looks like a huge one. np.abs(a - b) can't fix it: the wrap already "
         "happened. Upcast first (int16 holds -255..255) and then take the absolute value. Same trap as unsigned "
@@ -1711,7 +2028,7 @@ row 2 ----^
         print((a > 0).sum(), (~(a <= 0)).sum())
         """),
         ["1 2", "1 1", "2 2", "nan nan"], 0,
-        "Every comparison with NaN is False, including <=.",
+        "Work out nan > 0 and nan <= 0 on their own, then apply the ~.",
         "NaN > 0 is False and NaN <= 0 is also False, so negating the second mask flips NaN to True. "
         "'Not non-positive' is not the same as 'positive' once NaNs exist. In a data filter this silently keeps "
         "or drops missing rows depending on how the condition was phrased; handle np.isnan explicitly.",
@@ -1739,16 +2056,13 @@ row 2 ----^
     ask("What does np.nan_to_num replace NaN and infinities with by default?", C("""
         import numpy as np
         r = np.nan_to_num(np.array([np.nan, np.inf, -np.inf, 1.0]))
-        print(r[0], r[1] == np.finfo(np.float64).max, r[3])
         """),
-        ["NaN -> 0.0, inf -> the largest finite float, -inf -> the most negative float",
-         "Everything non-finite becomes 0.0",
-         "NaN -> 0.0, infinities are left unchanged",
-         "NaN -> the column mean, infinities -> 0.0"], 0,
-        "Infinities are clamped, not zeroed.",
-        "nan_to_num maps NaN to 0.0 and +/-inf to +/-1.8e308 (pass nan=, posinf=, neginf= to choose). Those huge "
-        "finite values can still blow up a later sum, so in a feature pipeline it's often better to impute on "
-        "purpose than to rely on the defaults.",
+        ["NaN -> 0.0, inf -> largest float, -inf -> lowest float",
+         "NaN -> 0.0, inf -> 0.0, -inf -> 0.0, the rest unchanged",
+         "NaN -> 0.0, inf and -inf -> left as they are",
+         "NaN -> mean, inf -> largest value, -inf -> lowest value"], 0,
+        "The function's name promises numbers. Which finite number could stand in for infinity?",
+        "nan_to_num maps NaN to 0.0 and +/-inf to the largest and lowest finite float64, +/-1.8e308 (pass nan=, posinf=, neginf= to choose). Those huge finite values can still blow up a later sum, so in a feature pipeline it's often better to impute on purpose than to rely on the defaults.",
         topic="special-values", level=3),
     ask("What do the field view's strides, the record size and the updated age come out as?", C("""
         import numpy as np
@@ -1759,7 +2073,7 @@ row 2 ----^
         print(ages.strides, p.itemsize, p[0]["age"])
         """),
         ["(44,) 44 31", "(4,) 44 31", "(44,) 14 30", "(4,) 14 30"], 0,
-        "A field is a view that steps over whole records.",
+        "How many bytes apart are two neighbouring ages?",
         "U10 takes 40 bytes (4 per character) plus 4 for the int32: 44-byte records. p['age'] is a strided view "
         "with stride 44, so += 1 updates p itself. This 'array of structs' layout is why columnar tools (pandas, "
         "Arrow) store each field as its own contiguous array instead.",
@@ -1783,7 +2097,7 @@ row 2 ----^
         print(X.shape, Xi.shape)
         """),
         ["(2, 3) (3, 2)", "(3, 2) (3, 2)", "(2, 3) (2, 3)", "(3, 2) (2, 3)"], 0,
-        "The default indexing is 'xy', plotting style: x runs along columns.",
+        "The default indexing is 'xy', plotting style. In an image, which way does x run?",
         "With the default indexing='xy' the first input (length 3) runs along columns, giving shape (len(y), len(x)) "
         "= (2, 3), which matches images and matplotlib. indexing='ij' gives matrix-style (3, 2). Mixing the two "
         "is a common transposed-heatmap bug when evaluating a model on a grid of points.",
@@ -1806,7 +2120,7 @@ row 2 ----^
         print(a.dtype, a.itemsize)
         """),
         ["<U5 20", "<U5 5", "<U2 8", "object 8"], 0,
-        "Unicode arrays are fixed width: every slot is as wide as the longest string.",
+        "Every slot has the same width. How many bytes does one character take?",
         "dtype <U5 means up to 5 characters, each stored as 4 bytes (UTF-32), so 20 bytes per element even for 'ab'. "
         "A million short labels padded to one long one can waste a lot of memory; map labels to int ids instead.",
         topic="attributes", level=3),
@@ -1825,9 +2139,9 @@ row 2 ----^
     # ------------------------------------------------------------------ ml-arrays
     mcq("A dataset of 1,000 samples with 20 features each is stored as one NumPy array. What shape is it, by convention?",
         ["(1000, 20): one row per sample, one column per feature",
-         "(20, 1000): one row per feature",
-         "(20000,): all numbers in one line",
-         "(1000,): one number per sample"], 0,
+         "(20, 1000): one row per feature, one column per sample",
+         "(20000,): one long row, holding sample after sample",
+         "(1000, 1): one row per sample, its features summed up"], 0,
         "Think of a spreadsheet: what is a row?",
         "ML libraries (scikit-learn, PyTorch) expect X with shape (n_samples, n_features): rows are examples, "
         "columns are features. The first axis is the 'batch' axis that you slice to make mini-batches.",
@@ -1856,7 +2170,7 @@ row 2 ----^
         print([len(X[i:i + 4]) for i in range(0, len(X), 4)])
         """),
         ["[4, 4, 2]", "[4, 4, 4]", "[4, 4]", "[3, 3, 4]"], 0,
-        "Slicing past the end just stops at the end.",
+        "What does X[8:12] give when X has 10 items?",
         "Batches of 4 from 10 samples: 4, 4 and a last partial batch of 2. Slices never raise when they run off the "
         "end. Training code must handle the short last batch (or drop it, like PyTorch's drop_last=True).",
         topic="ml-arrays", level=2),
@@ -1873,10 +2187,12 @@ row 2 ----^
         "The index list makes a copy, so the identity matrix itself is untouched.",
         topic="ml-arrays", level=2),
     mcq("A batch of 64 RGB images at 224 x 224 is stored as float32. Roughly how much memory does the input batch take?",
-        ["About 37 MB", "About 9 MB", "About 74 MB", "About 3.7 GB"], 0,
+        ["About 39 MB",
+         "About 10 MB",
+         "About 77 MB",
+         "About 13 MB"], 0,
         "64 x 3 x 224 x 224 x bytes-per-float32.",
-        "64 * 3 * 224 * 224 = 9.6 million values; x 4 bytes = 38.5 million bytes, about 37 MiB. 9 MB is the uint8 "
-        "size, 74 MB the float64 size. Keeping images as uint8 until the GPU step is why loaders are 4x lighter.",
+        "64 * 3 * 224 * 224 = 9.6 million values; x 4 bytes = 38.5 million bytes, about 39 MB (37 MiB). 10 MB is the uint8 size, 77 MB the float64 size, and 13 MB forgets the 3 colour channels. Keeping images as uint8 until the GPU step makes the loader's batches 4x lighter.",
         topic="ml-arrays", level=3),
     ask("A loader gives images as NHWC `(8, 32, 32, 3)` but the model wants NCHW. What does the conversion give?", C("""
         import numpy as np
@@ -2129,10 +2445,10 @@ row 2 ----^
     # ============================================================ Round 3: conceptual mix
     # ------------------------------------------------------------------ why-arrays
     mcq("People say NumPy code should be \"vectorised\". What does that mean?",
-        ["You write one operation on the whole array (like `a * 2`) and NumPy runs the loop in compiled code",
-         "You split the array across CPU cores by hand before doing any maths",
-         "You convert the array into a Python list of vectors first",
-         "You write a `for` loop, but over `range(len(a))` instead of over the items"], 0,
+        ["One operation on the whole array, with the loop run in compiled code",
+         "One operation per CPU core, with the array split by hand beforehand",
+         "One Python loop over range(len(a)), instead of a loop over the items",
+         "One list of small vectors, with the maths done on each one in turn"], 0,
         "Who writes the loop: you, or NumPy?",
         "Vectorised means expressing the work as whole-array operations, so the per-element loop runs in C "
         "instead of the Python interpreter. It is not about multithreading: most element-wise ops run on one "
@@ -2149,11 +2465,11 @@ row 2 ----^
        "convert once up front in hot code.",
        topic="why-arrays", level=2),
     mcq("A teammate wraps a Python function with `f = np.vectorize(slow_fn)` and expects a big speed-up on a million elements. What actually happens?",
-        ["It is still a Python-level loop calling `slow_fn` per element, so it is roughly as slow as a list comprehension",
-         "NumPy compiles `slow_fn` to C, so it runs as fast as built-in ufuncs",
-         "It runs `slow_fn` on all CPU cores in parallel",
-         "It raises unless `slow_fn` already uses only NumPy operations"], 0,
-        "Read the docs' own warning about np.vectorize.",
+        ["It still calls slow_fn per element, so it is about as slow as a loop",
+         "It compiles slow_fn to C, so it is about as fast as a built-in ufunc",
+         "It runs slow_fn on all cores, so the speed-up is about the core count",
+         "It calls slow_fn once with the whole array, so the loop disappears"], 0,
+        "slow_fn can be any Python function. Can NumPy see inside it?",
         "np.vectorize is a convenience for broadcasting and output shaping; the docs say it is essentially a for "
         "loop. Real speed comes from rewriting the body with array ops (np.where, ufuncs, masks) or using numba. "
         "On a million ints it is typically dozens of times slower than the equivalent `arr * 2`.",
@@ -2161,10 +2477,10 @@ row 2 ----^
                 "work underneath is exactly as sequential as before.",
         topic="why-arrays", level=3),
     mcq("Why is `[x + 1 for x in arr]` over a NumPy array usually SLOWER than the same comprehension over a Python list?",
-        ["Each element read from the array has to be boxed into a new NumPy scalar object, while a list already holds Python objects",
-         "NumPy arrays are stored on disk and each element read goes to disk",
-         "Iterating a NumPy array copies the whole array once per element",
-         "It isn't: element-wise Python loops are always faster on arrays"], 0,
+        ["Each step has to build a NumPy scalar; a list already holds objects",
+         "Each step has to read from disk; a list is already held in memory",
+         "Each step has to copy the whole array; a list only passes a pointer",
+         "Each step has to look up the dtype by name; a list has no dtype"], 0,
         "What object does `for x in arr` hand you on each step?",
         "An array stores raw machine numbers, so every iteration creates a fresh np.int64 object and the + goes "
         "through NumPy's scalar machinery. A list just hands back pointers to existing ints. The array only wins "
@@ -2189,9 +2505,7 @@ row 2 ----^
          "np.arange(0, 1, 0.1)",
          "np.linspace(0, 1, 10)"], 0,
         "Do you want to fix the step, or the number of points?",
-        "linspace fixes the count and includes the end point, so you always get 11 values. arange with a float "
-        "step can gain or lose a point because 0.1 is not exact in binary; arange(0, 1, 0.1) also stops before 1. "
-        "linspace(0, 1, 10) gives a step of 1/9, the classic fence-post mistake.",
+        "linspace fixes the count and includes the end point, so you always get 11 values. arange with a float step can gain or lose a point because 0.1 is not exact in binary: arange(0, 1.1, 0.1) happens to give 11 here, but arange(1, 1.3, 0.1) gives 4 values instead of 3. arange(0, 1, 0.1) stops before 1. linspace(0, 1, 10) gives a step of 1/9, the classic fence-post mistake.",
         topic="creating", level=2),
     fill("Give each of 4 data-loader workers its own independent random stream: `children = np.random.SeedSequence(42).____(4)`, then `default_rng(child)` per worker.",
          "spawn",
@@ -2265,20 +2579,20 @@ row 2 ----^
             """),
         topic="dtypes", level=3),
     mcq("For a uint8 image `u = np.array([200, 100], dtype=np.uint8)`, `u + u` wraps to `[144 200]`, but `u.sum()` correctly gives 300. Why?",
-        ["sum() uses a wider accumulator (uint64 here) for small integer types, while + keeps the uint8 dtype",
-         "sum() converts to float64 first, like mean() does",
-         "sum() detects the overflow and retries in a bigger type",
-         "Python ints are used inside sum(), so it can never overflow"], 0,
+        ["sum() adds in a wider integer type, while + keeps the uint8 dtype",
+         "sum() adds in float64 as mean() does, while + keeps the uint8 dtype",
+         "sum() adds in uint8 and retries on overflow, while + doesn't retry",
+         "sum() adds in Python ints of any size, while + keeps the uint8 dtype"], 0,
         "Check the dtype of u.sum().",
         "Reductions like sum and prod upcast small ints to the platform integer (int64, or uint64 for unsigned), "
         "so u.sum() is a uint64 300. Element-wise + has no such rule, so it wraps mod 256. The trap is "
         "assuming 'sum is safe' means 'arithmetic is safe': widen before element-wise maths on images.",
         topic="dtypes", level=3),
     mcq("What dtype does NumPy produce for `np.result_type(np.int64, np.uint64)`, and why?",
-        ["float64, because no integer type can hold every int64 and every uint64 value",
-         "int64, because signed types always win",
-         "uint64, because the unsigned type is listed second",
-         "int128, the next wider integer"], 0,
+        ["float64: no integer type covers both ranges",
+         "int64: signed types win over unsigned types",
+         "uint64: it reaches the larger maximum value",
+         "int128: it is the next wider integer type"], 0,
         "What range would a common integer type need?",
         "Promotion picks the smallest type that can represent both inputs. Covering -2**63 to 2**64-1 needs 65 "
         "bits and NumPy has no int128, so it falls back to float64, which loses exactness above 2**53. Mixing "
@@ -2293,10 +2607,10 @@ row 2 ----^
        "bugs: a .mean() on them gives nan with a warning rather than failing loudly.",
        topic="indexing", level=2),
     mcq("A helper returns the last k values with `a[-k:]`. What goes wrong when k == 0?",
-        ["-0 is 0, so a[-0:] is a[0:] and it returns the WHOLE array instead of nothing",
-         "It raises IndexError because -0 is not a valid index",
-         "It returns an empty array, which is correct",
-         "It returns only the last element"], 0,
+        ["a[-0:] is a[0:], so it returns the whole array",
+         "a[-0:] is a[1:], so it drops the first element",
+         "a[-0:] is a[-1:], so it returns the last element",
+         "a[-0:] is out of range, so it raises IndexError"], 0,
         "What is -0 as a Python int?",
         "Python ints have no negative zero, so a[-0:] means 'from index 0 to the end'. The safe form is "
         "a[len(a) - k:], which gives an empty slice for k = 0. This shows up in 'last k tokens / last k "
@@ -2312,33 +2626,29 @@ row 2 ----^
     # ------------------------------------------------------------------ masks-fancy
     mcq("You need a NEW array with negatives replaced by 0, leaving `a` untouched. Which is correct?",
         ["np.where(a < 0, 0, a)",
+         "np.where(a < 0, a, 0)",
          "a[a < 0] = 0",
-         "a[a >= 0]",
          "np.where(a < 0)"], 0,
-        "One of these mutates, one drops elements, one returns positions.",
-        "np.where(cond, x, y) builds a fresh array choosing x where cond is True and y elsewhere (np.maximum(a, 0) "
-        "or np.clip(a, 0, None) also work). a[a < 0] = 0 edits a in place, a[a >= 0] removes elements and changes "
-        "the length, and np.where with one argument returns index arrays, not values.",
+        "Test each one on [-1, 2]: what comes back, and has a changed?",
+        "np.where(cond, x, y) builds a fresh array choosing x where cond is True and y elsewhere (np.maximum(a, 0) or np.clip(a, 0, None) also work). Swapping the last two arguments keeps the negatives and zeroes the rest. a[a < 0] = 0 edits a in place, and np.where with one argument returns index arrays, not values.",
         topic="masks-fancy", level=2),
     mcq("`a = np.array([1, 0, 3])` is an int array of flags. A teammate writes `a[~a]` to select the zero entries. Why is that a bug?",
         ["On integers ~ is bitwise NOT, so ~a is [-2 -1 -4]: an index array, not a mask",
          "~ only works on float arrays and raises TypeError on ints",
          "~a gives [False True False], which is exactly the zero entries",
          "~ flips the array's order, like a[::-1]"], 0,
-        "~ means 'not' only for booleans.",
+        "Try ~0 and ~1 in plain Python.",
         "~x on an int is -x - 1, so a[~a] fancy-indexes positions -2, -1, -4 (the last one raises IndexError on "
         "a 3-element array). Make it boolean first: a[~a.astype(bool)] or a[a == 0]. Pandas users hit this when "
         "a 0/1 column is used as a mask.",
         topic="masks-fancy", level=3),
     mcq("Why does `a[a > 2 & a < 9]` raise ValueError even though the author used `&` instead of `and`?",
-        ["& binds tighter than >, so it parses as `a > (2 & a) < 9`, a chained comparison that calls bool() on an array",
-         "& cannot combine two boolean arrays; you need np.logical_and",
-         "The mask has a different length than a",
-         "Comparisons inside [] are not allowed; build the mask on its own line first"], 0,
+        ["& binds tighter than >, so Python reads a > (2 & a) < 9",
+         "& can't join two boolean arrays, so it needs np.logical_and",
+         "& looks at the first items only, so the mask has one value",
+         "& runs after both comparisons, so it gets masks of two sizes"], 0,
         "Think about operator precedence in Python.",
-        "In Python, & has higher precedence than comparisons, so 2 & a is computed first and the result is a "
-        "chained comparison a > b < 9, which needs bool() of an array: ambiguous truth value. Always bracket "
-        "each condition: a[(a > 2) & (a < 9)]. Linters will not catch this; only the brackets do.",
+        "In Python, & has higher precedence than comparisons, so 2 & a is computed first and the result is a chained comparison a > b < 9, which needs bool() of an array: ambiguous truth value. Always bracket each condition: a[(a > 2) & (a < 9)].",
         diagram=C("""
             written : a > 2 & a < 9
             parsed  : a > (2 & a) < 9
@@ -2349,11 +2659,11 @@ row 2 ----^
 
     # ------------------------------------------------------------------ views-copies
     mcq("In Python, `lst[:]` is the idiom for copying a list. What does `s = a[:]` give you for a NumPy array `a`?",
-        ["A view: a new array object over the same data, so `s[0] = 9` also changes `a`",
-         "An independent copy, exactly like the list idiom",
-         "The very same object, so `s is a` is True",
-         "A read-only snapshot of `a`"], 0,
-        "NumPy slicing never copies data.",
+        ["A view: a new array object that shares a's data",
+         "A copy: a new array object that has its own data",
+         "The same object: s is only another name for a",
+         "A read-only view: writing to s raises an error"], 0,
+        "If you write s[0] = 9, what do you expect to find in a[0]?",
         "a[:] is a basic slice, so it returns a view: s is a different object (s is a is False) but shares the "
         "buffer. Habits carried over from lists cause 'I copied it, why did the original change?' bugs. When you "
         "need a real copy, say so: a.copy().",
@@ -2367,24 +2677,22 @@ row 2 ----^
             """),
         topic="views-copies", level=2),
     mcq("`a = np.arange(6).reshape(2, 3)`. Both `a[:, [0]]` and `a[:, 0:1]` have shape (2, 1). Which one is a view of `a`?",
-        ["a[:, 0:1]: a slice is basic indexing; the list [0] triggers fancy indexing, which copies",
-         "a[:, [0]]: a list of one index is turned into a slice automatically",
-         "Both, because they select the same elements",
-         "Neither, because selecting a column always copies"], 0,
+        ["a[:, 0:1], since a slice is basic indexing and shares the data",
+         "a[:, [0]], since a list of one index is turned into a slice",
+         "Both of them, since they select exactly the same elements",
+         "Neither of them, since taking out a column needs a copy"], 0,
         "Same shape does not mean same mechanism.",
         "Whether you get a view depends on the kind of index, not the result's shape. Any list or integer array "
         "means fancy indexing and a copy, so writes into a[:, [0]] are lost. If you plan to modify a column in "
         "place, use the slice form, and confirm with np.shares_memory when in doubt.",
         topic="views-copies", level=3),
     mcq("A function returns an internal cached array `self._table`. What is the cheapest way to stop callers from mutating your cache by accident?",
-        ["Return a view with `v.flags.writeable = False`: zero-copy, and writes through it raise ValueError",
-         "Return `self._table.copy()` on every call",
-         "Return `tuple(self._table)` so it is immutable",
-         "Wrap it in `np.asarray(self._table)`"], 0,
-        "You want read-only access, not a duplicate.",
-        "v = self._table.view(); v.flags.writeable = False shares the buffer but any v[...] = x raises "
-        "'assignment destination is read-only'. A copy per call is safe but costs O(n) memory and time; "
-        "np.asarray returns the same writable object. Note the view still sees later updates you make to the cache.",
+        ["Return a view with its writeable flag set to False",
+         "Return a fresh copy of the table on every call",
+         "Return the table passed through np.asarray",
+         "Return the table converted to a Python tuple"], 0,
+        "For each choice: how much data is copied, and does a write to it fail?",
+        "v = self._table.view(); v.flags.writeable = False shares the buffer but any v[...] = x raises 'assignment destination is read-only'. A copy per call is safe but costs O(n) memory and time, and so does building a tuple; np.asarray returns the same writable object. Note the view still sees later updates you make to the cache.",
         analogy="Like exposing a read-only interface (or a frozen DTO) to callers instead of cloning the whole "
                 "object for each request.",
         topic="views-copies", level=3),
@@ -2397,7 +2705,7 @@ row 2 ----^
 
     # ------------------------------------------------------------------ reshaping
     mcq("`M` has shape (3, 4) and `c` holds one value per ROW, shape (3,). `M + c` raises. Which fix adds `c` row-wise?",
-        ["M + c[:, None]  (c becomes a (3, 1) column)",
+        ["M + c[:, None]",
          "M + c[None, :]",
          "M + c.T",
          "M + c.repeat(4)"], 0,
@@ -2417,7 +2725,7 @@ row 2 ----^
          "x.reshape(B, H, T, D)",
          "x.reshape(B, T, H, D).reshape(B, H, T, D)",
          "x.transpose(0, 2, 1).reshape(B, H, T, D)"], 0,
-        "First split the last axis, then move axes.",
+        "Reshape keeps the numbers in the same order. Can it alone move an axis?",
         "The H*D numbers for each token are contiguous, so reshape can only split that last axis into (H, D); "
         "putting H in front of T needs a transpose. reshape(B, H, T, D) gives the right shape but mixes tokens "
         "into heads, a bug that trains without errors and just performs worse.",
@@ -2458,14 +2766,12 @@ row 2 ----^
 
     # ------------------------------------------------------------------ memory-layout
     mcq("An algorithm reads a huge (n, n) float64 matrix one COLUMN at a time, thousands of times. What layout change helps most?",
-        ["Convert once with np.asfortranarray(a) so each column is contiguous in memory",
-         "Call a.T inside the loop so the columns become rows",
-         "Convert to a Python list of lists for faster column access",
-         "Nothing: memory layout never affects NumPy speed"], 0,
+        ["Convert it once with np.asfortranarray(a)",
+         "Use a.T inside the loop to read rows instead",
+         "Convert it once to a Python list of lists",
+         "Use a[:, [j]] so each column comes as a copy"], 0,
         "In which order do C-ordered elements sit in memory?",
-        "In C order the elements of one column are n * 8 bytes apart, so each read pulls in a cache line mostly "
-        "wasted. One O(n^2) conversion to Fortran order makes every column a contiguous run. a.T inside the loop "
-        "is free but changes nothing physical: its rows are still the same scattered bytes.",
+        "In C order the elements of one column are n * 8 bytes apart, so each read pulls in a cache line mostly wasted. One O(n^2) conversion to Fortran order makes every column a contiguous run. a.T inside the loop is free but changes nothing physical: its rows are still the same scattered bytes. Copying a column with a[:, [j]] has to collect the same scattered values each time.",
         diagram=C("""
             C order : row0 | row1 | row2      column j = every n-th
                       a0 a1 a2 | b0 b1 b2      a1 . . b1 . . c1
@@ -2501,13 +2807,11 @@ row 2 ----^
         topic="special-values", level=3),
     mcq("Two result arrays both contain NaN in the same positions. Which check correctly reports them as equal in a unit test?",
         ["np.array_equal(a, b, equal_nan=True)",
-         "np.array_equal(a, b)",
-         "(a == b).all()",
-         "np.allclose(a, b)"], 0,
+         "np.array_equal(a[a != np.nan], b[b != np.nan])",
+         "np.allclose(a, b, atol=1e-8)",
+         "np.array_equal(a, b)"], 0,
         "By default, NaN is never equal to NaN.",
-        "The default array_equal, ==, and allclose all treat NaN != NaN, so identical arrays with a NaN compare "
-        "False. Pass equal_nan=True (array_equal or allclose), or use np.testing.assert_array_equal, which treats "
-        "NaNs in the same places as equal and gives a readable diff.",
+        "The default array_equal, ==, and allclose all treat NaN != NaN, so identical arrays with a NaN compare False. Filtering with a != np.nan removes nothing, because that test is True for every element, NaN included. Pass equal_nan=True (array_equal or allclose), or use np.testing.assert_array_equal, which treats NaNs in the same places as equal and gives a readable diff.",
         topic="special-values", level=2),
     tf("In NumPy 2, `np.unique(np.array([np.nan, 1.0, np.nan]))` returns ONE nan, not two.", True,
        "Check the equal_nan parameter of np.unique.",
@@ -2519,7 +2823,7 @@ row 2 ----^
     # ------------------------------------------------------------------ ml-arrays
     mcq("A batch of 32 grayscale images, each 28 x 28 pixels, is stored in one array. What shape does it have by convention?",
         ["(32, 28, 28)", "(28, 28, 32)", "(28, 28)", "(32, 784, 1)"], 0,
-        "The batch axis comes first.",
+        "What would you like X[0] to give you?",
         "ML code puts the sample (batch) axis first, then the per-sample shape, so 32 images of 28 x 28 are "
         "(32, 28, 28). With an explicit channel axis it becomes (32, 28, 28, 1) or (32, 1, 28, 28). Putting the "
         "batch last makes every slicing and reshape step harder.",
@@ -2539,7 +2843,7 @@ row 2 ----^
          "rng.shuffle(X); rng.shuffle(y)",
          "X = rng.permutation(X); y = rng.permutation(y)",
          "np.random.shuffle(X); y stays in the original order"], 0,
-        "Draw ONE permutation and apply it to both.",
+        "After the shuffle, what must X[7] and y[7] still have in common?",
         "One index permutation applied to both arrays keeps pairs aligned. Two separate shuffles use different "
         "random orders, so labels get scrambled and the model learns noise (accuracy near chance is the tell). "
         "The fancy index also returns copies, so the originals are left unshuffled.",
@@ -2547,10 +2851,10 @@ row 2 ----^
                 "never sort each array on its own.",
         topic="ml-arrays", level=2),
     mcq("A regression model outputs `pred` with shape (N, 1); the targets `y` have shape (N,). What does `((pred - y) ** 2).mean()` compute?",
-        ["The mean over an (N, N) matrix of every prediction minus every target, not the MSE",
-         "The correct MSE, because NumPy aligns the two automatically",
-         "A ValueError, because the shapes differ",
-         "An (N, 1) array of squared errors"], 0,
+        ["The mean over an (N, N) table: every prediction with every target",
+         "The usual MSE: NumPy lines the two shapes up row by row",
+         "A ValueError: (N, 1) and (N,) do not broadcast together",
+         "The total squared error: the length-1 axis turns mean() into a sum"], 0,
         "Line the shapes up from the right and stretch the 1s.",
         "(N, 1) - (N,) broadcasts to (N, N): every prediction is compared with every target. No error is raised "
         "and the number looks plausible, so training just goes badly. Fix the shapes: pred.reshape(-1) or "

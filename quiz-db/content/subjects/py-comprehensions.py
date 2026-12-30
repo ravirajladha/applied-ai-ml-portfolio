@@ -1,4 +1,4 @@
-from helpers import mcq, tf, out, fill
+from helpers import mcq, tf, out, fill, lesson
 
 SUBJECT = "py-comprehensions"
 
@@ -16,6 +16,273 @@ TOPICS = [
     ("ml-patterns", "Comprehensions in ML and data code"),
 ]
 
+LESSONS = {
+    "list-comp": lesson(
+        "A list comprehension builds a new list from an existing collection in one line. "
+        "It is the most common way Python code transforms data, so you must read it without effort.",
+        ["The shape is `[expression for name in iterable]`: the result expression comes first, then the loop, "
+         "all inside square brackets.",
+         "The name after `for` is the loop variable: it holds one item at a time, and the expression is "
+         "worked out once for each item.",
+         "It gives the same result as starting with an empty list and calling `.append(expression)` inside "
+         "a `for` loop.",
+         "The result is always a new list. The source is only read, never changed.",
+         "Anything a `for` loop can walk over works as the source: a string gives characters, a dict gives "
+         "its keys, and `for i, w in enumerate(words)` unpacks pairs."],
+        example="""
+words = ["upi", "irctc"]
+print([w.upper() for w in words])   # ['UPI', 'IRCTC']
+print([len(w) for w in words])      # [3, 5]
+print([c * 2 for c in "ab"])        # ['aa', 'bb']
+print([0 for _ in range(3)])        # [0, 0, 0]
+print(words)                        # ['upi', 'irctc']
+""",
+        trap="Looping over a string gives a list of characters, not a string: `[c.upper() for c in \"ab\"]` "
+             "is `['A', 'B']`. Glue the pieces back with `\"\".join(...)` if you want one string."),
+    "filters": lesson(
+        "An `if` at the end of a comprehension picks which items get through. "
+        "It lets you select and transform data in a single line.",
+        ["In `[expr for x in xs if cond]` the trailing `if` is a filter: an item is kept only when `cond` "
+         "is true for it.",
+         "Items that fail the test are dropped, so the result can be shorter than the input, or even an "
+         "empty list `[]`.",
+         "The filter decides who stays and the expression on the left decides what is stored, so kept "
+         "items appear as values in their original order, not as `True` or `False`.",
+         "Combine tests with `and` / `or` inside one `if`, or write a range test like `2 < x < 6`.",
+         "Two `if` clauses in a row behave like `and`: the second test runs only for items that passed "
+         "the first."],
+        example="""
+runs = [45, 8, 102, 0, 67]
+print([r for r in runs if r >= 50])     # [102, 67]
+print([r * 2 for r in runs if r < 10])  # [16, 0]
+print([r for r in runs if r > 200])     # []
+print([r for r in runs if r if r < 50]) # [45, 8]
+print([r >= 50 for r in runs])
+# [False, False, True, False, True]
+""",
+        trap="A condition placed in front does not filter. `[x > 0 for x in xs]` keeps every item and "
+             "stores `True` or `False` for each one. Only an `if` after the `for` part drops items."),
+    "conditional-expr": lesson(
+        "Sometimes you want to keep every item but store one of two values for it, such as a pass or fail "
+        "tag. That needs an if-else inside the expression, and where you put it matters.",
+        ["`a if cond else b` is a conditional expression: it gives `a` when `cond` is true and `b` "
+         "otherwise, so it always produces a value.",
+         "In a comprehension it goes in front of `for`, because it is the result expression: "
+         "`[a if cond else b for x in xs]`.",
+         "It chooses a value for every item, so the result has the same length as the input.",
+         "A trailing `if` (no `else`) is a different thing: it is a filter that drops items.",
+         "You can use both together: `[a if c1 else b for x in xs if c2]` first filters with `c2`, then "
+         "picks a value for each item that is left."],
+        example="""
+xs = [3, -1, 4]
+print([x if x > 0 else 0 for x in xs])  # [3, 0, 4]
+print([x for x in xs if x > 0])         # [3, 4]
+marks = [72, 20, 35]
+tags = ["pass" if m >= 35 else "fail" for m in marks]
+print(tags)             # ['pass', 'fail', 'pass']
+print(["big" if x > 3 else "small" for x in xs if x > 0])
+# ['small', 'big']
+""",
+        trap="`[x for x in xs if x > 0 else 0]` is a `SyntaxError`: the filter at the end cannot take an "
+             "`else`. `[x if x > 0 for x in xs]` also fails, because the form in front needs its `else`."),
+    "dict-set": lesson(
+        "The same one-line idea builds dictionaries and sets. You will use it to make lookup tables, "
+        "flip a mapping around and collect unique values.",
+        ["Curly brackets with `key: value` make a dict comprehension: `{w: len(w) for w in words}`.",
+         "Curly brackets with a single expression and no colon make a set comprehension, and a set keeps "
+         "each value only once.",
+         "`{v: k for k, v in d.items()}` swaps keys and values, and a trailing `if` filters entries just "
+         "as it does in a list comprehension.",
+         "If the same key is produced twice there is no error: the later value silently replaces the "
+         "earlier one.",
+         "A set has no fixed order, so wrap it in `sorted(...)` when you need a predictable result."],
+        example="""
+words = ["tea", "chai", "lassi", "milk"]
+sizes = {w: len(w) for w in words}
+print(sizes["lassi"], len(sizes))        # 5 4
+print(sorted({len(w) for w in words}))   # [3, 4, 5]
+d = {"a": 1, "b": 2}
+print({v: k for k, v in d.items()})      # {1: 'a', 2: 'b'}
+print({k: v for k, v in d.items() if v > 1})  # {'b': 2}
+print({len(w): w for w in words})
+# {3: 'tea', 4: 'milk', 5: 'lassi'}
+print(type({}).__name__, type(set()).__name__)  # dict set
+""",
+        trap="`{}` is an empty dict, not an empty set, so `{}.add(1)` fails with `AttributeError`. "
+             "Write `set()` when you need an empty set."),
+    "nested": lesson(
+        "Data often comes as a list of lists: rows of a table, sentences made of words. "
+        "Two `for` clauses let you flatten it, and a comprehension inside a comprehension keeps its shape.",
+        ["A comprehension may have more than one `for` clause; they read left to right in the same order "
+         "as nested loops written top to bottom.",
+         "`[x for row in grid for x in row]` means: for each row, for each x in that row, collect x. "
+         "It turns a 2D list into one flat list.",
+         "Only the result expression moves to the front; the first `for` is the outer loop and the last "
+         "`for` is the inner loop.",
+         "Putting a whole comprehension in the expression position, `[[f(x) for x in row] for row in "
+         "grid]`, builds one new inner list per row, so the 2D shape is kept.",
+         "Two independent `for` clauses give every combination: 3 items against 4 items makes 12 results."],
+        example="""
+grid = [[1, 2], [3], [4, 5]]
+flat = [x for row in grid for x in row]
+print(flat)                    # [1, 2, 3, 4, 5]
+same = []
+for row in grid:
+    for x in row:
+        same.append(x)
+print(same == flat)            # True
+print([[x * 2 for x in row] for row in grid])
+# [[2, 4], [6], [8, 10]]
+print([(a, b) for a in "xy" for b in [1, 2]][:3])
+# [('x', 1), ('x', 2), ('y', 1)]
+""",
+        trap="Reading the clauses inside-out leads to `[x for x in row for row in grid]`. That uses `row` "
+             "before any loop has created it, so it raises `NameError` (or quietly uses an old `row`)."),
+    "genexp": lesson(
+        "A generator expression produces items one at a time instead of building a whole list. "
+        "It is how you total, search or check large data without filling memory.",
+        ["Round brackets instead of square ones, `(x * 2 for x in nums)`, make a generator: nothing is "
+         "computed until something asks for the next item.",
+         "A generator is single use. Once its items have been read, a second pass gets nothing.",
+         "When it is the only argument of a call the extra brackets can go: `sum(x * x for x in nums)`.",
+         "It holds one item at a time, so memory stays small even for millions of items, but it has no "
+         "`len()` and cannot be indexed.",
+         "`any()` and `all()` stop reading as soon as the answer is known. Over empty data `all()` is "
+         "`True` and `any()` is `False`."],
+        example="""
+g = (x * 2 for x in [1, 2, 3])
+print(next(g))                         # 2
+print(list(g))                         # [4, 6]
+print(list(g))                         # []
+print(sum(x * x for x in [1, 2, 3]))   # 14
+print(tuple(x for x in range(3)))      # (0, 1, 2)
+print(all(x > 0 for x in []))          # True
+""",
+        trap="`(x for x in xs)` is not a tuple comprehension. It is a generator, and after one pass it is "
+             "empty without any error. Use `tuple(...)` for a tuple, or a list if you need the data twice."),
+    "scope": lesson(
+        "A comprehension keeps its loop variable to itself. Knowing this tells you which names survive "
+        "after the line has run and which do not.",
+        ["A comprehension has its own scope, meaning its own private set of names, for the loop variable.",
+         "The loop variable does not leak: after `[x * x for x in range(3)]`, an outer `x` still has its "
+         "old value.",
+         "If no outer variable of that name exists, using it after the comprehension raises `NameError`.",
+         "A plain `for` loop is different: its variable stays alive afterwards and holds the last item.",
+         "The comprehension can still read other names from the surrounding code, such as a threshold "
+         "defined on the line above."],
+        example="""
+x = 10
+limit = 2
+print([x * x for x in range(4) if x < limit])  # [0, 1]
+print(x)           # 10
+for x in range(4):
+    pass
+print(x)           # 3
+""",
+        trap="Expecting the comprehension to overwrite an outer variable of the same name, as a `for` loop "
+             "does. In Python 3 the outer variable is untouched; reusing the name only confuses readers."),
+    "walrus": lesson(
+        "The walrus operator `:=` gives a value a name in the middle of an expression. In a comprehension "
+        "it lets you compute something once, test it, and then store it.",
+        ["`(y := f(x))` stores the result of `f(x)` in `y` and also evaluates to that same value, so it "
+         "can sit inside a test.",
+         "The filter runs before the result expression, so a name assigned in the trailing `if` can be "
+         "used in the expression on the left.",
+         "Without it you would call `f(x)` twice, once to test and once to store, which wastes time when "
+         "`f` is slow.",
+         "The brackets are needed: `if (y := x * 10) > 15`. In a comprehension's `if`, leaving them out "
+         "is a `SyntaxError`.",
+         "A name bound by `:=` leaks into the surrounding code and keeps its last value, unlike the loop "
+         "variable. `:=` cannot assign to the loop variable itself (`SyntaxError`)."],
+        example="""
+prices = [40, 250, 90]
+half = [h for p in prices if (h := p // 2) > 40]
+print(half)        # [125, 45]
+print(h)           # 45
+y = (n := 5) > 3
+print(n, y)        # 5 True
+""",
+        trap="Assuming the walrus name stays inside the comprehension like the loop variable does. "
+             "It is assigned in the enclosing scope, so it can overwrite a variable you already had."),
+    "readability-perf": lesson(
+        "A comprehension is one of several ways to write the same loop. Choosing between it, `map`/`filter` "
+        "and a plain loop is about clarity first and speed second.",
+        ["`map(f, xs)` applies `f` to every item and `filter(f, xs)` keeps items where `f` returns true. "
+         "Both return lazy iterators, so wrap them in `list(...)` to get a list.",
+         "`[x * 2 for x in xs if x > 0]` does the work of a `filter` followed by a `map`, and reads "
+         "better once a `lambda` would be needed.",
+         "A list comprehension is usually faster than the same loop with `.append`, but for numeric "
+         "arrays a vectorised NumPy operation is faster than both.",
+         "Use a comprehension to build a value. For actions such as printing or writing to a file, or "
+         "when you need `try`/`except`, write a normal loop.",
+         "Beyond about two `for`/`if` clauses a comprehension gets hard to read; a loop is clearer."],
+        example="""
+nums = [1, -2, 3]
+a = [x * 2 for x in nums if x > 0]
+pos = filter(lambda x: x > 0, nums)
+b = list(map(lambda x: x * 2, pos))
+print(a, a == b)                 # [2, 6] True
+print(list(map(str, nums)))      # ['1', '-2', '3']
+print(type(map(str, nums)).__name__)   # map
+""",
+        trap="`[print(x) for x in xs]` looks like a neat loop, but it builds a throwaway list of `None` "
+             "values just to get the printing done. Use a `for` loop for side effects."),
+    "grid-aliasing": lesson(
+        "A grid in plain Python is a list of row lists. One popular shortcut for building it makes every "
+        "row the same object, and the bug shows up only when you write to a cell.",
+        ["`[0] * 3` repeats the item to give `[0, 0, 0]`. This is safe for numbers and strings, which "
+         "cannot be changed in place.",
+         "`*` copies references, not objects. `[[0] * 3] * 2` holds the same row list twice, so a write "
+         "to one row appears in both.",
+         "`[[0] * 3 for _ in range(2)]` runs `[0] * 3` again on each pass, so every row is a new, "
+         "separate list.",
+         "`a is b` tells you whether two names or slots refer to one object; use it to check whether "
+         "rows are shared.",
+         "The same sharing happens with `[[]] * n` and with `dict.fromkeys(keys, [])`: every slot or key "
+         "gets the one same list."],
+        example="""
+bad = [[0] * 3] * 2
+bad[0][1] = 7
+print(bad)                  # [[0, 7, 0], [0, 7, 0]]
+good = [[0] * 3 for _ in range(2)]
+good[0][1] = 7
+print(good)                 # [[0, 7, 0], [0, 0, 0]]
+print(bad[0] is bad[1])     # True
+print(good[0] is good[1])   # False
+""",
+        trap="`[[0] * n] * m` prints like a normal grid, so it looks right until the first assignment. "
+             "Then one write changes that column in every row. Build rows with a comprehension."),
+    "ml-patterns": lesson(
+        "Models work on numbers, so text and labels are turned into integer ids before training and back "
+        "into words afterwards. Comprehensions do most of this glue work.",
+        ["A vocabulary maps each word to its position: `{w: i for i, w in enumerate(vocab)}`. "
+         "`enumerate` yields `(index, item)` pairs, and the word goes first as the key.",
+         "Encoding is a lookup per item, `[w2i[w] for w in words]`. Decoding needs the reverse map, "
+         "`{i: w for w, i in w2i.items()}`.",
+         "Cleaning and filtering fit in one pass: `[t.lower() for t in tokens if t.strip()]` drops blank "
+         "tokens and lower-cases the rest.",
+         "A one-hot row is a list of 0s with a single 1 at the label's index, built with an if-else "
+         "inside a nested comprehension.",
+         "`zip` pairs items at the same position, and `True` counts as 1 in `sum`, so "
+         "`sum(p == y for p, y in zip(preds, labels))` counts correct predictions."],
+        example="""
+vocab = ["<pad>", "namaste", "india"]
+w2i = {w: i for i, w in enumerate(vocab)}
+i2w = {i: w for w, i in w2i.items()}
+ids = [w2i[w] for w in ["india", "namaste"]]
+print(ids)                          # [2, 1]
+print([i2w[i] for i in ids])        # ['india', 'namaste']
+toks = ["Chai", "", "AI", " "]
+print([t.lower() for t in toks if t.strip()])
+# ['chai', 'ai']
+print([[1 if j == y else 0 for j in range(3)] for y in ids])
+# [[0, 0, 1], [0, 1, 0]]
+""",
+        trap="The trailing `if` tests the original item, before the expression changes it. "
+             "`[w.lower() for w in words if w not in stop]` keeps `\"The\"` when `stop` holds only "
+             "lower-case words. Test `w.lower()` in the filter."),
+}
+
 QUESTIONS = [
     # ---------------- Level 1: amateur ----------------
     out('print([x + 1 for x in [5, 6]])',
@@ -29,7 +296,10 @@ QUESTIONS = [
         "Each character is upper-cased; the result is a list, not a string. Use ''.join(...) to get 'AB'.",
         topic="list-comp", level=1),
     mcq("What does a list comprehension like `[f(x) for x in data]` give you?",
-        ["A brand-new list with f applied to each item", "The original list, changed in place", "A single number", "A function"], 0,
+        ["A new list, with f applied to each item",
+         "The same list, with f applied in place",
+         "One value, from f applied to the list",
+         "A function that applies f when called"], 0,
         "Is the original touched?",
         "A comprehension always builds a new list. `data` is left as it was.",
         analogy="data.map(f) in JavaScript also returns a new array.", topic="list-comp", level=1),
@@ -78,11 +348,14 @@ QUESTIONS = [
         topic="dict-set", level=1),
     mcq("Which one is a SET comprehension?",
         ["{w.lower() for w in words}", "[w.lower() for w in words]", "{w: w.lower() for w in words}", "(w.lower() for w in words)"], 0,
-        "Look for curly braces and no colon.",
+        "How do you tell a set literal from a dict, a list and a generator?",
         "{...} without key: value is a set. With a colon it's a dict; [] is a list; () is a generator.",
         topic="dict-set", level=1),
     mcq("What does `(x * 2 for x in nums)` create?",
-        ["A generator that produces values one at a time when asked", "A tuple", "A list", "A syntax error"], 0,
+        ["A generator that makes values on demand",
+         "A tuple with every value already doubled",
+         "A list with every value already doubled",
+         "A syntax error, as the brackets are round"], 0,
         "There's no 'tuple comprehension' in Python.",
         "Round brackets make a generator expression: lazy, nothing is computed until you loop over it.",
         topic="genexp", level=1),
@@ -187,7 +460,7 @@ QUESTIONS = [
          "list(filter(lambda x: x * 2, map(lambda x: x > 0, xs)))",
          "list(map(lambda x: x > 0, xs)) * 2",
          "[x * 2 for x in filter(xs, x > 0)]"], 0,
-        "Filter first, then transform.",
+        "In which order does the comprehension test and double each x?",
         "The comprehension filters (filter) then transforms (map). Most Python style guides prefer the comprehension for readability.",
         topic="readability-perf", level=2),
     out('print([w.strip().lower() for w in [" Hi", "YO "]])',
@@ -258,10 +531,10 @@ QUESTIONS = [
         "y is bound in the enclosing scope and keeps the last value assigned (3 * 2 = 6), whether or not that item passed the filter.",
         topic="walrus", level=3),
     mcq("`results = [y for x in rows if (y := parse(x)) is not None]`. Why use the walrus here?",
-        ["parse(x) runs once per row and its result is both tested and kept",
-         "It makes parse run lazily",
-         "It's required to filter on None",
-         "It prevents y from leaking"], 0,
+        ["parse(x) runs once per row, and y keeps the result",
+         "parse(x) runs lazily, when an item of results is read",
+         "parse(x) can't be tested for None until it has a name",
+         "parse(x) stores y in a private name that can't leak"], 0,
         "What would the version without := look like?",
         "Without it you'd write [parse(x) for x in rows if parse(x) is not None], calling parse twice per row.",
         topic="walrus", level=3),
@@ -271,18 +544,18 @@ QUESTIONS = [
         "Each print runs (side effect) and returns None, so you also build a useless [None, None]. Use a plain for loop for side effects.",
         topic="readability-perf", level=3),
     mcq("Why is `[x * 2 for x in xs]` usually faster than a for-loop that calls `res.append(x * 2)`?",
-        ["The comprehension uses a dedicated add-to-list bytecode instead of looking up and calling .append each iteration",
-         "Comprehensions run in parallel on several cores",
-         "Comprehensions are compiled to C",
-         "The loop version copies the list each time"], 0,
+        ["It appends with one bytecode, not a method call each time",
+         "It works on several items at once, on different CPU cores",
+         "It is compiled to machine code before it starts to run",
+         "It builds a tuple first, which is faster to fill than a list"], 0,
         "Count the work per iteration in the loop version.",
         "The loop does an attribute lookup plus a method call every pass. Both are still interpreted, so the gain is modest (often 1.2-2x).",
         topic="readability-perf", level=3),
     mcq("Which is the BEST reason to rewrite a comprehension as a regular loop?",
-        ["It has three nested fors with conditions, or needs try/except per item",
-         "It has a single filter",
-         "It builds a dict",
-         "It uses enumerate"], 0,
+        ["It has three nested loops, or needs a try per item",
+         "It has a single filter, placed after the for clause",
+         "It builds a dict, so it needs a key and a value",
+         "It uses enumerate, so it has to unpack two names"], 0,
         "Comprehensions are for simple transforms.",
         "Once a reader has to untangle it, or you need statements (try, logging), a loop is clearer. Readability counts more than one line.",
         topic="readability-perf", level=3),
@@ -343,12 +616,12 @@ QUESTIONS = [
         "Iterating a NumPy array yields NumPy scalars one by one, so you get a list of np.int64 and lose all vectorisation. Write a * 2 instead.",
         topic="readability-perf", level=4),
     mcq("A teammate replaced `np.sqrt(arr)` (10 million floats) with `[math.sqrt(x) for x in arr]` because 'comprehensions are fast'. What's the effect?",
-        ["Much slower (often 10x+) and returns a list of Python floats instead of an array",
-         "About the same speed, same result type",
-         "Faster, because comprehensions skip NumPy overhead",
-         "It raises TypeError because math.sqrt can't take NumPy scalars"], 0,
-        "A comprehension is still a Python-level loop.",
-        "Comprehensions beat append-loops, but they still execute interpreter code per element. np.sqrt runs one C loop over the buffer.",
+        ["It is much slower, and returns a list of Python floats",
+         "It is about as fast, and returns the same kind of array",
+         "It is a bit faster, and returns a list of Python floats",
+         "It raises TypeError, as math.sqrt rejects NumPy scalars"], 0,
+        "Where does the loop run in each version: in Python or in C?",
+        "Comprehensions beat append-loops, but they still execute interpreter code per element. np.sqrt runs one C loop over the buffer, so it is often 10x faster or more, and it keeps the result as an array.",
         topic="readability-perf", level=4),
 ]
 
@@ -411,18 +684,21 @@ QUESTIONS += [
         topic="filters",
         level=1),
     mcq("What does `clean = [w.lower() for w in tokens]` do?",
-        ["Makes a new list with every token in lower case; tokens is unchanged",
-         "Lower-cases tokens in place",
-         "Removes tokens that are already lower case",
-         "Returns one lower-cased string"], 0,
-        "Comprehensions always build something new.",
+        ["Makes a lower-case copy; tokens is unchanged",
+         "Lower-cases the items inside tokens itself",
+         "Drops the tokens that are in lower case already",
+         "Joins all the tokens into one lower-case string"], 0,
+        "Which names would print differently afterwards?",
         "Each token is lower-cased and collected into a new list. Normalising case like this is one of the first steps in many text pipelines.",
         topic="ml-patterns", level=1),
 
     # ---------------- Level 2: intermediate ----------------
     mcq('Why does setting grid[0][0] also change grid[1][0]?',
-        ['`* 2` on the outer list repeats a reference to the same row, so both slots are one list', 'Python copies the change to every row to keep the grid square', 'All integers in a list are shared, so changing one changes them all', 'Assigning to grid[0][0] broadcasts down the column, like NumPy'], 0,
-        "* copies references, not the row itself.",
+        ["Both slots of the outer list hold the same row object",
+         "Python copies a change to every row to keep a grid square",
+         "All the zeros are one shared int, which is now set to 1",
+         "Assigning to a cell fills its column, as NumPy would do"], 0,
+        "How many row objects did the outer `* 2` create?",
         "[[0] * 2] * 2 puts the SAME row object in the list twice, so changing one 'row' changes both. Build grids with a comprehension instead.",
         code='grid = [[0] * 2] * 2\ngrid[0][0] = 1\nprint(grid)',
         diagram="""
@@ -552,8 +828,11 @@ QUESTIONS += [
 
     # ---------------- Level 3: advanced ----------------
     mcq('How many inner list objects does `[[]] * 3` contain?',
-        ['One, referenced three times', 'Three separate empty lists', "None; it's just an empty list", 'Three, which are copied when you first write to them'], 0,
-        "How many list objects are in rows?",
+        ["One, which all three slots share",
+         "Three, each with its own items",
+         "Three, until the first one is changed",
+         "None, as the list is still empty"], 0,
+        "What would `rows[0] is rows[1]` give?",
         "There is one empty list, referenced three times, so appending through any slot shows up in all three. Use [[] for _ in range(3)].",
         code='rows = [[]] * 3\nrows[0].append("x")\nprint(rows)',
         topic="grid-aliasing",
@@ -565,9 +844,12 @@ QUESTIONS += [
 """,
         analogy='Three street signs pointing at one house: paint the house and every sign leads to the new colour.'),
     mcq("What's the safe way to give every key its own empty list?",
-        ['{k: [] for k in keys}', 'dict.fromkeys(keys, list())', 'dict.fromkeys(keys, [][:])', 'dict.fromkeys(keys, [] * 2)'], 0,
-        "fromkeys uses the same default object for every key.",
-        "Every key shares the one list passed in. When grouping, use {k: [] for k in keys} or collections.defaultdict(list).",
+        ["{k: [] for k in keys}",
+         "{k: list for k in keys}",
+         "dict.fromkeys(keys, [][:])",
+         "dict.fromkeys(keys, [] * 2)"], 0,
+        "How many times is the default value created?",
+        "fromkeys takes one object and shares it between all the keys, however that object was made. `list` without brackets stores the type itself as every value, not a new list. {k: [] for k in keys} runs [] again for each key. When grouping, collections.defaultdict(list) works too.",
         code='d = dict.fromkeys(["a", "b"], [])\nd["a"].append(1)\nprint(d)',
         topic="grid-aliasing",
         level=3,
@@ -582,8 +864,11 @@ QUESTIONS += [
         "is shows the difference directly: a's rows are one object, b's are two. When a bug looks like 'changing one row changes another', test with is.",
         topic="grid-aliasing", level=3),
     mcq('What kind of copy does `[r for r in rows]` make?',
-        ['A shallow copy: a new outer list whose items are the same inner lists', 'A deep copy of every level', 'No copy at all; copy is rows', 'A read-only view of rows'], 0,
-        "The outer list is new. Are the inner lists?",
+        ["A new outer list that holds the same inner lists",
+         "A new outer list that holds new inner lists",
+         "The same outer list under a second name",
+         "A read-only view of the original outer list"], 0,
+        "What would `copy[0] is rows[0]` give?",
         "The comprehension copies the outer list only (a shallow copy), and the inner lists are shared. Use [r[:] for r in rows] or copy.deepcopy for a full copy.",
         code='rows = [[1], [2]]\ncopy = [r for r in rows]\ncopy[0].append(9)\nprint(rows, copy is rows)',
         topic="grid-aliasing",
@@ -596,7 +881,10 @@ QUESTIONS += [
 """,
         analogy='Copying a folder of shortcuts: the new folder still opens the same files.'),
     mcq('Why is padding needed before turning a batch like this into a tensor?',
-        ['A tensor must be rectangular, so every row needs the same length', 'Padding makes the model train faster', 'Tokenizers require zeros at the end of every sequence', "Python lists can't hold rows of different lengths"], 0,
+        ["A tensor needs rows of equal length",
+         "A tensor needs a zero to end each row",
+         "A tensor needs rows sorted by length",
+         "A list can't hold rows of mixed length"], 0,
         "Each sequence gets as many zeros as it's short of the longest.",
         "Right-padding to the longest length turns a ragged batch into a rectangle, which is what a tensor needs. 0 is the usual <pad> id.",
         code='batch = [[5, 3], [7], [1, 2, 9]]\nn = max(len(s) for s in batch)\nprint([s + [0] * (n - len(s)) for s in batch])',
@@ -609,8 +897,11 @@ QUESTIONS += [
         level=3,
         analogy='Like normalising rows before a bulk insert into a table with fixed columns.'),
     mcq('What is a mask like this used for in a transformer?',
-        ['Telling attention which positions are real tokens and which are padding to ignore', 'Counting how many words are in the vocabulary', 'Dropping random tokens during training', 'Turning token ids into embeddings'], 0,
-        "1 for a real token, 0 for padding.",
+        ["Telling attention to ignore the padding",
+         "Counting the words in the vocabulary",
+         "Dropping random tokens during training",
+         "Turning the token ids into embeddings"], 0,
+        "Which id becomes a 0 here, and what does that id stand for?",
         "This is an attention mask: it tells a transformer which positions are real so it ignores the padding. int(True) is 1.",
         code='batch = [[5, 3, 0], [7, 0, 0]]\nprint([[int(t != 0) for t in s] for s in batch])',
         topic="ml-patterns",
@@ -621,16 +912,19 @@ QUESTIONS += [
        real   pad   real  pad pad
 """),
     mcq("On 1 million tokens with 50,000 unique words, why is `{w: tokens.count(w) for w in set(tokens)}` a bad way to count words?",
-        ["Each .count scans the whole list, so it does about 50,000 x 1,000,000 steps; collections.Counter(tokens) counts in one pass",
-         "It gives wrong counts for repeated words",
-         "Dict comprehensions can't have function calls as values",
-         "set(tokens) loses the words"], 0,
+        ["Each count() scans the whole list, once per unique word",
+         "Each count() stops at the first match, so totals are low",
+         "Each count() reads from a set, so repeated words are lost",
+         "Each count() sorts the tokens, so the list gets changed"], 0,
         "How much work is one tokens.count(w)?",
-        "It's O(unique x n), which here is billions of comparisons. Counter does one O(n) pass. Correct code that is quadratic is a classic interview red flag.",
+        "It's O(unique x n): 50,000 x 1,000,000 is 50 billion comparisons. collections.Counter(tokens) does one O(n) pass. Correct code that is quadratic is a classic interview red flag.",
         analogy='Like running one COUNT(*) query per distinct value instead of a single GROUP BY.',
         topic="ml-patterns", level=3),
     mcq('What does this vocabulary step produce?',
-        ['The words that appear at least twice, most frequent first', 'Every word exactly once', 'A count of characters', 'Only the single most common word'], 0,
+        ["Words seen at least twice, most frequent first",
+         "Every different word once, most frequent first",
+         "Words seen only once, in the order they appear",
+         "The two most common words, each with its count"], 0,
         "most_common gives (word, count) pairs, highest first.",
         "Keeping words above a minimum count is how vocabularies drop rare words (min_freq). Counter does the counting and the comprehension does the filtering.",
         code='from collections import Counter\ntokens = "a b a c a b".split()\ncounts = Counter(tokens)\nprint([w for w, c in counts.most_common() if c >= 2])',
@@ -647,16 +941,22 @@ QUESTIONS += [
         analogy='Like OFFSET/LIMIT paging: offsets 0, 3, 6, and the last page is short.',
         topic="ml-patterns", level=3),
     mcq('Why does the result come out in sorted order?',
-        ['Dicts keep insertion order, and the pairs are inserted already sorted', 'Dict comprehensions sort their keys automatically', 'sorted() returns a dict', 'Python sorts dict values on print'], 0,
-        "Sort the pairs by value, keep two, and rebuild a dict.",
+        ["Dicts keep insertion order, and the pairs go in sorted",
+         "Dict comprehensions sort their entries by value",
+         "sorted() returns a dict, which is then copied as it is",
+         "print() shows a dict's entries with the largest first"], 0,
+        "Which step decides the order, and what does a dict do with it?",
         "Dicts keep insertion order, so the rebuilt dict stays sorted. This is a top-k selection such as keeping the 2 most likely labels.",
         code='scores = {"a": 0.2, "b": 0.9, "c": 0.5}\ntop = {k: v for k, v in sorted(scores.items(), key=lambda kv: kv[1], reverse=True)[:2]}\nprint(top)',
         topic="ml-patterns",
         level=3,
         analogy='Like ORDER BY score DESC LIMIT 2, then loading the rows into an ordered map.'),
     mcq('What goes wrong with these ids?',
-        ["'a' ends up as id 2 and id 0 is never used, so the ids have a gap and the largest id is not below len(w2i)", 'It raises an error on the duplicate word', "'a' gets two ids at once", 'Nothing; the ids are 0 and 1 as expected'], 0,
-        "Duplicate keys: the last value wins.",
+        ["'a' gets id 2, so id 0 is unused and 2 is too large",
+         "'a' gets ids 0 and 2, so looking it up returns a list",
+         "'a' keeps id 0, so the last word is lost from vocab",
+         "'a' raises KeyError the second time it is added"], 0,
+        "What happens when a dict is given the same key twice?",
         "'a' ends up as id 2 and id 0 is never used, so the ids have a gap and an embedding table sized len(w2i) would be too small for id 2. Deduplicate first: list(dict.fromkeys(vocab)).",
         code='vocab = ["a", "b", "a"]\nw2i = {w: i for i, w in enumerate(vocab)}\nprint(w2i, len(w2i))',
         topic="ml-patterns",
@@ -678,8 +978,11 @@ QUESTIONS += [
         "Two values in the expression need parentheses to form a tuple: [(x, -x) for x in ...]. Without them Python reports a SyntaxError.",
         topic="list-comp", level=3),
     mcq("Why doesn't this raise ZeroDivisionError?",
-        ['`and` short-circuits: when v != 0 is False, 10 // v is never evaluated', 'Integer division by zero returns 0 in a comprehension', 'The filter runs after the expression', 'Comprehensions swallow exceptions'], 0,
-        "`and` stops as soon as the left side is False.",
+        ["`and` skips the division when v != 0 is False",
+         "`//` gives 0, not an error, in a comprehension",
+         "The filter runs after the expression on the left",
+         "The comprehension drops any item that raises"], 0,
+        "For v = 0, which parts of the filter are evaluated?",
         "v != 0 is checked first, so 10 // 0 is never computed. Put guard conditions first in a filter. 10 // 4 = 2 fails the second test; 10 // 2 = 5 passes.",
         code='vals = [4, 0, 2]\nprint([10 // v for v in vals if v != 0 and 10 // v > 2])',
         topic="filters",
@@ -691,8 +994,11 @@ QUESTIONS += [
         "0 is filtered out. Of the rest, odd numbers are kept and even ones become None. A filter and a transform together, in the right positions.",
         topic="conditional-expr", level=3),
     mcq('How many times does each helper run?',
-        ['Once each: a for 1 and b for -2, because only the chosen branch is evaluated', 'Both run for every item', 'a runs for every item and b only for negatives', 'Neither runs until r is printed'], 0,
-        "A conditional expression evaluates only the branch it picks.",
+        ["a once and b once, as just the chosen branch runs",
+         "a twice and b twice, as both branches always run",
+         "a twice and b once, as b runs if the test fails",
+         "a once and b twice, as the else part always runs"], 0,
+        "What does Python evaluate first: a(x), b(x) or x > 0?",
         "For each item, only one of a or b runs. That matters when a branch is expensive or would fail on some inputs.",
         code='def a(x):\n    print("a", x)\n    return x\n\ndef b(x):\n    print("b", x)\n    return -x\n\nr = [a(x) if x > 0 else b(x) for x in [1, -2]]\nprint(r)',
         topic="conditional-expr",
@@ -704,9 +1010,12 @@ QUESTIONS += [
         topic="conditional-expr",
         level=3),
     mcq('How does Python group this chained conditional?',
-        ['"pos" if x > 0 else ("neg" if x < 0 else "zero")', '("pos" if x > 0 else "neg") if x < 0 else "zero"', "It's a SyntaxError; conditionals can't chain", 'It only ever picks "pos" or "zero"'], 0,
-        "Read it as: pos if x > 0, else (neg if x < 0 else zero).",
-        "Conditional expressions can chain, like elif. More than two branches gets hard to read, so a small helper function is often clearer.",
+        ["\"pos\" if x > 0 else (\"neg\" if x < 0 else \"zero\")",
+         "(\"pos\" if x > 0 else \"neg\") if x < 0 else \"zero\"",
+         "\"pos\" if (x > 0 else \"neg\" if x < 0) else \"zero\"",
+         "It's a SyntaxError; conditionals can't be chained"], 0,
+        "Work out what each grouping gives for x = 3.",
+        "Conditional expressions can chain, like elif: whatever follows the first else is the rest of the chain. Grouped from the left, x = 3 would give 'zero'. More than two branches gets hard to read, so a small helper function is often clearer.",
         code='print(["pos" if x > 0 else "neg" if x < 0 else "zero" for x in [3, 0, -2]])',
         topic="conditional-expr",
         level=3),
@@ -738,7 +1047,10 @@ QUESTIONS += [
 """,
         topic="nested", level=3),
     mcq('Why is there no pair with a = 0?',
-        ['range(0) is empty, so the inner clause produces nothing when a is 0', "a = 0 is falsy, so it's filtered out", 'The outer clause starts at 1', 'b is never allowed to equal a'], 0,
+        ["range(0) is empty, so b has no value to take",
+         "0 is falsy, so a = 0 is left out by the loop",
+         "range(3) starts at 1 when it is used in pairs",
+         "b can't be equal to a, so (0, 0) is left out"], 0,
         "The inner range depends on the outer variable.",
         "For a = 0 the inner range is empty; for a = 1 it gives b = 0; for a = 2, b = 0 and 1. A later for clause can use earlier loop variables.",
         code='print([(a, b) for a in range(3) for b in range(a)])',
@@ -750,8 +1062,11 @@ QUESTIONS += [
  a = 2: b in range(2) -> (2, 0) (2, 1)
 """),
     mcq('Why is `list(evens)` empty at the end?',
-        ["sq pulled every item out of evens while producing its own, and a generator can't be replayed", 'evens never started', 'Slicing list(sq)[:3] deleted evens', 'Generators empty themselves after three items'], 0,
-        "sq pulls its items from evens.",
+        ["sq read every item of evens while making its own",
+         "evens never started, as no loop was run over it",
+         "the slice [:3] removed the items from evens too",
+         "a generator is emptied once three items are read"], 0,
+        "Where does sq get each n from, and when?",
         "Chained generators form a lazy pipeline. Consuming sq used up evens too, so evens is empty afterwards. Also note list(sq)[:3] built the whole list before slicing.",
         code='nums = range(10)\nevens = (n for n in nums if n % 2 == 0)\nsq = (n * n for n in evens)\nprint(list(sq)[:3], list(evens))',
         topic="genexp",
@@ -775,15 +1090,21 @@ QUESTIONS += [
         topic="genexp",
         level=3),
     mcq("Why does `list('ab')` still work after this line?",
-        ["The comprehension's loop variable is private to it, so the built-in list is never shadowed", "list is a keyword and can't be reassigned", 'Python restores built-ins after each statement', 'The comprehension never actually ran'], 0,
+        ["The loop variable is private to the comprehension",
+         "The name list is a keyword that can't be reassigned",
+         "The built-in names come back after each statement",
+         "The comprehension is skipped, as its result is unused"], 0,
         "Where does the comprehension's variable live?",
         "The comprehension's `list` is private to it, so the built-in list is untouched afterwards. A for loop named list would have shadowed the built-in and broken this call.",
         code='[list for list in range(2)]\nprint(list("ab"))',
         topic="scope",
         level=3),
     mcq('Why does total equal 6 after the comprehension?',
-        ['A walrus target inside a comprehension binds in the surrounding scope, so total is updated on each step', 'Every comprehension variable leaks to the outer scope', 'print returns the sum of the list', "total is shared because it's an int"], 0,
-        "The walrus target binds in the surrounding scope.",
+        ["The walrus binds total in the surrounding scope",
+         "Every name in a comprehension leaks to the outside",
+         "An int is shared, so adding to it changes each copy",
+         "print adds up the list before it shows the total"], 0,
+        "x is private to the comprehension. Is the same true of total?",
         "Each step updates the outer total, giving running sums, and total keeps the final value. itertools.accumulate is the clearer tool for this.",
         code='total = 0\nprint([total := total + x for x in [1, 2, 3]], total)',
         topic="walrus",
@@ -817,9 +1138,12 @@ QUESTIONS += [
         level=3,
         analogy='Like SELECT DISTINCT that also remembers the order rows first appeared.'),
     mcq("Which makes the clearest copy of a list called `items`?",
-        ["items.copy() or list(items)", "[x for x in items]", "[*items, ]", "list(map(lambda x: x, items))"], 0,
+        ["items.copy()",
+         "[*items]",
+         "[x for x in items]",
+         "list(map(lambda x: x, items))"], 0,
         "A comprehension that changes nothing hides your intent.",
-        "All four make the same shallow copy, but [x for x in items] makes readers look for a transform that isn't there. Use a comprehension when you transform or filter.",
+        "All four make the same shallow copy, but only .copy() says so by name (list(items) is just as clear). [x for x in items] makes readers look for a transform that isn't there. Use a comprehension when you transform or filter.",
         topic="readability-perf", level=3),
     out('import numpy as np\nlabels = np.array([2, 0])\nprint(np.eye(3, dtype=int)[labels].tolist())',
         ["[[0, 0, 1], [1, 0, 0]]", "[[1, 0, 0], [0, 0, 1]]", "[[2], [0]]", "IndexError"], 0,
@@ -829,15 +1153,18 @@ QUESTIONS += [
 
     # ---------------- Level 4: expert ----------------
     mcq("Why doesn't deepcopy fix the shared rows?",
-        ['deepcopy keeps a memo of objects it has already copied, so a row that appears twice is copied once and stays shared', 'deepcopy only copies the outer list', "deepcopy doesn't work on lists of ints", 'Rows of ints are immutable, so deepcopy skips them'], 0,
-        "deepcopy reproduces the object graph, including shared parts.",
-        "deepcopy remembers objects it has already copied, so a row that was shared stays shared in the copy. Deep-copying doesn't fix aliasing; rebuild the grid with a comprehension.",
+        ["It copies a row once, then reuses that copy for repeats",
+         "It copies the outer list, but keeps the original rows",
+         "It can't copy ints, so it leaves every row as it was",
+         "It copies each row twice, then merges the equal ones"], 0,
+        "What should deepcopy do when it meets the same object again?",
+        "deepcopy keeps a memo of objects it has already copied, so a row that was shared stays shared in the copy. Deep-copying doesn't fix aliasing; rebuild the grid with a comprehension.",
         code='import copy\ngrid = [[0] * 2] * 2\ng2 = copy.deepcopy(grid)\ng2[0][0] = 1\nprint(g2)',
         topic="grid-aliasing",
         level=4),
     mcq('In this grid, which rows are the same object?',
         ['Rows 0 and 2, and rows 1 and 3', 'All four rows', 'None of them', 'Rows 0 and 1, and rows 2 and 3'], 0,
-        "The comprehension makes 2 distinct rows; then * repeats the references.",
+        "How many distinct rows does the comprehension make, and what does the last `* 2` add?",
         "Rows 0 and 2 are the same object, and so are 1 and 3. Half-fixing an aliasing bug like this is easy to miss because only some rows change together.",
         code='grid = [[0] * 2 for _ in range(2)] * 2\ngrid[0][0] = 1\nprint(grid)',
         diagram="""
@@ -888,9 +1215,12 @@ QUESTIONS += [
         analogy='Like a linter rule that bans assignments inside a for-loop header: legal elsewhere, confusing there.',
         topic="walrus", level=4),
     mcq("Why does 'inner built' print twice?",
-        ["Only the first for clause's iterable is evaluated once; later clauses are re-evaluated on each outer pass", 'Comprehensions evaluate everything twice', 'print is called once for each of a and b', 'inner is a generator, so it runs twice'], 0,
-        "Only the FIRST iterable is evaluated once.",
-        "Later for clauses are re-evaluated on each pass of the outer loop, just like a nested loop. Hoist expensive inner iterables into a variable first.",
+        ["The second for clause runs inner() on each outer pass",
+         "The whole comprehension runs twice, to find its size",
+         "The print runs for a and then again for b in each pair",
+         "The function is a generator, so it is resumed twice"], 0,
+        "Write it as two nested for loops: where does inner() sit?",
+        "Only the first for clause's iterable is evaluated once. Later for clauses are re-evaluated on each pass of the outer loop, just like a nested loop. Hoist expensive inner iterables into a variable first.",
         code='def inner():\n    print("inner built")\n    return [1, 2]\n\nprint([(a, b) for a in "xy" for b in inner()])',
         topic="nested",
         level=4,
@@ -900,8 +1230,11 @@ QUESTIONS += [
          append((a, b))
 """),
     mcq("Why does `x in seen or seen.add(x)` work as a 'not seen before' test?",
-        ['seen.add returns None (falsy), so for a new x the whole `or` is falsy and `not` keeps x, while x is added to seen', 'set.add returns True when the item is new', 'or only adds x to seen when x is new', '`in` raises an error for unseen items'], 0,
-        "seen.add(x) returns None, which is falsy.",
+        ["seen.add(x) returns None, so a new x is added and kept",
+         "seen.add(x) returns True for a new x, so x is kept",
+         "seen.add(x) returns the set, which is truthy, so x is kept",
+         "seen.add(x) runs before `in`, so repeats are dropped"], 0,
+        "What does seen.add(x) return?",
         "New x: x in seen is False, then seen.add(x) runs and gives None, so `not None` is True and x is kept. It works, but hiding a side effect in a filter is an anti-pattern; list(dict.fromkeys(xs)) says the same thing plainly.",
         code='seen = set()\nprint([x for x in [1, 2, 1, 3, 2] if not (x in seen or seen.add(x))])',
         topic="readability-perf",
@@ -912,16 +1245,19 @@ QUESTIONS += [
  x=1: in seen? yes -> True -> not True = False       drop
 """),
     mcq("For a list `nums` of 1 million ints, which is usually fastest?",
-        ["list(map(str, nums)), because map calls the C function str directly with no Python-level expression per item",
-         "[str(n) for n in nums], because comprehensions are always fastest",
+        ["list(map(str, nums))",
+         "[str(n) for n in nums]",
          "list(map(lambda n: str(n), nums))",
-         "A for loop with result.append(str(n))"], 0,
-        "What extra work does each option do per item?",
-        "map plus a built-in skips running any bytecode per item. map plus a lambda adds a Python function call per item and is usually the slowest; the comprehension sits in between. Measure with timeit before choosing.",
+         "a for loop with res.append(str(n))"], 0,
+        "What extra work does each version do per item?",
+        "map calls the C function str directly, so no bytecode runs per item. map plus a lambda adds a Python function call per item and is usually the slowest; the comprehension sits in between. Measure with timeit before choosing.",
         analogy='Like calling a stored procedure directly vs wrapping it in an extra app-level function per row.',
         topic="readability-perf", level=4),
     mcq("Why doesn't this comprehension loop forever?",
-        ['The len(xs) < 4 filter stops more appends once xs has 4 items, so the iterator reaches the end', 'Comprehensions loop over a snapshot of xs', 'append returns None, which ends the comprehension', 'Python limits comprehensions to 4 items'], 0,
+        ["The filter stops the appends once xs has 4 items",
+         "The loop runs over a snapshot of xs from the start",
+         "The None from append ends the comprehension early",
+         "The comprehension may only double the input's size"], 0,
         "The comprehension iterates over the same list it's growing.",
         "The list iterator sees the appended items, but the len check stops further appends once xs has 4 items. Mutating the source inside a comprehension is legal and very hard to read.",
         code='xs = [1, 2]\nr = [xs.append(x) or x for x in xs if len(xs) < 4]\nprint(r, xs)',
@@ -968,10 +1304,10 @@ QUESTIONS += [
  k=True -> {1: 'bool'}
 """),
     mcq("A preprocessing function does `return [tokenize(line) for line in open(path)]` on a 40 GB file. What's the main problem, and the fix?",
-        ["It holds every tokenized line in RAM at once; yield from a generator (or return a generator expression consumed inside a with block) to stream it",
-         "Comprehensions can't read files",
-         "It's slower than a for loop with append, so it should be rewritten as a loop",
-         "open() inside a comprehension raises a SyntaxError"], 0,
+        ["It keeps every result in RAM; yield them one at a time",
+         "It is slower than a for loop; append each line instead",
+         "It can't read from a file; call readlines() on it first",
+         "It opens the file for each line; open it before the loop"], 0,
         "Where do 40 GB of results live?",
         "The list version needs memory for the whole result. A generator processes one line at a time, so memory stays constant, which is how streaming datasets work. Opening inside a with block also guarantees the file gets closed.",
         analogy='Like streaming a large HTTP response instead of buffering the whole body in memory.',
@@ -984,7 +1320,7 @@ QUESTIONS += [
          "[for n in [1, 2, 3]: n * n]",
          "[n * n if n in [1, 2, 3]]",
          "(n * n in [1, 2, 3])"], 0,
-        "The shape is [what to produce  for name in where].",
+        "Which comes first inside the brackets: the result or the loop?",
         "A list comprehension puts the result expression first, then `for name in iterable`, all inside square brackets. "
         "There's no colon and no indented body. It reads almost like English: 'n times n, for each n in the list'.",
         topic="list-comp", level=1,
@@ -1013,7 +1349,7 @@ QUESTIONS += [
          "[len(w) > 3 for w in words]",
          "[w if len(w) > 3 for w in words]",
          "[w for len(w) > 3 in words]"], 0,
-        "The filter goes at the end, after the for part.",
+        "Does each version drop words, change them, or fail to run?",
         "A trailing `if` decides which items are kept. Putting the condition in front ([len(w) > 3 for w in words]) keeps every item but turns each into True or False. "
         "`w if cond` with no else in front is a SyntaxError.",
         topic="filters", level=1),
@@ -1022,10 +1358,10 @@ QUESTIONS += [
        "The filter is only there when you want to skip items. Without it, every item goes through the expression, so the result has the same length as the input.",
        topic="filters", level=1),
     mcq("What does a dict comprehension have that a list comprehension doesn't?",
-        ["Curly braces and a `key: value` pair in front, like {w: len(w) for w in words}",
-         "A second for clause",
+        ["Curly braces and a `key: value` pair",
+         "Curly braces and a second for clause",
          "The word `dict` before the brackets",
-         "A mandatory if clause"], 0,
+         "An if clause that can't be left out"], 0,
         "A dict needs two things for every entry.",
         "Swap the square brackets for curly ones and produce key: value. Without the colon, {len(w) for w in words} is a set comprehension instead. "
         "It's the comprehension form of building an object in JS with Object.fromEntries(words.map(w => [w, w.length])).",
@@ -1036,13 +1372,12 @@ QUESTIONS += [
        "Handy for 'which labels appear in this dataset?'. Sets have no guaranteed order, so sort them before you print or compare.",
        topic="dict-set", level=1),
     mcq("What is the visible difference between a list comprehension and a generator expression?",
-        ["Round brackets instead of square ones: (x * 2 for x in nums)",
-         "A generator expression must contain the word `yield`",
-         "A generator expression must have an if at the end",
-         "A generator expression uses `in` twice"], 0,
-        "Look at the brackets.",
-        "Same inside, different brackets. Square brackets build the whole list right away; round brackets make a generator that produces items one at a time when asked. "
-        "It's not a 'tuple comprehension': for a tuple you'd write tuple(x * 2 for x in nums).",
+        ["The generator uses round brackets",
+         "The generator has `yield` before the for",
+         "The generator has an if at the end",
+         "The generator has two names after the for"], 0,
+        "How little would you have to retype to turn one into the other?",
+        "Same inside, different brackets: [x * 2 for x in nums] builds the whole list right away; (x * 2 for x in nums) makes a generator that produces items one at a time when asked. It's not a 'tuple comprehension': for a tuple you'd write tuple(x * 2 for x in nums).",
         topic="genexp", level=1,
         diagram="""
  [x * 2 for x in nums]  -> [2, 4, 6]   all built now
@@ -1054,9 +1389,8 @@ QUESTIONS += [
          "{i: lab for i, lab in enumerate(labels)}",
          "{lab: i for lab, i in enumerate(labels)}",
          "[lab: i for i, lab in enumerate(labels)]"], 0,
-        "enumerate gives (position, item) pairs, in that order.",
-        "enumerate yields (0, 'cat'), (1, 'dog'), ..., so unpack as i, lab and put the label first as the key. Option 2 builds the reverse id -> label map (also useful, for decoding predictions). "
-        "Option 3 unpacks in the wrong order, and square brackets can't hold key: value.",
+        "What are the two parts of each pair that enumerate gives?",
+        "enumerate yields (0, 'cat'), (1, 'dog'), ..., so unpack as i, lab and put the label first as the key. Starting with `i: lab` builds the reverse id -> label map (also useful, for decoding predictions). `for lab, i in enumerate(...)` unpacks in the wrong order, and square brackets can't hold key: value.",
         topic="ml-patterns", level=1),
     fill("To get each word's position as well as the word, write `[f\"{i}:{w}\" for i, w in ____(words)]`.", "enumerate",
          "The built-in that pairs a counter with each item.",
@@ -1068,7 +1402,7 @@ QUESTIONS += [
          "[t for t in tokens if t is None]",
          "[t if t for t in tokens]",
          "[t for t in tokens if len(t) == 0]"], 0,
-        "An empty string counts as False in an if.",
+        "What does bool('') give?",
         "`if t` keeps every non-empty string, because '' is falsy. `is None` tests for a different value entirely, `len(t) == 0` keeps ONLY the empty ones, "
         "and an if without else in front of the for is a SyntaxError. Add .strip() (`if t.strip()`) if whitespace-only tokens should go too.",
         topic="ml-patterns", level=1),
@@ -1079,11 +1413,10 @@ QUESTIONS += [
          "sum(len(w) for w in words)",
          "sum([len(w) for w in words])",
          "sum(map(len, words))"], 0,
-        "One of these brackets quietly throws values away.",
-        "Curly braces make a set, so two words of the same length count once: for ['ab', 'cd'] it gives 2 instead of 4. The other three give the right total. "
-        "The bare generator version is the idiomatic one: no list is built, and a generator that's the only argument needs no extra brackets.",
+        "Two of the three words have the same length. Work out each line.",
+        "Curly braces make a set, so words of the same length count once: here the set is {2, 3}, which adds up to 5 instead of 7. The other three give the right total. The bare generator version is the idiomatic one: no list is built, and a generator that's the only argument needs no extra brackets.",
         topic="genexp", level=2,
-        code='words = ["ab", "cd", "efg"]\nprint(sum({len(w) for w in words}), sum(len(w) for w in words))'),
+        code='words = ["ab", "cd", "efg"]'),
     tf("`[x if x > 0 else 0 for x in xs]` always returns a list with the same length as `xs`.", True,
        "Does this if-else drop anything?",
        "An if-else in front of the for is a conditional expression: it picks a value for every item, so nothing is removed. "
@@ -1103,12 +1436,12 @@ QUESTIONS += [
         "`if v` also throws away 0.0, False and empty strings, so a dropout of 0 disappears. Looping over cfg directly gives keys only, so `k, v` tries to unpack each key string. "
         "Without the colon you build a set of keys, not a dict. Test for the exact value you mean to remove.",
         topic="dict-set", level=2,
-        code='cfg = {"lr": 0.01, "dropout": 0.0, "seed": None}\nprint({k: v for k, v in cfg.items() if v is not None})'),
+        code='cfg = {"lr": 0.01, "dropout": 0.0, "seed": None}'),
     mcq("How do you read `[x for row in grid for x in row]`?",
-        ["Like nested loops written top to bottom: for row in grid, then for x in row, then produce x",
-         "Right to left: the last for runs first",
-         "Both fors run side by side, like zip",
-         "The inner loop must come first or it's a NameError"], 0,
+        ["As nested loops: for row in grid, then for x in row",
+         "As nested loops: for x in row, then for row in grid",
+         "As two loops that run side by side, the way zip does",
+         "As one loop over grid, with x set to each row in turn"], 0,
         "Write it out as two ordinary for loops.",
         "The for clauses appear in the same order you'd nest the loops; only the result expression moves to the front. "
         "That's why `[x for x in row for row in grid]` fails: row is used before the clause that defines it.",
@@ -1121,21 +1454,20 @@ QUESTIONS += [
          result.append(x)
 """),
     mcq("When should you use a generator expression instead of a list comprehension?",
-        ["When the values are consumed once, in order (sum, max, any, writing lines out), and you don't need to index or reuse them",
-         "Whenever you need to call len() on the result",
-         "When you'll loop over the result several times",
-         "Only when the input is a generator itself"], 0,
+        ["When the values are read once, in order",
+         "When you need the length of the result",
+         "When you loop over the result many times",
+         "When you need to look up items by index"], 0,
         "What can a list do that a generator can't?",
-        "A generator holds one item at a time, so memory stays tiny even for millions of items, but it can be read only once and has no len() or indexing. "
-        "If you need the results twice or need result[3], build a list. SDE analogy: a stream versus an array.",
+        "A generator holds one item at a time, so it suits sum, max, any or writing lines out, and memory stays tiny even for millions of items. But it can be read only once and has no len() or indexing. If you need the results twice or need result[3], build a list. SDE analogy: a stream versus an array.",
         topic="genexp", level=2,
         analogy="Like reading a file line by line versus loading the whole file into memory first."),
     mcq("What does the `:=` operator do?",
-        ["Assigns a value to a name and also returns it, so the assignment can happen inside an expression",
-         "Compares two values for equality",
-         "Declares a constant that can't be changed",
-         "Assigns only if the name doesn't exist yet"], 0,
-        "It's called the walrus operator (look at it sideways).",
+        ["Assigns a value and returns it as well",
+         "Compares two values and returns a bool",
+         "Creates a constant that can't be changed",
+         "Assigns a value if the name is still unset"], 0,
+        "Why can `:=` be used inside an if condition when `=` can't?",
         "`(y := f(x))` stores f(x) in y and evaluates to that same value. In a comprehension it lets you compute something once and use it in both the filter and the result: "
         "[y for x in rows if (y := parse(x)) is not None]. Added in Python 3.8.",
         topic="walrus", level=2),
@@ -1161,16 +1493,15 @@ QUESTIONS += [
          "[w for w in tokens if w.lower() not in STOP]",
          "[w.lower() for w in tokens] if w not in STOP"], 0,
         "The filter sees the original item, not the transformed one.",
-        "The trailing if runs on w as it is in the input, before the expression on the left. 'The' isn't in {'the', 'a'}, so option 2 keeps it as 'the'. "
-        "Option 3 filters correctly but keeps the original case. When filter and transform must agree, apply the same normalisation in both places (or normalise first in a separate step).",
+        "The trailing if runs on w as it is in the input, before the expression on the left. 'The' isn't in {'the', 'a'}, so filtering with `w not in STOP` keeps it, as 'the'. Starting with plain `w` filters correctly but keeps the original case. When filter and transform must agree, apply the same normalisation in both places (or normalise first in a separate step).",
         topic="ml-patterns", level=2,
-        code='STOP = {"the", "a"}\ntokens = ["The", "cat", "a", "mat"]\nprint([w.lower() for w in tokens if w.lower() not in STOP])'),
+        code='STOP = {"the", "a"}\ntokens = ["The", "cat", "a", "mat"]'),
     mcq("`[x for x in xs if x > 0 if x % 2 == 0]` has two `if` clauses. What does it mean?",
-        ["The same as `if x > 0 and x % 2 == 0`: an item must pass both",
-         "The same as `if x > 0 or x % 2 == 0`",
-         "Only the last if counts",
-         "It's a SyntaxError: a comprehension can have only one if"], 0,
-        "Picture each if as a nested if inside the loop.",
+        ["x must pass both tests, as with `and`",
+         "x must pass one of the tests, as with `or`",
+         "x must pass the last test, which wins",
+         "x can't have two tests: it's a SyntaxError"], 0,
+        "Write it as a for loop, with one line for each clause.",
         "Each extra if is nested inside the previous one, so both must be True and they're checked left to right (the second runs only when the first passes). "
         "Most people find a single `if a and b` easier to read; the stacked form shows up mainly in generated or older code.",
         topic="filters", level=2,
@@ -1185,29 +1516,38 @@ QUESTIONS += [
         "preds == labels compares the whole lists and gives one bool, so sum() fails. `p in labels` only asks whether that class appears anywhere. In NumPy this is (preds == labels).mean().",
         topic="ml-patterns", level=2,
         analogy="zip is a SQL join on row position; two for clauses are a CROSS JOIN.",
-        code='preds = [1, 0, 1, 1]\nlabels = [1, 1, 1, 0]\nprint(sum(p == y for p, y in zip(preds, labels)) / len(labels))'),
+        code='preds = [1, 0, 1, 1]\nlabels = [1, 1, 1, 0]'),
 
     # ---------------------------------------------------------------- level 3
     mcq("Both lines transpose `m`. What's the difference?",
-        ["zip(*m) yields tuples, so the first line gives a list of tuples; the comprehension turns each column into a list",
-         "zip(*m) drops the last column",
-         "They're identical: zip returns lists",
-         "zip(*m) transposes only square matrices"], 0,
+        ["The first gives a list of tuples, the second a list of lists",
+         "The first gives a list of lists, the second a list of tuples",
+         "The first leaves out the last column, the second keeps it",
+         "The first works on square grids, the second on any shape"], 0,
         "What type does zip produce for each group?",
         "*m unpacks the rows into zip, which groups the i-th items of each row into a tuple: the columns. Wrap each in list() if you need to mutate them. "
         "Careful with ragged rows: zip silently stops at the shortest row (pass strict=True in 3.10+ to get an error instead).",
         topic="nested", level=3,
         code='m = [[1, 2, 3], [4, 5, 6]]\nprint(list(zip(*m)))\nprint([list(col) for col in zip(*m)])'),
     mcq("You can't put try/except inside a comprehension. What's the clean way to convert strings to floats and skip the ones that fail?",
-        ["Move the try/except into a small helper that returns None on failure, then filter: [v for s in raw if (v := safe_float(s)) is not None]",
-         "Wrap the whole comprehension in try/except so bad items are skipped",
-         "Use `[float(s) for s in raw if float(s)]`",
-         "Use `[float(s) for s in raw if s.isnumeric()]`"], 0,
-        "A comprehension can call a function, and a function can contain a try.",
-        "A try around the whole comprehension aborts on the first bad item and you get nothing. isnumeric() rejects '1.5' and '-2'. "
-        "A helper keeps the error handling in one tested place, and the walrus avoids parsing each string twice.",
+        ["Call a helper that returns None on failure, and filter out None",
+         "Wrap the whole comprehension in try/except, and skip bad items",
+         "Filter with s.isnumeric(), and call float() on what is left",
+         "Filter with `if float(s)`, and call float() on what is left"], 0,
+        "Try each approach on '1.5', 'n/a' and '0'.",
+        "A try around the whole comprehension aborts on the first bad item and you get nothing. isnumeric() rejects '1.5' and '-2', and `if float(s)` itself raises on 'n/a' (and would drop '0'). A helper keeps the error handling in one tested place, and the walrus avoids parsing each string twice: [v for s in raw if (v := safe_float(s)) is not None].",
         topic="readability-perf", level=3,
-        code='def safe_float(s):\n    try:\n        return float(s)\n    except ValueError:\n        return None\n\nraw = ["1.5", "n/a", "2"]\nprint([v for s in raw if (v := safe_float(s)) is not None])'),
+        code='raw = ["1.5", "n/a", "2"]',
+        diagram="""
+ def safe_float(s):
+     try:
+         return float(s)
+     except ValueError:
+         return None
+
+ [v for s in raw
+  if (v := safe_float(s)) is not None]   -> [1.5, 2.0]
+"""),
     fill("To take just the first 5 items from a generator without consuming the rest, use `itertools.____(gen, 5)`.", "islice",
          "Slicing, but for iterators.",
          "Generators don't support gen[:5]. itertools.islice(gen, 5) pulls exactly five items lazily and leaves the remainder for later, "
@@ -1218,9 +1558,8 @@ QUESTIONS += [
          "sorted(probs.values(), reverse=True)[:2]",
          "sorted(probs, reverse=True)[:2]",
          "[k for k in probs if probs[k] > 0.5][:2]"], 0,
-        "Sort the keys, but by their values.",
-        "Iterating a dict gives its keys; key=probs.get ranks each key by its probability. Option 2 returns the numbers, not the labels; option 3 sorts labels alphabetically; "
-        "option 4 depends on a threshold and dict order. For a big dict, heapq.nlargest(2, probs, key=probs.get) avoids the full sort.",
+        "What do you get when you loop over a dict: keys, values or pairs?",
+        "Iterating a dict gives its keys; key=probs.get ranks each key by its probability. Sorting probs.values() returns the numbers, not the labels; sorting without a key puts the labels in reverse alphabetical order; a > 0.5 filter depends on a threshold and dict order. For a big dict, heapq.nlargest(2, probs, key=probs.get) avoids the full sort.",
         topic="ml-patterns", level=3,
         diagram="""
  keys:      cat   dog   fox
@@ -1228,7 +1567,7 @@ QUESTIONS += [
  sort by value, high first: dog fox cat
  [:2] -> ['dog', 'fox']
 """,
-        code='probs = {"cat": 0.1, "dog": 0.7, "fox": 0.2}\nprint(sorted(probs, key=probs.get, reverse=True)[:2])'),
+        code='probs = {"cat": 0.1, "dog": 0.7, "fox": 0.2}'),
     tf("`copy = [row[:] for row in grid]` gives a grid of numbers whose cells can be changed without affecting the original.", True,
        "row[:] is a new list for each row.",
        "The comprehension copies every row, and the cells are ints, which can't be mutated, so the two grids are fully independent. "
@@ -1239,19 +1578,17 @@ QUESTIONS += [
          "[x for x in xs if 0 <= x <= 1]",
          "[max(min(x, 0.0), 1.0) for x in xs]",
          "[x if 0 <= x <= 1 for x in xs]"], 0,
-        "Raise anything below 0 up to 0, then pull anything above 1 down to 1.",
-        "max(x, 0.0) lifts negatives to 0 and min(..., 1.0) caps at 1. Option 2 filters, so out-of-range values vanish and the list gets shorter. "
-        "Option 3 has min and max swapped and returns 1.0 for everything; option 4 has no else (SyntaxError). With arrays, np.clip(arr, 0, 1) does it vectorised.",
+        "Try each one on -0.5 and on 1.7.",
+        "max(x, 0.0) lifts negatives to 0 and min(..., 1.0) caps at 1. A trailing if filters, so out-of-range values vanish and the list gets shorter. With min and max swapped, max(min(x, 0.0), 1.0) returns 1.0 for everything, and an if in front of the for needs an else (SyntaxError). With arrays, np.clip(arr, 0, 1) does it vectorised.",
         topic="conditional-expr", level=3,
-        code='xs = [-0.5, 0.3, 1.7]\nprint([min(max(x, 0.0), 1.0) for x in xs])'),
+        code='xs = [-0.5, 0.3, 1.7]'),
     mcq("Why does swapping the order of the two `if` clauses raise TypeError?",
-        ["The clauses run left to right and stop at the first failure, so the None check must come before x > 0 can see a None",
-         "Python sorts if clauses alphabetically",
-         "Only the first if clause is ever evaluated",
-         "`is not None` can't be used in a comprehension filter"], 0,
+        ["Stacked ifs run left to right, so `x > 0` meets the None",
+         "Stacked ifs run right to left, so the None check is late",
+         "Python runs only the first if, so the None check is ignored",
+         "Python runs every if on every item, so None is compared"], 0,
         "What does `None > 0` do in Python 3?",
-        "Stacked ifs behave like `and`: the second test only runs for items that passed the first. With the guard first, None never reaches the comparison; "
-        "swapped, `None > 0` raises TypeError. Same rule as `user is not None and user.active` in any condition: put the protective check first.",
+        "Stacked ifs behave like `and`: the second test only runs for items that passed the first. With the guard first, None never reaches the comparison, and -1 is still dropped by the second test; swapped, `None > 0` raises TypeError. Same rule as `user is not None and user.active` in any condition: put the protective check first.",
         topic="filters", level=3,
         diagram="""
  x = None
@@ -1275,10 +1612,10 @@ QUESTIONS += [
 
     # ---------------------------------------------------------------- level 4
     mcq("Why is the variance 0.0 when a generator is passed in?",
-        ["The first sum() used up the generator, so the second sum() sees no items and adds up nothing",
-         "Generators convert floats to ints",
-         "The mean is computed wrongly for generators",
-         "Generator expressions can't be passed to functions"], 0,
+        ["The first sum() uses up xs, so the second adds nothing",
+         "The generator turns floats into ints, so x - m is 0",
+         "The generator has no length, so n is taken to be 0",
+         "The mean comes out wrong, as xs is read out of order"], 0,
         "How many times is `xs` iterated inside the function?",
         "The function reads xs twice. A list can be read any number of times; a generator is exhausted after the first pass, and the second pass silently yields nothing, so the variance is 0.0 with no error. "
         "Functions that iterate more than once should call list(xs) first or document that they need a sequence (typing.Sequence rather than Iterable).",
@@ -1290,23 +1627,22 @@ QUESTIONS += [
  list: [1.0, 2.0, 3.0]  re-read freely
 """),
     mcq("A training script builds `w2i = {w: i for i, w in enumerate(set(tokens))}` and saves the model. At inference, a fresh process rebuilds w2i the same way and predictions are garbage. Why?",
-        ["Iterating a set of strings follows hash order, and string hashes are randomised per process, so words get different ids each run; build from sorted(set(tokens)) or save the vocab",
-         "enumerate starts at 1 in a new process",
-         "set() removes words that appeared only once",
-         "Dict comprehensions are not deterministic in Python 3.7+"], 0,
-        "What decides the order you get when you loop over a set?",
+        ["A set of strings has a new order each run, so the ids change",
+         "A set drops the words that were seen once, so the ids shift",
+         "A dict sorts its keys when it is rebuilt, so the ids are swapped",
+         "enumerate starts at 1 in a new process, so the ids are off by one"], 0,
+        "Run that line in two separate processes. Which part could differ?",
         "A set's iteration order depends on its elements' hashes, and Python randomises str hashes for every new process (PYTHONHASHSEED), so the same tokens can come out in a different order. "
         "The model's embedding rows then no longer match the words. Make the order explicit (sorted, or dict.fromkeys for first-seen order) and save the vocab file next to the checkpoint.",
         topic="ml-patterns", level=4,
         analogy="Like generating database primary keys from the iteration order of a HashMap: the next deploy reshuffles every foreign key."),
     mcq("Why does the generator version raise RuntimeError instead of quietly returning [1, 2]?",
-        ["Since Python 3.7 (PEP 479), a StopIteration that escapes a generator's body is turned into RuntimeError, so a stray next() can't silently end it early",
-         "Generator expressions can't call next()",
-         "range(3) is longer than the iterator, which always raises RuntimeError",
-         "list() raises RuntimeError for any generator that hasn't been started"], 0,
+        ["A StopIteration inside a generator becomes RuntimeError",
+         "A generator expression isn't allowed to call next()",
+         "A range that is longer than the iterator raises an error",
+         "A generator that was never started can't become a list"], 0,
         "What would happen if StopIteration from inside the generator were allowed out?",
-        "list() stops when the generator raises StopIteration. If a next() inside the body could leak one, the generator would just look shorter and hide the bug. "
-        "PEP 479 converts it into RuntimeError('generator raised StopIteration'). The list comprehension version isn't a generator, so it raises the StopIteration itself. Pass a default (next(it, None)) or use zip/islice instead.",
+        "list() stops when the generator raises StopIteration. If a next() inside the body could leak one, the generator would just look shorter and hide the bug. Since Python 3.7 (PEP 479) it is converted into RuntimeError('generator raised StopIteration'). The list comprehension version isn't a generator, so it raises the StopIteration itself. Pass a default (next(it, None)) or use zip/islice instead.",
         topic="genexp", level=4,
         code='it = iter([1, 2])\ntry:\n    list(next(it) for _ in range(3))\nexcept RuntimeError as e:\n    print("RuntimeError:", e)'),
     tf("Since PEP 709 inlined comprehensions (Python 3.12), a comprehension in a class body can read class-level names in its expression.", False,

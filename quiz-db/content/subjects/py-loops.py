@@ -1,4 +1,4 @@
-from helpers import mcq, tf, out, fill
+from helpers import mcq, tf, out, fill, lesson
 
 SUBJECT = "py-loops"
 
@@ -18,6 +18,338 @@ TOPICS = [
     ("ml-loops", "Training, batching and early-stopping loops"),
 ]
 
+LESSONS = {
+    "for-basics": lesson(
+        "A `for` loop runs the same lines once for every item in a collection. It is how you go through "
+        "rows, words, files and batches without writing the code again and again.",
+        ["`for item in things:` binds the name `item` to the next element on each pass, and the indented "
+         "lines under it are the body that repeats.",
+         "The header needs the colon, and the first line back at the outer indentation runs once, after the loop.",
+         "A list, tuple, string or dict can be looped directly: a string gives one character at a time.",
+         "Looping over a dict gives its keys in insertion order; use `.values()` for values and `.items()` "
+         "for (key, value) pairs.",
+         "To add things up, start a variable at 0 before the loop and update it inside: this is the "
+         "accumulator pattern."],
+        example="""
+fare = {"auto": 60, "metro": 35}
+for mode in fare:
+    print(mode)               # auto, then metro
+total = 0
+for mode, rupees in fare.items():
+    total += rupees           # accumulator
+print(total)                  # 95
+nums = [1, 2, 3]
+for x in nums:
+    x = x + 100               # new value for x only
+print(nums)                   # [1, 2, 3]
+""",
+        trap="Assigning to the loop variable does not change the list, and it does not change the next pass "
+             "either: the next value always comes from the collection. To change a list, assign `nums[i]` "
+             "or build a new list."),
+    "range": lesson(
+        "`range` hands out whole numbers in order. It is the usual way to repeat something a fixed number "
+        "of times or to walk through index positions.",
+        ["`range(n)` gives 0, 1, ..., n - 1: that is n numbers, and n itself is left out.",
+         "`range(start, stop)` begins at `start` and ends just before `stop`, so 1 to 10 inclusive is `range(1, 11)`.",
+         "A third argument is the step: `range(0, 10, 2)` jumps by 2, and a negative step counts down.",
+         "If the start is already at or past the stop for the step direction, the range is empty and the "
+         "loop body never runs.",
+         "A range is lazy: it stores only start, stop and step and makes numbers on demand, so "
+         "`range(10**9)` takes almost no memory, and `len()` and indexing still work."],
+        example="""
+print(list(range(4)))          # [0, 1, 2, 3]
+print(list(range(2, 6)))       # [2, 3, 4, 5]
+print(list(range(1, 10, 3)))   # [1, 4, 7]
+print(list(range(6, 0, -2)))   # [6, 4, 2]
+print(list(range(3, 1)))       # []
+print(len(range(0, 12, 4)))    # 3
+""",
+        trap="Reading the stop as the last number is the classic off-by-one bug: `range(1, 5)` ends at 4, and "
+             "`range(5, 1, -1)` ends at 2. The stop value is never produced, in either direction."),
+    "while": lesson(
+        "A `while` loop repeats as long as a condition stays true. Use it when you cannot say in advance "
+        "how many passes you need, such as retrying until an input is valid.",
+        ["The condition is checked before every pass, including the first; when it is false the loop ends "
+         "and the code after it runs.",
+         "Something in the body must move the condition towards false (for example `n -= 1`), otherwise "
+         "the loop never stops.",
+         "Use `for` when there is a collection or a fixed count to go through, and `while` when the stopping "
+         "point depends on what happens during the loop.",
+         "`while True:` loops until a `break` inside the body runs, which is handy when the exit test sits "
+         "in the middle of the body.",
+         "Any value can be the condition: an empty list, 0, `None` and `\"\"` count as false, so "
+         "`while queue:` means \"until the queue is empty\"."],
+        example="""
+balance = 500              # rupees in a wallet
+rides = 0
+while balance >= 120:      # checked before each pass
+    balance -= 120
+    rides += 1
+print(rides, balance)      # 4 20
+todo = ["pay", "book"]
+while todo:                # empty list is false
+    print(todo.pop())      # book, then pay
+""",
+        trap="A float counter may never hit an exact value: `while x != 1.0: x += 0.1` runs forever because "
+             "ten additions of 0.1 give 0.9999999999999999. Compare with `<` or use a small tolerance."),
+    "break-continue": lesson(
+        "`break` and `continue` let you change the flow from inside a loop: stop early once you have what "
+        "you need, or skip the items you do not care about.",
+        ["`break` leaves the loop at once; the remaining items are never visited and the code after the "
+         "loop runs next.",
+         "`continue` skips the rest of the current pass and moves on to the next item; the loop itself keeps going.",
+         "`pass` is different from both: it does nothing, so the lines after it in the body still run.",
+         "Both keywords are allowed only inside a `for` or `while` loop; anywhere else Python reports a "
+         "`SyntaxError` before the code runs.",
+         "In nested loops, `break` and `continue` act only on the innermost loop that contains them."],
+        example="""
+total = 0
+for runs in [4, 0, 6, -1, 2]:
+    if runs == 0:
+        continue          # skip this pass only
+    if runs < 0:
+        break             # leave the loop
+    total += runs
+    print(runs)           # 4, then 6
+print(total)              # 10
+""",
+        trap="Mixing the two up changes the result quietly: `continue` where you meant `break` keeps scanning "
+             "the whole list, and `break` where you meant `continue` drops every item after the first skip."),
+    "loop-else": lesson(
+        "A loop can have an `else` block. It answers one question, \"did the loop finish without `break`?\", "
+        "which saves you a separate found flag in search loops.",
+        ["The `else` belongs to the loop, not to an `if`: it is written at the same indentation as the "
+         "`for` or `while` line.",
+         "It runs once, after the loop, when the loop ended normally: the items ran out, or the `while` "
+         "condition became false.",
+         "If the loop was left by `break`, the `else` block is skipped.",
+         "A loop over an empty collection also ends normally, so its `else` runs too.",
+         "`continue` does not cancel the `else`; only `break` does (a `return` or an exception also leaves "
+         "without running it)."],
+        example="""
+def check(pnrs, wanted):
+    for p in pnrs:
+        if p == wanted:
+            print("found", p)
+            break
+    else:
+        print("not found")
+
+check([11, 42, 7], 42)    # found 42
+check([11, 7], 42)        # not found
+check([], 42)             # not found
+""",
+        trap="The loop `else` does not mean \"if the loop was empty\" or \"if the test failed\". It means "
+             "\"no `break` happened\", so it also runs after a loop that did plenty of passes."),
+    "enumerate-zip": lesson(
+        "`enumerate` gives you a counter along with each item, and `zip` lets you walk two or more "
+        "collections side by side. Together they replace most index juggling.",
+        ["`enumerate(items)` yields (index, item) pairs with the counter first, so you write "
+         "`for i, item in enumerate(items):`.",
+         "`enumerate(items, start=1)` only shifts the counter to begin at 1; every item is still produced.",
+         "`zip(a, b)` yields pairs: the first items together, then the second items, and so on.",
+         "`zip` stops as soon as the shortest input runs out, and it does so without any error.",
+         "`zip(a, b, strict=True)` raises `ValueError` when the lengths differ, which is the safe choice "
+         "when they must match."],
+        example="""
+names = ["Asha", "Kabir", "Meena"]
+marks = [81, 67]
+for i, name in enumerate(names, start=1):
+    print(i, name)       # 1 Asha, 2 Kabir, 3 Meena
+for name, m in zip(names, marks):
+    print(name, m)       # Asha 81, Kabir 67
+pairs = list(zip("ab", [1, 2]))
+print(pairs)             # [('a', 1), ('b', 2)]
+""",
+        trap="`zip` silently drops the extra items of the longer input. If features and labels differ in "
+             "length you lose data without any error, unless you pass `strict=True`."),
+    "nested": lesson(
+        "A loop inside another loop handles tables, grids and every pairing of two lists. It is also the "
+        "quickest way to write slow code, so you should be able to count its passes.",
+        ["For every single pass of the outer loop, the inner loop starts again from the beginning and "
+         "runs all the way through.",
+         "The inner body runs (outer passes) x (inner passes) times: 3 outer and 4 inner give 12.",
+         "The inner loop may depend on the outer variable: with `for j in range(i)` the inner pass count "
+         "is 0, then 1, then 2, so you add the counts up.",
+         "Two nested loops over the same n items cost about n x n steps, so 10 times more data means "
+         "about 100 times more work.",
+         "A `break` in the inner loop ends only the inner loop; the outer loop carries on with its next item."],
+        example="""
+count = 0
+for size in ["S", "M"]:
+    for colour in ["red", "blue", "green"]:
+        count += 1
+        print(size, colour)   # S red, S blue, S green,
+print(count)                  # M red, M blue, M green; 6
+tri = 0
+for i in range(4):
+    for j in range(i):        # 0, 1, 2, 3 passes
+        tri += 1
+print(tri)                    # 6
+""",
+        trap="A `break` inside the inner loop does not stop the outer loop. To leave both, use a flag that "
+             "the outer loop checks, or put the loops in a function and `return`."),
+    "mutating": lesson(
+        "Adding or removing items from a collection while you loop over it gives wrong results or an "
+        "error. Knowing why lets you clean lists and dicts safely.",
+        ["A `for` loop over a list keeps an internal position that moves forward by one on every pass.",
+         "Removing an item shifts the later items one place left, so the item that slides into the current "
+         "slot is never visited.",
+         "Changing a value in place with `nums[i] = ...` is safe, because the length of the list stays the same.",
+         "The safe ways to filter are to build a new list, `[x for x in nums if keep(x)]`, or to loop over "
+         "a copy such as `nums[:]`.",
+         "Adding or deleting keys of a dict while looping over it raises `RuntimeError`; loop over "
+         "`list(d)` if you must delete."],
+        example="""
+temps = [31, -1, -2, 28]
+for t in temps:
+    if t < 0:
+        temps.remove(t)
+print(temps)                # [31, -2, 28]  -2 was skipped
+temps = [31, -1, -2, 28]
+kept = [t for t in temps if t >= 0]
+print(kept)                 # [31, 28]
+for i in range(len(kept)):
+    kept[i] += 1            # same length: safe
+print(kept)                 # [32, 29]
+""",
+        trap="Removing from a list inside a loop over that list raises no error; it silently skips the item "
+             "right after each removal, so some matches survive. Appending inside the loop is also risky: "
+             "the new items get visited too."),
+    "iterators": lesson(
+        "Some things can be looped many times and others only once. Telling an iterable from an iterator "
+        "explains why a second pass over your data sometimes comes back empty.",
+        ["An iterable is anything a `for` loop can go through, such as a list, string, dict or range; you "
+         "can loop over these again and again.",
+         "An iterator is the object that hands out the items one by one and remembers its position; "
+         "`iter(x)` makes one and `next(it)` takes the next item.",
+         "An iterator is single-use: once its items are taken it stays empty, and `next(it)` then raises "
+         "`StopIteration`.",
+         "`map`, `zip`, `filter`, generators and open files are iterators, so they give their items only once.",
+         "To use such data twice, store it once with `list(...)` and loop over that list."],
+        example="""
+nums = [1, 2, 3]
+it = iter(nums)
+print(next(it))          # 1
+print(list(it))          # [2, 3]  what is left
+print(list(it))          # []      used up
+doubled = map(lambda x: x * 2, nums)
+print(max(doubled))      # 6
+print(list(doubled))     # []      second pass is empty
+print(list(nums))        # [1, 2, 3]  a list can repeat
+""",
+        trap="Looping twice over a `map`, `zip` or generator gives nothing the second time, with no error, so "
+             "a second metric computed from it comes out as 0 or empty. Also, `next([1, 2])` is a "
+             "`TypeError`: a list is not an iterator."),
+    "generators": lesson(
+        "A generator produces values one at a time, only when asked. That lets you stream a huge file or "
+        "dataset without holding all of it in memory.",
+        ["A function that contains `yield` is a generator function; calling it runs none of its body and "
+         "just returns a generator object.",
+         "Each `next()` call, or each pass of a `for` loop, runs the body until the next `yield`, hands "
+         "that value out and pauses there.",
+         "`yield` pauses the function and keeps its local variables; `return`, or reaching the end, "
+         "finishes the generator.",
+         "A generator is an iterator, so it is single-use: after one full pass it is empty.",
+         "`(x * x for x in data)` with round brackets is a generator expression: it computes lazily, while "
+         "the square-bracket version builds the whole list at once."],
+        example="""
+def halves(n):
+    print("start")
+    while n > 1:
+        n = n // 2
+        yield n
+
+g = halves(20)         # prints nothing yet
+print(next(g))         # start, then 10
+print(list(g))         # [5, 2, 1]
+print(list(g))         # []
+print(sum(x * x for x in [1, 2, 3]))   # 14
+""",
+        trap="Calling a generator function does not run it. `halves(20)` alone prints nothing and computes "
+             "nothing; the body starts only when something asks for a value with `next()`, a `for` loop, "
+             "`list()` or `sum()`."),
+    "itertools": lesson(
+        "The `itertools` module in the standard library has ready-made building blocks for loops: joining, "
+        "slicing, counting and grouping, all lazy.",
+        ["`chain(a, b, ...)` yields every item of the first iterable, then the second, and so on, without "
+         "building a combined list.",
+         "`count(start, step)` counts up forever, so it must be cut off by a `break`, by `islice`, or by "
+         "`zip` with something finite.",
+         "`islice(it, n)` takes just the first n items from any iterable, even an endless one, where normal "
+         "`[:n]` slicing would not work.",
+         "`zip_longest(a, b, fillvalue=0)` carries on until the longest input ends and fills the gaps, "
+         "unlike `zip`, which stops at the shortest.",
+         "`groupby` groups only neighbouring items with equal keys, so sort the data by that key first."],
+        example="""
+from itertools import chain, count, islice
+from itertools import zip_longest, groupby
+print(list(chain([1, 2], "ab")))      # [1, 2, 'a', 'b']
+print(list(islice(count(5, 10), 3)))  # [5, 15, 25]
+print(list(zip_longest("xy", [7])))
+# [('x', 7), ('y', None)]
+print([k for k, g in groupby("aabba")])  # ['a', 'b', 'a']
+""",
+        trap="`groupby` on unsorted data does not collect all equal keys together. It starts a new group every "
+             "time the key changes, so the same key can show up in several groups."),
+    "scope-perf": lesson(
+        "Two things surprise people about Python loops: the loop variable is still there after the loop, "
+        "and a plain loop over numbers is slow. Both matter in notebooks and data work.",
+        ["A loop does not create its own scope: after `for i in range(3):` finishes, `i` still exists and "
+         "holds the last value, 2.",
+         "If the loop ran zero times, the variable was never assigned, so using it afterwards raises "
+         "`NameError` (unless it existed before).",
+         "Every pass of a Python loop goes through the interpreter, so looping over numbers is often 10 to "
+         "100 times slower than one NumPy operation on the whole array.",
+         "Built-ins such as `sum`, `max` and `\"\".join(parts)` do their looping in C, so they are faster "
+         "and shorter than a hand-written loop.",
+         "Building a long string with `s += part` in a loop can copy the growing string many times; "
+         "collect the parts in a list and join once."],
+        example="""
+import numpy as np
+for i in range(3):
+    pass
+print(i)                     # 2
+try:
+    for item in []:
+        pass
+    print(item)
+except NameError:
+    print("item not defined")    # item not defined
+a = np.arange(1, 5)
+print(int((a * a).sum()))    # 30, no Python loop
+""",
+        trap="The loop variable is not cleaned up when the loop ends. In a notebook, a leftover `i` or `row` "
+             "from an earlier loop can be picked up by later code by mistake and give a wrong result "
+             "with no error."),
+    "ml-loops": lesson(
+        "Training a model is two nested loops: an outer loop over epochs and an inner loop over batches. "
+        "Reading and writing that pattern is the base of every training script.",
+        ["An epoch is one complete pass over the training data, so 5 epochs means every example is used 5 times.",
+         "A batch is a small group of examples, say 32, that goes through the model together before the "
+         "weights are updated once.",
+         "`for i in range(0, n, size):` with `data[i:i + size]` cuts the data into batches; a slice that "
+         "runs past the end just returns what is left.",
+         "With N examples and batch size B there are ceil(N / B) batches, and the last one is smaller "
+         "when B does not divide N.",
+         "`itertools.batched(data, size)` (Python 3.12+) does the same cutting, and PyTorch's `DataLoader` "
+         "keeps the small last batch unless `drop_last=True`."],
+        example="""
+import math
+data = list(range(7))            # 7 examples
+size = 3
+for epoch in range(2):           # 2 epochs
+    for i in range(0, len(data), size):
+        batch = data[i:i + size]
+        print(epoch, batch)
+# 0 [0, 1, 2]   0 [3, 4, 5]   0 [6]
+# 1 [0, 1, 2]   1 [3, 4, 5]   1 [6]
+print(math.ceil(7 / 3))          # 3 batches per epoch
+""",
+        trap="Counting batches as `N // B` forgets the smaller last batch: 7 examples with batch size 3 make "
+             "3 batches, not 2. Code that assumes every batch has exactly B items breaks on that last one."),
+}
+
 QUESTIONS = [
     # ---------------- Level 1: amateur ----------------
     out('for letter in "cat":\n    print(letter)',
@@ -26,12 +358,18 @@ QUESTIONS = [
         "Looping over a string gives one character per iteration, and print puts each on its own line.",
         topic="for-basics", level=1),
     mcq("In `for item in basket:`, what is `item`?",
-        ["A name that holds the current element on each pass", "The index of the element", "The whole list", "A keyword Python reserves"], 0,
+        ["The current element of the basket",
+         "The index of the current element",
+         "A copy of the whole basket",
+         "A keyword reserved by Python"], 0,
         "It changes every time round the loop.",
         "The loop variable is just a name. On each pass Python binds it to the next element of basket.",
         analogy="Like `for (const item of basket)` in JavaScript.", topic="for-basics", level=1),
     mcq("How does Python know which lines are inside the loop body?",
-        ["By indentation (the lines indented under the for line)", "By curly braces { }", "By a matching `end` keyword", "Everything until the next blank line"], 0,
+        ["By the indentation under the `for` line",
+         "By the curly braces around the body",
+         "By the keyword `end` after the body",
+         "By the next blank line after the `for`"], 0,
         "Python has no braces for blocks.",
         "The body is every line indented under `for ...:`. The first line back at the outer indentation is after the loop.",
         topic="for-basics", level=1),
@@ -55,11 +393,11 @@ QUESTIONS = [
          "range(4) gives 0, 1, 2, 3: four numbers, starting at 0.",
          topic="range", level=1),
     mcq("What is the key difference between `for` and `while`?",
-        ["for walks through a collection; while repeats as long as a condition is True",
-         "while is faster than for",
-         "for can only loop over numbers",
-         "while can only run once"], 0,
-        "One is driven by items, the other by a yes/no test.",
+        ["for goes through items; while repeats on a condition",
+         "for repeats on a condition; while goes through items",
+         "for runs at least once; while may not run at all",
+         "for goes through numbers; while goes through strings"], 0,
+        "What do you write after each of the two keywords?",
         "Use for when you have things to go through; use while when you repeat until some condition changes.",
         topic="while", level=1),
     out('count = 0\nwhile count < 3:\n    count += 1\nprint(count)',
@@ -77,11 +415,11 @@ QUESTIONS = [
         "When i is 2, continue jumps straight to the next pass, so 2 is never printed. The loop carries on.",
         topic="break-continue", level=1),
     mcq("What does `break` do inside a loop?",
-        ["Stops the loop immediately and moves on to the code after it",
-         "Skips to the next iteration",
-         "Pauses the loop until you press a key",
-         "Restarts the loop from the beginning"], 0,
-        "Think of an emergency exit.",
+        ["Ends the loop and goes on to the code after it",
+         "Ends this pass and goes on to the next item",
+         "Pauses the loop until the program resumes it",
+         "Restarts the whole loop from its first item"], 0,
+        "What do you want to happen once a search has found its item?",
         "break leaves the loop entirely. continue is the one that skips to the next iteration.",
         topic="break-continue", level=1),
     out('for i, c in enumerate("hi", start=1):\n    print(i, c)',
@@ -212,8 +550,11 @@ QUESTIONS = [
         "countdown is a generator function. list() keeps asking for values: 3, 2, 1, then the function ends.",
         topic="generators", level=2),
     mcq("What does calling a function that contains `yield` return?",
-        ["A generator object; the body hasn't run yet", "The first yielded value", "A list of all yielded values", "None"], 0,
-        "Nothing inside runs until you ask for a value.",
+        ["A generator object, before any of the body runs",
+         "The first yielded value, after running up to it",
+         "A list of all the values that the body yields",
+         "None, because the body has no return statement"], 0,
+        "Picture a print on the first line of the body: when would it show?",
         "Calling a generator function only creates a generator. Code runs when next() (or a for loop) asks for a value.",
         topic="generators", level=2),
     out('from itertools import chain\nprint(list(chain([1, 2], (3,), "ab")))',
@@ -252,10 +593,10 @@ QUESTIONS = [
         "range is iterable but not an iterator, so it has no __next__. next(iter(range(3))) would give 0.",
         topic="iterators", level=3),
     mcq("`x = 0.0` then `while x != 1.0: x += 0.1`. What happens?",
-        ["It loops forever, because 0.1 added ten times is not exactly 1.0",
-         "It stops after 10 passes",
-         "It stops after 11 passes",
-         "It raises FloatingPointError"], 0,
+        ["It loops forever, as x is never exactly 1.0",
+         "It stops after 10 passes, as x reaches 1.0",
+         "It stops after 11 passes, as x goes past 1.0",
+         "It raises an error, as != needs two ints"], 0,
         "Try 0.1 + 0.2 == 0.3 in your head.",
         "Floats can't represent 0.1 exactly; after ten additions x is 0.9999999999999999, then jumps past 1.0. Use `while x < 1.0` or loop over a count.",
         topic="while", level=3),
@@ -270,12 +611,12 @@ QUESTIONS = [
         "break only exits the inner loop. The outer loop carries on, so each i prints only j = 0.",
         topic="break-continue", level=3),
     mcq("You need to stop BOTH loops as soon as a target is found in a 2D grid. Which approach is cleanest?",
-        ["Put the loops in a function and `return` when found",
-         "Use `break` twice on the same line",
+        ["Put the loops in a function and `return`",
+         "Write `break` twice on the same line",
          "Use `continue` in the inner loop",
-         "Raise and catch a KeyboardInterrupt"], 0,
+         "Set both loop variables to None"], 0,
         "Python has no labelled break like Java's `break outer;`.",
-        "return exits every loop in the function at once. A found-flag checked by the outer loop also works but is noisier.",
+        "return exits every loop in the function at once. A found-flag checked by the outer loop also works but is noisier. The first of two breaks already leaves the inner loop, so the second never runs, and changing a loop variable doesn't stop a for loop.",
         analogy="Java's labelled `break outer;` does not exist in Python.",
         topic="nested", level=3),
     out('for i in range(3):\n    for j in range(3):\n        if i * j == 2:\n            break\n    else:\n        continue\n    break\nprint(i, j)',
@@ -329,10 +670,10 @@ QUESTIONS = [
         "gen() only builds the generator. next(g) runs up to the first yield. \"end\" isn't printed because nobody asked for a second value.",
         topic="generators", level=3),
     mcq("You need the sum of squares of 100 million numbers. Why prefer `sum(x*x for x in range(N))` over `sum([x*x for x in range(N)])`?",
-        ["The generator version keeps one value in memory at a time instead of a 100-million-element list",
-         "The generator version is always several times faster",
-         "The list version gives a different answer",
-         "sum() can't take a list"], 0,
+        ["It keeps one value in memory at a time",
+         "It splits the work across the CPU cores",
+         "It runs the squaring in compiled C code",
+         "It gives a more accurate total for ints"], 0,
         "Think about what has to exist in RAM at once.",
         "The list version builds the whole list first (gigabytes). The generator streams values with O(1) memory.",
         analogy="Streaming a video vs downloading the whole file first.",
@@ -348,15 +689,18 @@ QUESTIONS = [
         "2 choices ^ 3 positions = 8 combinations. accumulate gives running sums 1, 3, 6, 10.",
         topic="itertools", level=3),
     mcq("You have two NumPy arrays `a` and `b` of 10 million floats. Which is fastest to get the element-wise sum?",
-        ["a + b", "[x + y for x, y in zip(a, b)]", "a for-loop that appends x + y to a list", "map(lambda p: p[0] + p[1], zip(a, b))"], 0,
+        ["a + b on the whole arrays",
+         "a comprehension over zip(a, b)",
+         "a for loop that appends x + y",
+         "map() with a lambda, then list()"], 0,
         "Which one never runs Python code per element?",
         "a + b runs one C loop over contiguous memory. The others execute interpreter code 10 million times, roughly 50-100x slower.",
         topic="scope-perf", level=3),
     mcq("Building a long string inside a loop, which is the recommended pattern?",
-        ["Collect pieces in a list and call ''.join(pieces) once",
-         "s += piece on every pass",
-         "s = s + piece on every pass, because it's clearer than +=",
-         "Use print with end='' to build the string"], 0,
+        ["Collect the pieces in a list, then ''.join them",
+         "Add each piece to the end with s += piece",
+         "Add each piece to the front, then reverse s",
+         "Add each piece with s = s + piece instead of +="], 0,
         "Strings are immutable.",
         "Each s += piece may create a new string and copy the old one, which can be O(n^2) overall. join builds it once.",
         analogy="Like StringBuilder in Java vs String concatenation in a loop.",
@@ -364,11 +708,11 @@ QUESTIONS = [
 
     # ---------------- Level 4: expert ----------------
     mcq("Which code is what `for x in obj: body` actually does?",
-        ["it = iter(obj); then loop: try x = next(it) except StopIteration: break; body",
-         "i = 0; while i < len(obj): x = obj[i]; body; i += 1",
-         "x = obj.__next__() repeatedly until it returns None",
-         "Python copies obj to a list, then indexes it"], 0,
-        "The for loop relies on two built-ins and one exception.",
+        ["it = iter(obj); x = next(it) each pass, until StopIteration",
+         "it = list(obj); x = it.pop() each pass, until it is empty",
+         "n = len(obj); x = obj[i] each pass, until i reaches n",
+         "it = iter(obj); x = next(it) each pass, until x is None"], 0,
+        "How can a for loop read a file, which has no len() and no [i]?",
         "for calls iter(obj) once, then next() each pass, and stops on StopIteration. That's why any object with __iter__ works, even ones with no len().",
         diagram="""
  it = iter(obj)
@@ -414,10 +758,10 @@ QUESTIONS = [
         "Modern Python also tracks key changes: it raises 'dictionary keys changed during iteration' even though the size stayed the same.",
         topic="mutating", level=4),
     mcq("Why does `for x in lst: lst.remove(x)` silently skip items, while doing the same to a dict raises an error?",
-        ["The list iterator just holds an integer index and checks it against the current length; the dict iterator checks a size/version stamp on each step",
-         "Lists are immutable during iteration but dicts aren't",
-         "list.remove makes a copy of the list",
-         "Dicts are unordered so Python can't continue"], 0,
+        ["The list iterator keeps only an index; the dict one checks the size",
+         "The list iterator works on a copy; the dict one uses the original",
+         "The list iterator reads one item ahead; the dict one never does",
+         "The list iterator starts over; the dict one has no order to follow"], 0,
         "What state does each iterator keep?",
         "A list iterator only knows 'next index = i'; it can't tell the list shifted. The dict iterator records the size it started with and raises if it changes.",
         topic="mutating", level=4),
@@ -427,12 +771,12 @@ QUESTIONS = [
         "Each pass does a[0] = next value, so a[0] ends at 3. The for target is a general assignment target (names, subscripts, attributes, tuples).",
         topic="for-basics", level=4),
     mcq("Why is a pure-Python `for` loop summing 10 million floats much slower than `np.sum` on an array?",
-        ["Each Python iteration dispatches bytecode, does dynamic type checks and works on boxed float objects; np.sum runs one compiled loop over raw contiguous doubles",
-         "Python loops are interpreted only on Windows",
-         "NumPy uses the GPU by default",
-         "The for loop copies the list on every iteration"], 0,
+        ["Each pass runs bytecode on float objects; np.sum runs one C loop",
+         "Each pass copies the whole list; np.sum works on the original data",
+         "Each pass waits for a lock; np.sum spreads the work over many cores",
+         "Each pass stays on the CPU; np.sum moves the data to the GPU"], 0,
         "Think about what one `total += x` costs in CPython.",
-        "Every += looks up types, allocates a new float object and adjusts reference counts. NumPy pays that cost once and runs tight C (often SIMD) over the buffer.",
+        "Every += dispatches bytecode, looks up types, allocates a new float object and adjusts reference counts. NumPy checks the type once and runs tight C (often SIMD) over one contiguous buffer of raw doubles.",
         topic="scope-perf", level=4),
     tf("Replacing a Python loop with NumPy always makes it faster, even for a 5-element array called once.", False,
        "NumPy calls have a fixed setup cost.",
@@ -445,11 +789,11 @@ QUESTIONS = [
 QUESTIONS += [
     # ---------------- Level 1: amateur ----------------
     mcq("In machine learning, what does one 'epoch' mean?",
-        ["One full pass of the training loop over the whole training set",
-         "One batch of samples",
-         "One update of a single weight",
-         "One prediction on one sample"], 0,
-        "Think 'how many times did the model see every example?'.",
+        ["One full pass over the whole training set",
+         "One pass over a single batch of samples",
+         "One update of all of the model's weights",
+         "One prediction for each sample in the test set"], 0,
+        "The outer loop of a training script usually counts these.",
         "An epoch is one complete pass over the training data. Training for 10 epochs means the outer loop runs 10 times, and each pass loops over all batches.",
         analogy="Like re-reading a whole textbook once: each re-read is an epoch, each chapter is a batch.",
         topic="ml-loops", level=1),
@@ -484,9 +828,12 @@ QUESTIONS += [
         topic="while",
         level=1),
     mcq("Which keyword skips the rest of the current pass and jumps to the next one?",
-        ["continue", "break", "pass", "return"], 0,
-        "The loop keeps going; only this pass is cut short.",
-        "continue jumps to the next iteration. break leaves the loop, pass does nothing at all, and return leaves the whole function.",
+        ["continue",
+         "break",
+         "finally",
+         "return"], 0,
+        "What does each one do to the passes that are left?",
+        "continue jumps to the next iteration. break leaves the loop, return leaves the whole function, and finally belongs to a try statement. pass is different again: it does nothing at all.",
         topic="break-continue", level=1),
     out('for a in "xy":\n    for b in "12":\n        print(a + b)',
         ["x1\nx2\ny1\ny2", "x1\ny2", "x1\ny1\nx2\ny2", "xy12"], 0,
@@ -504,7 +851,10 @@ QUESTIONS += [
 
     # ---------------- Level 2: intermediate ----------------
     mcq('This prints 0, 1 and 2, even though the body sets i = 10. Why?',
-        ['Each pass rebinds i to the next value from the range iterator, so the assignment is thrown away', 'Assignments inside a loop body are ignored by Python', 'range keeps its own copy of i and restores it', 'i is read-only inside a for loop'], 0,
+        ["Each pass takes a new value from range, not from i + 1",
+         "Python ignores assignments made inside a loop body",
+         "The name i is read-only while the for loop is running",
+         "range notices the change and puts the old value back"], 0,
         "Where does the next value of i come from?",
         "Each pass takes the next value from range, not from i + 1. Setting i = 10 is thrown away. This differs from a C/Java `for (i = 0; ...; i++)` loop, where changing i changes the loop.",
         code='for i in range(3):\n    print(i)\n    i = 10',
@@ -538,10 +888,10 @@ QUESTIONS += [
 """,
         topic="ml-loops", level=2),
     mcq("You have 1000 training samples and a batch size of 64. How many batches make one epoch?",
-        ["16 batches: 15 full ones and a last batch of 40",
-         "15 batches of 64; the rest is always thrown away",
-         "16 batches of exactly 64",
-         "15.625 batches"], 0,
+        ["16: 15 full batches and one of 40",
+         "16: every batch has exactly 64",
+         "15: full batches with none left over",
+         "17: 16 full batches and one of 40"], 0,
         "1000 / 64 = 15.6..., and you can't have a fraction of a batch.",
         "15 * 64 = 960, leaving 40 samples for a 16th, smaller batch. Loaders like PyTorch's DataLoader keep it by default; drop_last=True throws it away.",
         diagram="""
@@ -612,11 +962,11 @@ QUESTIONS += [
         "Assigning nums[i] changes the list itself, and it doesn't change the list's length, so it's safe. (A comprehension that builds a new list is usually cleaner.)",
         topic="mutating", level=2),
     mcq("What does `while items:` test, when items is a list?",
-        ["Whether the list still has at least one element",
-         "Whether the variable items exists",
-         "Whether every element is truthy",
-         "Whether the list was changed since the last pass"], 0,
-        "Empty containers are falsy.",
+        ["Whether the list has at least one element",
+         "Whether the name items has been defined",
+         "Whether every element of the list is truthy",
+         "Whether the list changed in the last pass"], 0,
+        "What does bool() give for a list?",
         "An empty list is False and a non-empty list is True, so `while items:` is the idiom for 'keep going until the work queue is empty'.",
         analogy='A worker draining a job queue: keep pulling jobs until the queue is empty.',
         topic="while", level=2),
@@ -639,10 +989,10 @@ QUESTIONS += [
         "Starred unpacking also works in loop targets. rest is always a list, and it's empty when there's nothing left.",
         topic="for-basics", level=3),
     mcq("Why do code reviewers flag `for i in range(len(items)): print(items[i])`?",
-        ["It does manual indexing when `for x in items` (or enumerate) says the same thing more clearly and also works on iterables that can't be indexed",
-         "It skips the last element",
-         "It is a SyntaxError in Python 3",
-         "It makes the loop O(n^2)"], 0,
+        ["Direct iteration is clearer and doesn't need an index",
+         "Direct iteration is safer, as this skips the last item",
+         "Direct iteration is required, as this is a SyntaxError",
+         "Direct iteration is O(n), while this loop is O(n^2)"], 0,
         "It works, so the complaint is about style and generality.",
         "Direct iteration is shorter, has no off-by-one risk, and works on sets, generators and files, which have no [i]. Use enumerate when you really need the index.",
         topic="for-basics", level=3),
@@ -675,8 +1025,11 @@ QUESTIONS += [
  > 1e-3?  yes   yes   yes        yes      no -> stop
 """),
     mcq("Why does 'cleanup 1' print even though continue ran?",
-        ['finally always runs when control leaves the try block, including through continue', 'continue is ignored inside a try block', 'continue only takes effect after the next print', 'Python runs the finally block twice for every pass'], 0,
-        "Does continue skip a finally block?",
+        ["finally runs however control leaves the try block",
+         "finally runs before the body of the try block",
+         "continue is ignored when it's inside a try block",
+         "continue takes effect after the next print call"], 0,
+        "Would you still expect the cleanup if `continue` were a `return`?",
         "finally always runs, even when continue (or break, or return) leaves the try. That's why cleanup such as closing files or freeing GPU memory belongs in finally or a with block.",
         code='for i in range(3):\n    try:\n        if i == 1:\n            continue\n        print("body", i)\n    finally:\n        print("cleanup", i)',
         topic="break-continue",
@@ -733,9 +1086,12 @@ QUESTIONS += [
         "The inner break exits the row loop; the outer loop checks the flag and breaks too. Wrapping the search in a function and using return is usually cleaner.",
         topic="nested", level=3),
     mcq("You compare every pair of 10,000 sentence embeddings with two nested Python loops (all ordered pairs). About how many similarity computations is that?",
-        ["100 million: n x n grows quadratically", "20,000", "10,000", "About 1 million"], 0,
+        ["About 100 million",
+         "About 50 million",
+         "About 1 million",
+         "About 20,000"], 0,
         "Each of the n outer items meets all n inner items.",
-        "10,000 x 10,000 = 10^8. At roughly 1 microsecond each in pure Python that's minutes; one matrix multiply (E @ E.T) in NumPy does it in well under a second.",
+        "10,000 x 10,000 = 10^8: n x n grows quadratically. (Unordered pairs would be about half of that.) At roughly 1 microsecond each in pure Python that's minutes; one matrix multiply (E @ E.T) in NumPy does it in well under a second.",
         diagram="""
  outer: n items
    inner: n items each
@@ -748,9 +1104,12 @@ QUESTIONS += [
         "j = 1 is always skipped. When i is 1, break fires at j = 0 and leaves only the inner loop, so nothing prints for i = 1 and the outer loop goes on to i = 2.",
         topic="break-continue", level=3),
     mcq('Why does this loop also visit the 11 and 12 it appends?',
-        ["The list iterator re-checks the list's current length on every step, so items added at the end are reached", 'A for loop copies the list and re-reads it at the end', 'append restarts the loop from the beginning', 'Python detects the change and runs the loop a second time'], 0,
-        "The list iterator checks the CURRENT length on every step.",
-        "Items appended during the loop are visited too (11 and 12 are checked but not re-appended). With a condition that's always true, this would loop forever.",
+        ["The iterator checks the list's current length on each step",
+         "The loop makes a copy of the list, then reads the copy too",
+         "The append call sends the loop back to the first item",
+         "The loop is run a second time if the list has changed"], 0,
+        "When does the iterator decide that it has reached the end?",
+        "A list iterator compares its next index with the length the list has right now, so items appended during the loop are visited too (11 and 12 are checked but not re-appended). With a condition that's always true, this would loop forever.",
         code='nums = [1, 2, 3]\nfor n in nums:\n    if n < 3:\n        nums.append(n + 10)\nprint(nums)',
         topic="mutating",
         level=3,
@@ -765,8 +1124,11 @@ QUESTIONS += [
         "Like dicts, sets raise RuntimeError: Set changed size during iteration. Loop over a copy (list(s)) or collect the new items and add them afterwards.",
         topic="mutating", level=3),
     mcq('Why is deleting while walking the indexes backwards safe here?',
-        ['Each deletion only shifts items at higher indexes, which have already been visited', 'reversed() makes a copy of the list', "del doesn't change the list's length until the loop ends", 'Python pauses the iteration during del'], 0,
-        "Deleting at the back doesn't move anything you have yet to visit.",
+        ["Each deletion moves only items already visited",
+         "Each deletion is held back until the loop ends",
+         "reversed() walks over its own copy of the list",
+         "del moves the loop's index along with the items"], 0,
+        "Which items change position when you delete index 2?",
         "Walking the indexes backwards means each deletion only shifts items you've already checked. It's the in-place alternative when you can't build a new list.",
         code='nums = [1, 2, 2, 3]\nfor i in reversed(range(len(nums))):\n    if nums[i] == 2:\n        del nums[i]\nprint(nums)',
         topic="mutating",
@@ -796,16 +1158,22 @@ QUESTIONS += [
        "A file object is its own iterator and remembers its read position. After one full pass it's at the end of the file, so the next loop is empty.",
        topic="iterators", level=3),
     mcq('This prints `[1, 2] [] [1, 2]`. Why is the last list full again?',
-        ['gen() was called again, which creates a brand-new generator with its own state', 'list() resets a generator before reading it', 'Generators reset themselves after they are printed', 'The second list(g) failed silently and was skipped'], 0,
-        "Each call of gen() makes a new generator.",
+        ["gen() was called again, giving a new generator",
+         "list() rewinds a generator before reading it",
+         "g starts again after it has been read to its end",
+         "print() resets every generator that it is given"], 0,
+        "How many generator objects does this code create?",
         "One generator object is single-use, but calling the function again gives a fresh one. That's why a data loader re-creates its iterator every epoch.",
         code='def gen():\n    yield 1\n    yield 2\n\ng = gen()\nprint(list(g), list(g), list(gen()))',
         topic="generators",
         level=3),
     mcq('In what order do the prints happen, and why?',
-        ['Item by item (read 1, double 1, got 2, then the same for 2), because each next() pulls one value through the whole chain', 'All reads first, then all doubles, then all gots, because each generator finishes before the next starts', 'All gots first, because the loop body runs before the generators', 'read and double run at the same time in separate threads'], 0,
-        "Generators pass items along one at a time.",
-        "Each item flows through the whole pipeline before the next one is read, so only one item is in memory at a time. That's how streaming data pipelines handle files bigger than RAM.",
+        ["read 1, double 1, got 2, then the same for 2: one item at a time",
+         "read 1, read 2, then both doubles, then both gots: stage by stage",
+         "got 2, got 4, then both doubles, then both reads: last stage first",
+         "read 1, read 2, then double and got in turns: read() runs ahead"], 0,
+        "What has to run before the for loop can get its first y?",
+        "Each next() pulls one value through the whole chain, so each item flows through the pipeline before the next one is read, and only one item is in memory at a time. That's how streaming data pipelines handle files bigger than RAM.",
         code='def read():\n    for x in [1, 2]:\n        print("read", x)\n        yield x\n\ndef double(xs):\n    for x in xs:\n        print("double", x)\n        yield x * 2\n\nfor y in double(read()):\n    print("got", y)',
         diagram="""
  read() --1--> double() --2--> loop body
@@ -854,16 +1222,19 @@ QUESTIONS += [
 """,
         topic="itertools", level=3),
     mcq("Why is `sum(nums)` faster than `total = 0` then `for x in nums: total += x`?",
-        ["sum loops in C, so it skips per-item bytecode dispatch and name lookups",
-         "sum uses multiple CPU cores",
-         "sum sorts the list first",
-         "The for loop copies the list"], 0,
+        ["sum runs its loop in C, not in bytecode",
+         "sum spreads its loop over all CPU cores",
+         "sum sorts the numbers before adding them",
+         "sum adds the numbers in pairs, not in turn"], 0,
         "Where does the loop body run in each case?",
-        "Built-ins like sum, min, max, any and sorted run their loop inside the interpreter's C code. Same algorithm, much less overhead per item, often 3-10x faster.",
+        "Built-ins like sum, min, max, any and sorted run their loop inside the interpreter's C code, so they skip the bytecode and name lookups for each item. Same algorithm, much less overhead per item, often 3-10x faster.",
         analogy='Like running one SQL SUM() in the database instead of fetching rows and adding them in app code.',
         topic="scope-perf", level=3),
     mcq('With patience = 3, at which epoch does this loop stop, and what does it miss?',
-        ['It stops at epoch 4 and never sees the better loss of 0.6 at epoch 5', 'It stops at epoch 5, after reaching 0.6', 'It stops at epoch 2, the first time the loss goes up', 'It never stops early, because the loss keeps changing'], 0,
+        ["It stops at epoch 4 and misses the 0.6",
+         "It stops at epoch 5 and misses nothing",
+         "It stops at epoch 2 and misses the 0.71",
+         "It stops at epoch 3 and misses the 0.73"], 0,
         "Count how many epochs in a row fail to beat the best.",
         "This is early stopping with patience = 3: epochs 2, 3 and 4 don't improve on 0.7, so the loop breaks at epoch 4 and never sees the 0.6. The patience value decides how much you might miss.",
         code='losses = [0.9, 0.7, 0.72, 0.71, 0.73, 0.6]\nbest = float("inf")\nbad = 0\nfor epoch, loss in enumerate(losses):\n    if loss < best:\n        best, bad = loss, 0\n    else:\n        bad += 1\n        if bad == 3:\n            break\nprint(epoch, best)',
@@ -884,7 +1255,10 @@ QUESTIONS += [
         level=3,
         analogy='Like a metrics dashboard keeping a live average without storing every request.'),
     mcq('What does seeding rng once, before the epoch loop, give you?',
-        ['A different order each epoch, but the same sequence of orders every time the script runs', 'Exactly the same order in every epoch', 'A random order that can never be reproduced', 'Sorted data at the start of each epoch'], 0,
+        ["New orders each epoch, but the same in every run",
+         "New orders each epoch, and different in every run",
+         "One order for all epochs, the same in every run",
+         "One order for all epochs, but different in every run"], 0,
         "One seeded generator, called once per epoch.",
         "Each epoch gets a new order, but the seed makes the whole sequence reproducible from run to run. shuffle works in place and never loses items.",
         code='import random\nrng = random.Random(0)\ndata = [1, 2, 3, 4]\norders = []\nfor epoch in range(2):\n    rng.shuffle(data)\n    orders.append(tuple(data))\nprint(orders[0] == orders[1], sorted(data))',
@@ -894,9 +1268,12 @@ QUESTIONS += [
 
     # ---------------- Level 4: expert ----------------
     mcq('Why is the second list(c) empty?',
-        ['__iter__ returns self, so both list() calls use one iterator whose state is already exhausted', 'list() deletes the items it reads', 'StopIteration is raised once and then cached on the class', "Countdown has no __len__, so list() can't size it"], 0,
-        "__iter__ returns the object itself, and its state is never reset.",
-        "An object that is its own iterator is single-use, like a generator. To be re-iterable, __iter__ must return a NEW iterator each time.",
+        ["Both calls share one iterator, which is used up",
+         "The first call deletes each item once it is read",
+         "The first StopIteration is stored on the class",
+         "The class has no __len__, so list() gives up"], 0,
+        "What is self.n when the first list(c) has finished?",
+        "__iter__ returns self, and nothing sets self.n back, so the second call starts where the first one ended. An object that is its own iterator is single-use, like a generator. To be re-iterable, __iter__ must return a NEW iterator each time.",
         code='class Countdown:\n    def __init__(self, n):\n        self.n = n\n    def __iter__(self):\n        return self\n    def __next__(self):\n        if self.n == 0:\n            raise StopIteration\n        self.n -= 1\n        return self.n + 1\nc = Countdown(2)\nprint(list(c), list(c))',
         topic="iterators",
         level=4,
@@ -916,7 +1293,10 @@ QUESTIONS += [
 """,
         topic="iterators", level=4),
     mcq('This prints `[(1, 10)] [3]`. Where did the 2 go?',
-        ['zip pulled 2 from it, then found [10] exhausted and stopped, so the 2 was thrown away', 'zip skips every second item of an iterator', 'list(it) always skips the first remaining item', '2 was paired with None and then filtered out'], 0,
+        ["zip took 2 from it, then found [10] was used up",
+         "zip skips an item each time it starts a round",
+         "zip paired 2 with None, then dropped that pair",
+         "list(it) starts one item after the one it is on"], 0,
         "In each round, zip asks its arguments for items from left to right.",
         "Round 2: zip takes 2 from it, then finds [10] exhausted and stops, so 2 is lost. Put the shorter or re-iterable argument first, or use islice when you plan to keep reading.",
         code='it = iter([1, 2, 3])\nprint(list(zip(it, [10])), list(it))',
@@ -945,7 +1325,10 @@ QUESTIONS += [
         "There's no yield waiting for a value yet, so Python raises TypeError: can't send non-None value to a just-started generator. Prime it with next(g) or send(None).",
         topic="generators", level=4),
     mcq("Why does 'cleanup' print before 'after'?",
-        ['break drops the last reference to the paused generator; CPython closes it at once, which runs its finally block', 'break always runs every finally block in the program', 'print buffers its output and replays it in reverse', 'The generator runs to completion when the loop breaks'], 0,
+        ["break drops the generator, and CPython closes it at once",
+         "break runs every finally block that the program has open",
+         "break lets the generator run on to its end beforehand",
+         "print holds 'after' back until the loop has cleaned up"], 0,
         "What happens to a paused generator that nobody references any more?",
         "After break, the generator is garbage-collected right away in CPython. That calls close(), which raises GeneratorExit at the paused yield and runs the finally. Other Python implementations may run it later, so use a with block for important cleanup.",
         code='def gen():\n    try:\n        yield 1\n        yield 2\n    finally:\n        print("cleanup")\n\nfor x in gen():\n    print(x)\n    break\nprint("after")',
@@ -959,10 +1342,10 @@ QUESTIONS += [
         level=4,
         analogy='Like SQL CROSS JOIN: every row of one table with every row of the other.'),
     mcq("`a, b = itertools.tee(stream, 2)` gives two independent iterators. What's the catch?",
-        ["If one copy runs far ahead, tee stores every item the other copy hasn't read yet, and you must stop using the original stream",
-         "Both copies share one cursor, so reading a also advances b",
-         "tee loads the whole stream into memory up front",
-         "tee only works on lists"], 0,
+        ["tee stores each item until both copies have read it",
+         "tee reads the whole stream into memory at the start",
+         "tee shares one cursor, so reading a also moves b",
+         "tee accepts lists, but not files or generators"], 0,
         "Where do items live between the two readers?",
         "tee buffers the gap between the fastest and slowest reader, so it can grow to O(n) memory. Reading the original stream directly skips items for both copies. If one copy will read everything first, list() is simpler.",
         analogy="Like two consumers of one message queue: the broker must keep every message the slower one hasn't read.",
@@ -978,8 +1361,11 @@ QUESTIONS += [
         "The walrus reads and tests in one line. Comparing against None keeps the empty string; `while (line := next(it, None)):` would stop at '' and silently drop 'b'.",
         topic="while", level=4),
     mcq('Why is 1 printed twice?',
-        ['insert(0, 0) shifts the 1 into index 1, which is the next index the list iterator reads', 'insert restarts the loop from the beginning', 'print is called twice per pass', 'The iterator keeps a cached copy of the old list'], 0,
-        "The iterator only remembers 'next index = 1'.",
+        ["The insert moves 1 to index 1, which is read next",
+         "The insert sends the loop back to the first item",
+         "The insert makes print run twice in the same pass",
+         "The insert changes a copy, which is read afterwards"], 0,
+        "What does the list look like just before the second pass?",
         "Inserting at the front pushes the 1 you just saw into index 1, so the loop visits it again. A list iterator can't notice inserts, so it repeats or skips items without any error.",
         code='nums = [1, 2, 3]\nfor n in nums:\n    print(n)\n    if len(nums) < 4:\n        nums.insert(0, 0)',
         diagram="""
@@ -990,7 +1376,10 @@ QUESTIONS += [
         topic="mutating",
         level=4),
     mcq('When does strict=True raise in this code?',
-        ["Only after the first two pairs have been produced, when 'ab' runs out", 'As soon as zip() is called, before any pair is produced', 'Never, because the try block swallows it before it happens', 'On the very first pair'], 0,
+        ["After two pairs, when 'ab' runs out",
+         "When zip() is called, before any pair",
+         "On the first pair, as it sees both lengths",
+         "After three pairs, when the list runs out"], 0,
         "zip is lazy. When can it find out the lengths differ?",
         "strict=True can only detect the mismatch when one input runs out, so the earlier pairs have already been processed. If those had side effects (writes, updates), they've happened.",
         code='pairs = zip([1, 2, 3], "ab", strict=True)\nout = []\ntry:\n    for p in pairs:\n        out.append(p)\nexcept ValueError:\n    print("error after", out)',
@@ -1003,25 +1392,28 @@ QUESTIONS += [
         "range handles huge bounds lazily, so r[-1] works. But len() has to return a machine-sized integer (sys.maxsize), so it raises OverflowError for 10**20 items.",
         topic="range", level=4),
     mcq("In a PyTorch loop, why write `running += loss.item()` instead of `running += loss`?",
-        ["loss is a tensor attached to the autograd graph; adding tensors keeps every batch's graph alive, so memory grows each step. .item() gives a plain Python float",
-         "loss.item() makes the backward pass faster",
-         "Adding tensors to a float raises TypeError",
-         "item() moves the loss to the GPU"], 0,
-        "What does a tensor that requires grad carry with it?",
-        "Summing graph-attached tensors chains them into one ever-growing graph, which is a classic slow memory leak in training loops. Logging and accumulating should use .item() (or .detach()).",
+        ["loss carries its autograd graph, so memory grows each step",
+         "loss is an integer tensor, so the total is rounded each step",
+         "loss is on the GPU, so adding it to a float is a TypeError",
+         "loss keeps its gradient, so backward() would count it twice"], 0,
+        "Is loss just a number? Think about what loss.backward() needs.",
+        "Summing graph-attached tensors chains them into one ever-growing graph, which is a classic slow memory leak in training loops. .item() gives a plain Python float with no graph, so use it (or .detach()) for logging and accumulating.",
         analogy='Like keeping every full receipt (with the whole order history attached) when you only needed the total.',
         topic="ml-loops", level=4),
     mcq("A hot loop calls `math.sqrt(x)` and `results.append(...)` 10 million times. Why does binding `sqrt = math.sqrt` and `append = results.append` to local names before the loop speed it up?",
-        ["Local variables are read from a fast array slot, while `math.sqrt` needs a global lookup plus an attribute lookup on every pass",
-         "Local names are compiled to C",
-         "It stops the garbage collector from running",
-         "It caches the results of sqrt"], 0,
-        "Count the dictionary lookups per iteration.",
-        "Each `math.sqrt` is a global dict lookup plus an attribute lookup; a local name is a direct slot read. It's a real micro-optimisation for tight loops, but NumPy vectorisation usually beats it by far more.",
+        ["Local names skip the global and attribute lookups on each pass",
+         "Local names are compiled to C, so that each call costs less",
+         "Local names pause the garbage collector for the whole loop",
+         "Local names cache the results, so a repeated x costs nothing"], 0,
+        "How does Python find `math.sqrt` each time the line runs?",
+        "Each `math.sqrt` is a global dict lookup plus an attribute lookup; a local name is a direct slot read. Since Python 3.11 the interpreter caches such lookups, so the gain is often only a few percent. Do it only in tight loops you have measured; NumPy vectorisation usually beats it by far more.",
         analogy='Like caching document.getElementById(...) in a variable before a loop instead of looking it up on every pass.',
         topic="scope-perf", level=4),
     mcq('Why is nothing printed for x = 2?',
-        ['The inner loop used up iterator b during the first outer pass, so it is empty for x = 2', 'An implied break runs after the inner loop', 'a skips its second item', 'Nested loops over iterators are not allowed, so Python stops'], 0,
+        ["Iterator b was used up while x was 1",
+         "Iterator a skips its second item, the 2",
+         "The outer loop ends with the inner one",
+         "The name b is deleted after its first loop"], 0,
         "What is left in b when the outer loop moves on to 2?",
         "The inner loop uses up iterator b during the first outer pass. For x = 2 it's already empty. Use a list for the inner loop, or itertools.product, which stores its inputs.",
         code='a = iter([1, 2])\nb = iter("xy")\nfor x in a:\n    for y in b:\n        print(x, y)',
@@ -1047,7 +1439,7 @@ QUESTIONS += [
        topic="range", level=1),
     mcq("Which call gives exactly 2, 4, 6, 8?",
         ["range(2, 10, 2)", "range(2, 8, 2)", "range(2, 9)", "range(0, 8, 2)"], 0,
-        "The stop value is never included, so it must be past 8.",
+        "Is the stop value itself part of a range?",
         "range(2, 10, 2) starts at 2, steps by 2 and stops before 10. range(2, 8, 2) stops before 8 and gives only 2, 4, 6, the off-by-one people write when they "
         "think of stop as 'the last number'. range(2, 9) steps by 1, and range(0, 8, 2) starts at 0.",
         topic="range", level=1,
@@ -1076,7 +1468,7 @@ QUESTIONS += [
     mcq("You want to print `1. Ana` and `2. Bo` from `names = [\"Ana\", \"Bo\"]`. Which loop header fits?",
         ["for i, name in enumerate(names, start=1):", "for i, name in enumerate(names):",
          "for i, name in names:", "for name, i in enumerate(names, start=1):"], 0,
-        "You need a counter that begins at 1, and the counter comes first.",
+        "What does enumerate give first, the counter or the item? And where does it begin?",
         "enumerate yields (counter, item) pairs and start=1 makes the counter begin at 1. Without start the list would read 0. Ana. "
         "`for i, name in names` tries to unpack each string, and swapping the names puts the item in i.",
         topic="enumerate-zip", level=1),
@@ -1091,11 +1483,11 @@ QUESTIONS += [
  outer 3: inner a -> b -> c   (3 x 3 = 9 inner runs)
 """),
     mcq("In a training loop, what is a 'batch'?",
-        ["A small group of samples the model processes in one step",
-         "The whole training set",
-         "Another word for one epoch",
-         "A single sample"], 0,
-        "It's smaller than the dataset but bigger than one example.",
+        ["A small group of samples processed in one step",
+         "One complete pass over all the training samples",
+         "The whole training set, loaded into memory",
+         "One sample, picked at random from the data"], 0,
+        "What does batch_size=32 count?",
         "A batch is a slice of the data, say 32 samples, that goes through the model together before the weights are updated once. "
         "An epoch is a full pass over every batch. Batching keeps memory bounded and lets the GPU work on many samples in parallel.",
         topic="ml-loops", level=1,
@@ -1136,13 +1528,12 @@ QUESTIONS += [
  reversed(range(5)): 4 3 2 1 0    <- range(5) never had 5
 """),
     mcq("When is a `while` loop a better fit than a `for` loop?",
-        ["When you can't know the number of passes up front, such as retrying until a call succeeds or draining a queue",
-         "When you loop over a list of known items",
-         "Whenever speed matters, because while is faster",
-         "When you need the index of each item"], 0,
-        "for walks through things; while waits for a condition to change.",
-        "Use for when there is a collection or a fixed count to go through, and while when the stopping point depends on something that happens "
-        "during the loop. A while loop over a list with a manual index is slower and easier to get wrong, and enumerate is the tool for indexes.",
+        ["When you can't tell in advance how many passes you need",
+         "When you have a list and want to handle each item in it",
+         "When you need the loop to run faster than a for loop",
+         "When you need the index of each item as well as the item"], 0,
+        "Which one would you use to retry a call until it succeeds?",
+        "Use for when there is a collection or a fixed count to go through, and while when the stopping point depends on something that happens during the loop, such as retrying until a call succeeds or draining a queue. A while loop over a list with a manual index is slower and easier to get wrong, and enumerate is the tool for indexes.",
         topic="while", level=2,
         analogy="A retry loop around a flaky HTTP call: you don't know if it takes 1 attempt or 4."),
     tf("Inside a loop, `pass` and `continue` do the same thing.", False,
@@ -1152,11 +1543,11 @@ QUESTIONS += [
        code='for x in [1, 2]:\n    if x == 1:\n        pass\n    print("pass ->", x)\nfor x in [1, 2]:\n    if x == 1:\n        continue\n    print("continue ->", x)',
        topic="break-continue", level=2),
     mcq("When does the `else` block attached to a `for` loop run?",
-        ["When the loop finishes without hitting break",
+        ["Whenever the loop ends without a break",
          "Only when the loop body ran zero times",
-         "Only when a break happened",
-         "After every single pass of the loop"], 0,
-        "Think of it as the 'no break' block.",
+         "Only when a break has ended the loop",
+         "Whenever one pass of the loop has ended"], 0,
+        "Picture a search loop: when would you print 'not found'?",
         "The loop's else runs after the loop has used up its iterable normally, including when it was empty. A break skips it. "
         "Reading it as 'if empty' is the common mistake. Many people mentally rename it `nobreak:`.",
         topic="loop-else", level=2,
@@ -1171,13 +1562,12 @@ QUESTIONS += [
          "4 outer passes x 5 inner passes = 20. Nested loop work multiplies, which is why two nested loops over n items cost n x n.",
          topic="nested", level=2),
     mcq("You need to drop every empty string from `words`. Which approach is safe and correct?",
-        ["words = [w for w in words if w]",
-         "for w in words: if not w: words.remove(w)",
-         "for i in range(len(words)): if not words[i]: del words[i]",
-         "for w in words: if not w: del w"], 0,
-        "Building a new list never fights with the loop.",
-        "The comprehension keeps the non-empty strings and builds a new list. Removing inside the loop skips the item after each removal, "
-        "deleting by index skips items too and can run past the end of the shrunk list (IndexError), and `del w` only deletes the name w.",
+        ["Build a new list that keeps only the non-empty words",
+         "Loop over words and call words.remove(w) on empty ones",
+         "Loop over the indexes and del words[i] if it's empty",
+         "Loop over words and run `del w` when w is empty"], 0,
+        "What happens to the later indexes when an item is removed mid-loop?",
+        "words = [w for w in words if w] keeps the non-empty strings and builds a new list. Removing inside the loop skips the item after each removal, deleting by index skips items too and can run past the end of the shrunk list (IndexError), and `del w` only deletes the name w.",
         topic="mutating", level=2),
     tf("Wrapping a `map` object in `list()` once gives you something you can loop over again and again.", True,
        "Which one is single-use: the map or the list?",
@@ -1186,10 +1576,10 @@ QUESTIONS += [
        code='m = map(str, [1, 2])\nsaved = list(m)\nprint(saved, saved, list(m))',
        topic="iterators", level=2),
     mcq("What is the difference between `[x * x for x in data]` and `(x * x for x in data)`?",
-        ["The brackets build the whole list right away; the parentheses make a lazy generator that computes each value when asked",
-         "The parentheses make a tuple",
-         "There is no difference, only style",
-         "The generator version sorts the results"], 0,
+        ["The first builds the whole list now; the second makes values lazily",
+         "The first makes values lazily; the second builds the whole list now",
+         "The first builds a whole list; the second builds a whole tuple",
+         "The first keeps the order of data; the second may change the order"], 0,
         "Python has no tuple comprehension.",
         "Square brackets give a list comprehension: every value is computed and stored now. Parentheses give a generator expression: nothing runs until you "
         "iterate, values are produced one at a time and it can be used only once. For a tuple, write tuple(x * x for x in data).",
@@ -1219,13 +1609,12 @@ QUESTIONS += [
        "Compare list(range(5)) == [0, 1, 2, 3, 4] instead. It's similar to how [1] == (1,) is False.",
        topic="range", level=3),
     mcq("A gradient-descent loop should stop once the loss stops changing. Which loop condition is the robust one?",
-        ["while abs(prev - loss) > 1e-6 and step < max_steps:",
-         "while loss != prev:",
-         "while loss > 0:",
-         "while True: with no break"], 0,
-        "Floats rarely match exactly, and some runs never converge.",
-        "Comparing the change against a small tolerance handles float noise, and the max_steps cap guarantees the loop ends even if the loss oscillates. "
-        "loss != prev may never become False, and loss > 0 can't end for a loss that only approaches 0. Production training loops always keep a step budget.",
+        ["while abs(prev - loss) > tol and step < max_steps:",
+         "while loss != prev and not math.isnan(loss):",
+         "while abs(prev - loss) > 0 and loss > 0:",
+         "while loss > tol or step < max_steps:"], 0,
+        "Run each one in your head on a loss that bounces between 0.301 and 0.302.",
+        "Comparing the change against a small tolerance (say tol = 1e-6) handles float noise, and the max_steps cap guarantees the loop ends even if the loss oscillates. `loss != prev` and `abs(prev - loss) > 0` may never become False, and with `or` the loop runs on past max_steps while the loss is above tol. Production training loops always keep a step budget.",
         topic="while", level=3,
         diagram="""
  loss: 0.90 0.50 0.31 0.3001 0.30009
@@ -1239,10 +1628,10 @@ QUESTIONS += [
        code='from contextlib import contextmanager\n\n@contextmanager\ndef resource():\n    try:\n        yield\n    finally:\n        print("closed")\n\nfor i in range(3):\n    with resource():\n        break\nprint("after")',
        topic="break-continue", level=3),
     mcq("In a search loop, what pattern does for-else replace?",
-        ["A `found = False` flag set to True before break and checked after the loop",
-         "A try/except wrapped around the loop",
-         "An if/else inside the loop body",
-         "A second loop that runs only when the list is empty"], 0,
+        ["A `found` flag that is checked after the loop",
+         "A try/except that is wrapped around the loop",
+         "An if/else that is placed inside the loop body",
+         "A second loop that runs when the list is empty"], 0,
         "What would you write in Java or JS to know whether the loop found something?",
         "Without for-else you set a flag inside the loop and test it afterwards. With for-else the break itself is the signal: "
         "the else runs only when no break happened, meaning nothing was found. It is not an if/else on the body, and it also runs for an empty list.",
@@ -1269,10 +1658,10 @@ QUESTIONS += [
          "with no default. JS iterators signal the end with { done: true } instead of an exception.",
          topic="iterators", level=3),
     mcq("You stream a 50 GB CSV with `def rows(path):` that opens the file and does `for line in f: yield parse(line)`. Roughly how much memory do the rows take while you loop?",
-        ["About one line at a time, whatever the file size",
-         "About 50 GB, because yield keeps every row",
-         "About 25 GB, because generators store half the data",
-         "It depends on how many times yield has run so far"], 0,
+        ["About one line, as each row is read when needed",
+         "About 50 GB, as yield keeps each row it returns",
+         "About 25 GB, as rows are packed in binary form",
+         "Very little at first, then 50 GB by the last row"], 0,
         "A generator pauses after each yield; what does it keep?",
         "The file object reads in buffered chunks and the generator holds only the current line and its local state, so memory stays flat as the file grows. "
         "Nothing is stored unless the caller collects it, for example with list(rows(path)), which brings back the 50 GB problem. Open the file with a with block inside the generator so it closes.",
@@ -1286,10 +1675,10 @@ QUESTIONS += [
         "combinations mixes learning rates with batch sizes and even pairs two lrs together, and chain just glues the lists end to end.",
         topic="itertools", level=3),
     mcq("Why does this print `[2, 2, 2]` instead of `[0, 1, 2]`?",
-        ["Each lambda looks up i when it is called, and by then the loop has left i at 2",
-         "lambda copies i when it is created, but append stores the last copy three times",
-         "range(3) is evaluated again inside each lambda",
-         "Lambdas can't see loop variables, so they read a default of 2"], 0,
+        ["Each lambda looks up i when called, and i is 2 by then",
+         "Each lambda copies i when made, but append keeps the last",
+         "Each lambda runs range(3) again and takes its last value",
+         "Each lambda gets 2 by default, as it can't see the loop's i"], 0,
         "Does the lambda store a value or the name i?",
         "Closures capture the variable, not its value at the time. All three lambdas share the one i, which the loop leaves at 2. "
         "Fix it with a default argument, `lambda i=i: i`, which copies the current value. This is the same bug as JS closures in a `var` loop; JS fixed it with `let`.",
@@ -1309,11 +1698,11 @@ QUESTIONS += [
        code='def g():\n    yield 1\n    return 5\n\nprint(list(g()))\nit = g()\nnext(it)\ntry:\n    next(it)\nexcept StopIteration as e:\n    print(e.value)',
        topic="generators", level=4),
     mcq("What does the two-argument form `iter(func, sentinel)` do in this loop?",
-        ["Calls func() again and again, yielding each result, and stops as soon as a result equals the sentinel b''",
-         "Calls func once and loops over its result",
-         "Loops forever, because a lambda is always truthy",
-         "Raises TypeError, because iter() takes only one argument"], 0,
-        "The second argument is the 'I'm done' value.",
+        ["Calls func() on each pass until it returns the sentinel",
+         "Calls func() on each pass and skips any sentinel it gets",
+         "Calls func() once and loops over the bytes it returned",
+         "Calls func() forever, giving the sentinel at end of file"], 0,
+        "What does f.read(3) return at the end of the file?",
         "iter(callable, sentinel) builds an iterator that calls the function each pass and stops when it returns the sentinel, which here is the empty bytes "
         "read() gives at end of file. It turns 'read fixed-size chunks until EOF' into a plain for loop, the way you'd read a large model file in blocks for hashing.",
         code='import io\nf = io.BytesIO(b"abcdefg")\nfor chunk in iter(lambda: f.read(3), b""):\n    print(chunk)',
@@ -1330,11 +1719,11 @@ QUESTIONS += [
        "Python 3.12 inlined comprehensions for speed (PEP 709) but kept this isolation. A plain for loop does leak its variable, and Python 2 comprehensions did too.",
        topic="scope-perf", level=4),
     mcq("An early-stopping loop does `if val_loss < best: best_state = model.state_dict()` and loads best_state after the loop breaks. Why do the restored weights end up being the LAST epoch's?",
-        ["state_dict() returns references to the live parameter tensors, which later training steps update in place; store copy.deepcopy(model.state_dict()) instead",
-         "load_state_dict always loads the most recent checkpoint from disk",
-         "break throws away any variables set inside the loop",
-         "state_dict() only works after training has finished"], 0,
-        "Is best_state a snapshot or a view of the model?",
+        ["state_dict() holds the live tensors; keep a deepcopy of it instead",
+         "load_state_dict() reads the newest file; pass it the best epoch",
+         "break discards variables set in the loop; save after the loop",
+         "state_dict() is filled when training ends; call it after the loop"], 0,
+        "Print one weight from best_state right after saving it, and again an epoch later.",
         "The dict holds tensors that share storage with the model's parameters, so every optimizer.step() changes 'best_state' too. "
         "Deep-copy it (or save it to disk) at each new best. It's the same trap as keeping a reference to a mutable object in JS and expecting it to stay frozen.",
         topic="ml-loops", level=4,
@@ -1350,10 +1739,10 @@ QUESTIONS += [
          "A class needs both methods to be an iterator; an iterable only needs __iter__ (or the legacy __getitem__).",
          topic="iterators", level=4),
     mcq("`while (line := next(it, None)):` can stop early at an empty string. Is `while (chunk := f.read(4096)):` on a binary file safe with plain truthiness?",
-        ["Yes: read() returns b'' only at end of file, and every chunk before that has at least one byte",
-         "No: a chunk of zero bytes can show up in the middle of a file",
-         "No: the walrus operator can't be used in a while condition",
-         "Yes, because := always compares its value against None"], 0,
+        ["Yes: read() returns b'' only at the end of the file",
+         "Yes: := compares each value it stores with None",
+         "No: read() may return b'' in the middle of a file",
+         "No: := isn't allowed in the condition of a while"], 0,
         "When can read(n) return an empty result on a regular file?",
         "For a regular file, read(n) returns empty bytes only at EOF, so 'falsy means done' is exactly right. The next(it, None) case is different because a real "
         "item can be falsy ('' or 0), so you must compare with `is not None`. Pick the test from what the producer can legitimately return.",

@@ -1,4 +1,4 @@
-from helpers import mcq, tf, out, fill
+from helpers import mcq, tf, out, fill, lesson
 
 SUBJECT = "nlp-embeddings"
 
@@ -19,6 +19,361 @@ TOPICS = [
     ("hybrid-search", "Hybrid search, fusion and retrieval evaluation"),
 ]
 
+LESSONS = {
+    "one-hot-dense": lesson(
+        "A model needs numbers, not words. How you turn a word into a vector decides whether the model "
+        "can see that 'chai' and 'coffee' are related.",
+        ["A one-hot vector is as long as the vocabulary and has a single 1 at the word's own position; "
+         "every other entry is 0.",
+         "Two different one-hot vectors never share a 1, so their dot product is always 0: every word "
+         "looks equally unrelated to every other word.",
+         "A dense embedding is a short vector of real numbers (a few hundred), learned from data so that "
+         "words used in similar ways get similar vectors.",
+         "Dense embeddings are also called distributed representations: a meaning is spread over many "
+         "dimensions, and each dimension takes part in many meanings."],
+        example="""
+import numpy as np
+vocab = ["chai", "coffee", "bus"]
+onehot = np.eye(len(vocab))
+print(onehot[1])               # [0. 1. 0.]
+print(onehot[0] @ onehot[1])   # 0.0  no similarity
+dense = {"chai": np.array([0.9, 0.1]),
+         "coffee": np.array([0.8, 0.2]),
+         "bus": np.array([0.1, 0.9])}
+sim = dense["chai"] @ dense["coffee"]
+print(round(float(sim), 2))    # 0.74 related words
+sim = dense["chai"] @ dense["bus"]
+print(round(float(sim), 2))    # 0.18 unrelated words
+""",
+        trap="One-hot vectors do not put related words closer together. 'cat' is exactly as far from 'dog' "
+             "as from 'carburettor', and the vectors grow with every new word in the vocabulary."),
+    "bow-tfidf": lesson(
+        "Bag-of-words and TF-IDF are the simplest ways to turn a document into numbers. They are still "
+        "the baseline for search and text classification, so you should be able to read their output.",
+        ["Bag-of-words counts how many times each vocabulary word occurs in a document and ignores word "
+         "order completely.",
+         "`CountVectorizer` lowercases the text, sorts its vocabulary alphabetically and, by default, "
+         "drops tokens of one character such as 'I' and 'a'.",
+         "TF-IDF multiplies term frequency (how much this document uses the word) by inverse document "
+         "frequency (how rare the word is across all documents).",
+         "The textbook IDF is log(N / df), where df is the number of documents containing the word, so a "
+         "word found in every document scores log(1) = 0.",
+         "scikit-learn uses a smoothed IDF, ln((1 + N) / (1 + df)) + 1, and scales each row to length 1, "
+         "so its numbers differ from a hand calculation."],
+        example="""
+from sklearn.feature_extraction.text import CountVectorizer
+docs = ["I like chai", "chai chai and samosa"]
+cv = CountVectorizer()
+X = cv.fit_transform(docs)
+print(cv.get_feature_names_out())
+# ['and' 'chai' 'like' 'samosa']
+print(X.toarray())
+# [[0 1 1 0]
+#  [1 2 0 1]]
+""",
+        trap="Bag-of-words does not keep word order: 'dog bites man' and 'man bites dog' get the same "
+             "vector. Also, words not seen during `fit` are silently ignored at `transform` time, not added."),
+    "word2vec": lesson(
+        "word2vec was the first widely used way to learn dense word vectors from plain text. Its idea, "
+        "learning meaning from neighbouring words, is still behind modern embedding models.",
+        ["The distributional hypothesis says that words appearing in similar contexts have similar "
+         "meanings: 'tea' and 'coffee' fill the same slots in sentences.",
+         "Skip-gram takes the centre word and predicts each word around it inside a window; CBOW does the "
+         "reverse, averaging the context word vectors to predict the centre word.",
+         "The prediction task is only an excuse to train: afterwards you keep the learned weight matrix, "
+         "one row per word, as the embeddings.",
+         "A window of 1 gives one training pair for each neighbour, so a word at the edge of a sentence "
+         "produces fewer pairs than a word in the middle.",
+         "Negative sampling makes training cheap: instead of a softmax over the whole vocabulary, the "
+         "model separates the true neighbour from a few randomly drawn words."],
+        example="""
+words = "virat hits a six".split()
+i, window = 1, 1                 # centre word: "hits"
+ctx = [words[j] for j in (i - window, i + window)]
+print([(words[i], c) for c in ctx])
+# [('hits', 'virat'), ('hits', 'a')]   skip-gram pairs
+print(ctx, "->", words[i])
+# ['virat', 'a'] -> hits               CBOW input -> target
+""",
+        trap="A high similarity does not mean synonym. Opposites such as 'hot' and 'cold' appear in the "
+             "same contexts, so word2vec places them close together."),
+    "glove-fasttext": lesson(
+        "GloVe and fastText are the two classic alternatives to word2vec. Knowing what each one learns "
+        "from tells you which to pick, mainly when your text has rare or misspelt words.",
+        ["GloVe (Global Vectors) first counts how often every pair of words occurs together in the whole "
+         "corpus, then fits vectors to the logarithm of those counts.",
+         "word2vec slides over local windows one at a time, while GloVe works from the global "
+         "co-occurrence table; the resulting vectors are similar in quality.",
+         "fastText breaks each word into character n-grams (pieces of 3 to 6 characters) and builds the "
+         "word vector as the sum of the piece vectors.",
+         "Because of this, fastText can build a vector for a word it never saw in training (an "
+         "out-of-vocabulary word) from the pieces it shares with known words.",
+         "fastText adds `<` and `>` around the word first, so a piece at the start or end of a word is "
+         "different from the same letters in the middle."],
+        example="""
+def grams(w):
+    w = "<" + w + ">"          # mark the word's edges
+    return [w[i:i + 3] for i in range(len(w) - 2)]
+print(grams("chai"))   # ['<ch', 'cha', 'hai', 'ai>']
+new = grams("chaiwala")        # pretend it is unseen
+print([g for g in new if g in grams("chai")])
+# ['<ch', 'cha', 'hai']   shared pieces carry meaning over
+""",
+        trap="word2vec and GloVe have no vector at all for a word outside their vocabulary: a typo or a new "
+             "product name fails the lookup. Only fastText can assemble one from character n-grams."),
+    "analogies": lesson(
+        "Word vectors can be added and subtracted, and the result often lands near a meaningful word. "
+        "This shows that a direction in the space can stand for a relation such as gender or capital-of.",
+        ["The classic result is that the vector for king - man + woman lies close to the vector for "
+         "queen.",
+         "The reason is that the step from 'man' to 'woman' is roughly the same direction as the step "
+         "from 'king' to 'queen'.",
+         "To solve 'a is to b as c is to ?', compute b - a + c and look for the nearest word vector, "
+         "usually by cosine similarity.",
+         "The arithmetic is done element by element, so only the dimensions where the two subtracted "
+         "words differ change in the result.",
+         "Analogies work for some regular relations (gender, capitals, verb tense) and fail for many "
+         "others, so they are a demonstration, not a reliable tool."],
+        example="""
+import numpy as np
+v = {"king": [0.9, 0.9], "queen": [0.9, 0.1],
+     "man": [0.5, 0.9], "woman": [0.5, 0.1]}
+v = {w: np.array(x) for w, x in v.items()}
+t = v["king"] - v["man"] + v["woman"]
+print(np.round(t, 2))          # [0.9 0.1]
+rest = [w for w in v if w not in ("king", "man", "woman")]
+print(min(rest, key=lambda w: np.linalg.norm(v[w] - t)))
+# queen
+""",
+        trap="With real vectors the nearest word to king - man + woman is often 'king' itself, because the "
+             "result stays close to where it started. Analogy search must exclude the three input words."),
+    "similarity": lesson(
+        "Every embedding search ends with one question: how close are these two vectors? The three "
+        "common measures can rank the same documents differently, so you must know what each one sees.",
+        ["The dot product multiplies matching entries and adds them up; it grows when vectors point the "
+         "same way and also when they are simply longer.",
+         "Cosine similarity is the dot product divided by both lengths (norms), so it measures only the "
+         "angle: 1 is the same direction, 0 is perpendicular, -1 is opposite.",
+         "Dividing a vector by its norm, `v / np.linalg.norm(v)`, gives a unit vector of length 1 that "
+         "points the same way.",
+         "For unit vectors the dot product is the cosine similarity, which is why many systems normalise "
+         "once and then use the fast dot product.",
+         "On unit vectors, Euclidean distance gives the same ranking as cosine too, because the squared "
+         "distance equals 2 - 2 x cosine."],
+        example="""
+import numpy as np
+def cos(a, b):
+    return a @ b / (np.linalg.norm(a) * np.linalg.norm(b))
+q = np.array([1., 0.])
+far = np.array([5., 5.])       # 45 degrees away, but long
+near = np.array([0.9, 0.1])    # almost the same direction
+print(q @ far, q @ near)       # 5.0 0.9   dot picks far
+print(round(float(cos(q, far)), 2))    # 0.71
+print(round(float(cos(q, near)), 2))   # 0.99  cosine: near
+""",
+        trap="A dot product on vectors that were not normalised is not cosine similarity: long vectors win "
+             "even when they point in a worse direction. Normalise first, or divide by both norms."),
+    "contextual": lesson(
+        "The same word can mean different things: a river bank is not a bank that gives loans. "
+        "Contextual embeddings give a word a vector that depends on the sentence around it.",
+        ["A static embedding such as word2vec or GloVe stores exactly one vector per word, so every "
+         "meaning of 'bank' is blended into that single vector.",
+         "A contextual model such as BERT returns a different vector for each occurrence of a word, "
+         "depending on the words near it.",
+         "BERT starts from a fixed vector per token, and its attention layers then mix in information "
+         "from the rest of the sentence, layer after layer.",
+         "An embedding is a vector taken from inside a model (its hidden states); the text that a chat "
+         "model writes back is not an embedding.",
+         "For search and similarity, use a model trained to produce embeddings, not raw hidden states "
+         "from a general language model."],
+        example="""
+static (word2vec): one row per word
+  "sat on the river bank"   bank -> [0.4, 0.5, ...]
+  "bank approved the loan"  bank -> [0.4, 0.5, ...]  same
+
+contextual (BERT): one vector per occurrence
+  "sat on the river bank"   bank -> [0.9, 0.1, ...]
+  "bank approved the loan"  bank -> [0.1, 0.8, ...]  differs
+""",
+        lang="text",
+        trap="Raw contextual vectors from BERT or an LLM often all look alike, with cosine above 0.8 even "
+             "for unrelated text. A high score from such vectors does not prove two texts mean the same."),
+    "sentence": lesson(
+        "Search and RAG compare whole questions and passages, not single words. A sentence embedding "
+        "packs a full text into one vector so that texts with similar meaning sit close together.",
+        ["A sentence embedding is one fixed-size vector for a whole sentence or passage, whatever its "
+         "length.",
+         "A bi-encoder embeds the query and each document separately, so document vectors can be "
+         "computed once, stored in an index and reused for every query.",
+         "A cross-encoder reads the query and one document together and outputs a relevance score; it is "
+         "more accurate but needs one model run per pair and nothing can be stored ahead.",
+         "Real systems use both: the bi-encoder quickly retrieves about 100 candidates from millions, "
+         "then the cross-encoder re-ranks only those.",
+         "The usual way to get the vector is mean pooling, which averages the token vectors while "
+         "skipping the padding tokens."],
+        example="""
+import numpy as np
+# cosine score of one query against 4 stored passages
+scores = np.array([0.2, 0.9, 0.5, 0.7])
+print(np.argsort(scores)[:2])     # [0 2]  the two WORST
+print(np.argsort(-scores)[:2])    # [1 3]  the two best
+""",
+        trap="`np.argsort` sorts from smallest to largest, so `np.argsort(scores)[:k]` returns the k least "
+             "similar passages. For top-k, sort the negated scores or reverse the order."),
+    "dimensions": lesson(
+        "The dimension of an embedding is how many numbers each vector holds. It decides how much "
+        "memory your index needs and how fast every search runs.",
+        ["Real embedding vectors have hundreds to a few thousand dimensions: about 384 for small models, "
+         "768 for BERT-base and 1536 to 3072 for large hosted models.",
+         "Raw storage is number of vectors x dimension x bytes per number, and a float32 takes 4 bytes.",
+         "A higher dimension can hold finer detail and often scores a little better, but storage and "
+         "the cost of each comparison grow in step with it.",
+         "A Matryoshka embedding model is trained so that the first few hundred numbers of a vector work "
+         "as a smaller embedding on their own.",
+         "After cutting a vector short its length is no longer 1, so divide by the norm again before "
+         "using a dot product as cosine."],
+        example="""
+import numpy as np
+n, d = 1_000_000, 1536          # 10 lakh chunks
+print(n * d * 4 / 1e9, "GB")    # 6.144 GB as float32
+print(n * 256 * 4 / 1e9, "GB")  # 1.024 GB at 256 dims
+v = np.array([0.6, 0.0, 0.8])   # unit length
+short = v[:2]                   # keep only a prefix
+print(np.linalg.norm(short))    # 0.6  no longer 1
+print(short / np.linalg.norm(short))   # [1. 0.]
+""",
+        trap="Cutting dimensions off an ordinary embedding badly hurts quality, because its information is "
+             "spread over all dimensions. Only models trained the Matryoshka way can be shortened like this."),
+    "vector-search": lesson(
+        "Semantic search finds documents by meaning, so a query for 'refund not received' can match "
+        "'money was not credited back'. It is the retrieval step of most RAG systems.",
+        ["Every document is embedded once and stored; at search time the query is embedded with the same "
+         "model and the nearest document vectors are returned.",
+         "Brute-force search scores the query against every stored vector with one matrix product; it is "
+         "exact and fast enough for thousands of vectors.",
+         "A normal database index answers 'equal to' and 'between' questions; a vector database is built "
+         "to answer 'which k vectors are closest to this one'.",
+         "At millions of vectors, an approximate nearest neighbour (ANN) index such as HNSW or IVF looks "
+         "at only a small part of the data and answers in milliseconds.",
+         "The price of ANN is recall: it can miss a few of the true nearest vectors, and you measure the "
+         "miss rate by comparing with brute force."],
+        example="""
+import numpy as np
+docs = np.array([[1., 0.], [0.8, 0.6], [0., 1.]])
+q = np.array([0.6, 0.8])      # every vector has length 1
+scores = docs @ q             # one product scores all docs
+print(scores)                 # [0.6  0.96 0.8 ]
+print(np.argsort(-scores)[:2])    # [1 2]  top 2, best first
+""",
+        trap="An ANN index is not exact. It returns results that are close, but it can skip a true nearest "
+             "neighbour, so recall is below 100% unless you tune it and check against brute force."),
+    "drift-bias": lesson(
+        "Embeddings only make sense relative to the model that made them. Knowing this helps you avoid "
+        "a search system that breaks silently after an upgrade, and reminds you that vectors carry bias.",
+        ["Each embedding model learns its own space, so a given position in the vector means something "
+         "different in every model.",
+         "Vectors from two models cannot be compared, even when both have the same number of dimensions; "
+         "the similarity score you get is meaningless.",
+         "When you change or upgrade the embedding model, every stored document must be embedded again "
+         "with the new model before queries use it.",
+         "Embeddings are learned from human text, so they absorb its stereotypes, for example linking "
+         "some jobs more strongly with one gender.",
+         "A system built on such embeddings, like a resume screener or a search engine, can repeat those "
+         "biases in its results."],
+        example="""
+import numpy as np
+a = np.array([1., 0.])      # "chai" from model A
+R = np.array([[0., -1.],
+              [1., 0.]])    # model B: same meaning, but
+b = R @ a                   # its axes are rotated
+print(a @ a)   # 1.0  same model: perfect match
+print(a @ b)   # 0.0  across models: looks unrelated
+""",
+        trap="Nothing raises an error when old document vectors are searched with queries from a new model. "
+             "The shapes match, the search runs and returns confident results that are wrong."),
+    "embedding-code": lesson(
+        "In PyTorch, the first layer of almost every text model is `nn.Embedding`. It turns token IDs "
+        "into vectors, and most bugs with it are about shapes and data types.",
+        ["`nn.Embedding(num_embeddings, embedding_dim)` is a table of learnable numbers with one row per "
+         "token ID and one column per dimension.",
+         "Calling the layer with an ID returns that row of the table; it is a lookup, not a "
+         "multiplication.",
+         "The output has the shape of the input with the embedding dimension added at the end, so IDs of "
+         "shape (2, 5) give vectors of shape (2, 5, dim).",
+         "The IDs must be an integer tensor, each from 0 to num_embeddings - 1; a float tensor is "
+         "rejected with an error.",
+         "The rows start random and are trained by backpropagation like any other weight; "
+         "`padding_idx` marks one row that stays at zero for padding tokens."],
+        example="""
+import torch
+torch.manual_seed(0)
+emb = torch.nn.Embedding(10, 3)    # 10 IDs, 3 numbers each
+ids = torch.tensor([[1, 4], [7, 7]])   # integer token IDs
+print(emb.weight.shape)   # torch.Size([10, 3])
+print(emb(ids).shape)     # torch.Size([2, 2, 3])
+print(torch.equal(emb(ids)[1, 0], emb.weight[7]))  # True
+""",
+        trap="`nn.Embedding.from_pretrained(vectors)` freezes the table by default, so the loaded vectors "
+             "never change during training. Pass `freeze=False` if you want to fine-tune them."),
+    "contrastive": lesson(
+        "Good embedding models are not just language models with the vectors pulled out. They are "
+        "trained to make matching texts close, and this is how that training works.",
+        ["Training data is made of positive pairs: two texts that should end up close, such as a "
+         "question and the passage that answers it.",
+         "The loss pulls each positive pair together and pushes the query away from negatives, which are "
+         "texts that do not match it.",
+         "With in-batch negatives, the passages of the other queries in the same batch are used as "
+         "negatives, so a batch of B pairs gives B - 1 negatives per query for free.",
+         "The InfoNCE loss is a softmax over a query's similarities to all passages in the batch, with "
+         "the matching passage as the correct class.",
+         "The model learns what 'similar' means only from the pairs you label positive, so the training "
+         "pairs define what your search will return."],
+        example="""
+import numpy as np
+# rows: 3 queries, columns: 3 passages, match on diagonal
+sim = np.array([[0.9, 0.1, 0.2],
+                [0.2, 0.8, 0.1],
+                [0.1, 0.3, 0.7]])
+def info_nce(sim, temp):
+    p = np.exp(sim / temp)
+    p /= p.sum(axis=1, keepdims=True)   # softmax per row
+    return round(float(-np.log(np.diag(p)).mean()), 3)
+print(info_nce(sim, 0.1))               # 0.008  trained
+print(info_nce(np.zeros((3, 3)), 0.1))  # 1.099 = ln(3)
+""",
+        trap="If two queries in one batch have the same answer, each one's correct passage is treated as a "
+             "negative for the other. These false negatives push matching texts apart, so remove duplicates."),
+    "hybrid-search": lesson(
+        "Embedding search understands meaning but can miss an exact order ID or error code. Hybrid "
+        "search adds keyword search to cover that gap, and recall@k tells you whether it worked.",
+        ["BM25 is a keyword ranking formula: a document scores higher when it contains the query words, "
+         "more so for rare words, with a correction for document length.",
+         "BM25 needs no training and no GPU, and it matches exact tokens such as 'ERR-4012', a PNR "
+         "number or a function name.",
+         "Dense (embedding) search matches meaning but blurs rare exact tokens, so two different codes "
+         "can look almost the same to it.",
+         "Hybrid search runs both and merges the two ranked lists; Reciprocal Rank Fusion gives each "
+         "document the sum of 1 / (k + rank) over the lists, usually with k = 60.",
+         "Recall@k is the share of queries whose correct document appears in the top k results; if the "
+         "retriever misses it, the answer step cannot recover it."],
+        example="""
+bm25 = ["d3", "d1", "d2"]     # keyword ranking, best first
+dense = ["d1", "d2", "d3"]    # embedding ranking
+k = 60
+score = {}
+for ranking in (bm25, dense):
+    for rank, doc in enumerate(ranking, start=1):
+        score[doc] = score.get(doc, 0) + 1 / (k + rank)
+for doc in sorted(score, key=score.get, reverse=True):
+    print(doc, round(score[doc], 4))
+# d1 0.0325
+# d3 0.0323
+# d2 0.032
+""",
+        trap="Adding raw BM25 and cosine scores does not work: BM25 scores can be 10 or 20 while cosine "
+             "stays below 1, so the keyword side decides everything. Fuse by rank, or rescale first."),
+}
+
 QUESTIONS = [
     # ------------------------------------------------------------------
     # one-hot-dense
@@ -29,18 +384,18 @@ QUESTIONS = [
         "A one-hot vector has length = vocabulary size and a single 1 at the word's index. 'fish' is index 2.",
         topic="one-hot-dense", level=1),
     mcq("What is the main problem with one-hot word vectors?",
-        ["Every pair of different words is equally far apart, so 'cat' is no closer to 'dog' than to 'carburettor'",
-         "They are too short",
-         "They cannot be stored in NumPy",
-         "They change every time you run the code"], 0,
+        ["Every pair of words is equally far apart, so similarity is lost",
+         "Every pair of words overlaps a little, so all words look alike",
+         "Frequent words get longer vectors, so they dominate the distances",
+         "Similar words share a position, so they can't be told apart"], 0,
         "Take the dot product of any two different one-hot vectors.",
-        "All one-hot vectors are orthogonal (dot product 0), so they carry no notion of similarity. They are also as long as the vocabulary.",
+        "All one-hot vectors are orthogonal (dot product 0), so 'cat' is no closer to 'dog' than to 'carburettor'. They are also as long as the vocabulary.",
         topic="one-hot-dense", level=1),
     mcq("What is a dense embedding?",
-        ["A short vector of real numbers (e.g. 300 floats), learned so similar words get similar vectors",
-         "A one-hot vector with more 1s",
-         "A compressed zip of the text",
-         "A list of the word's letters"], 0,
+        ["A short vector of learned numbers, close for similar words",
+         "A long vector of 0s with a single 1 at the word's position",
+         "A short vector of the word's letters written as numbers",
+         "A long vector counting the documents that use the word"], 0,
         "Dense = most entries are non-zero.",
         "Dense embeddings are low-dimensional (hundreds of numbers) and learned. Meaning is spread across all dimensions.",
         analogy="Like a hash of meaning: a fixed-size fingerprint, but one where similar inputs get nearby outputs (the opposite of a cryptographic hash).",
@@ -55,10 +410,10 @@ QUESTIONS = [
         "Different one-hot vectors have dot product 0; a vector with itself gives 1. No word is 'a bit similar' to another.",
         topic="one-hot-dense", level=2),
     mcq("Dense embeddings are often called 'distributed representations'. What does that mean?",
-        ["Each concept is spread across many dimensions, and each dimension takes part in many concepts",
-         "The vectors are stored on many servers",
-         "Each dimension stands for exactly one word",
-         "The values follow a normal distribution"], 0,
+        ["Each concept is spread over many dimensions, and dimensions are shared",
+         "Each concept has one dimension of its own, and dimensions are not shared",
+         "Each vector is split into parts that are stored on different servers",
+         "Each vector's values are drawn from the same normal distribution"], 0,
         "Opposite of one-hot, where one dimension = one word.",
         "No single dimension means 'royalty' or 'plural'. Meaning is a pattern over all dimensions, which is why individual dimensions are hard to interpret.",
         topic="one-hot-dense", level=3),
@@ -90,10 +445,10 @@ QUESTIONS = [
         "Bag-of-words throws away word order, so 'dog bites man' and 'man bites dog' get identical vectors. n-grams (ngram_range=(1, 2)) bring back a little order.",
         topic="bow-tfidf", level=2),
     mcq("In TF-IDF, what does the IDF part do?",
-        ["Down-weights words that appear in many documents (like 'the') and up-weights rarer, more telling words",
-         "Counts how often the word appears in this document",
-         "Removes punctuation",
-         "Sorts the vocabulary"], 0,
+        ["Down-weights words that appear in many of the documents",
+         "Up-weights words that appear often in this document",
+         "Down-weights words that appear late in this document",
+         "Up-weights words that appear in many of the documents"], 0,
         "IDF = inverse DOCUMENT frequency.",
         "TF says 'how much this doc uses the word'; IDF says 'how rare the word is across the collection'. Their product scores words that are both frequent here and rare elsewhere.",
         topic="bow-tfidf", level=1),
@@ -141,11 +496,11 @@ QUESTIONS = [
         "3 unigrams + 2 bigrams ('new york', 'york city') = 5 features, sorted alphabetically. n-grams recover some word order but the vocabulary grows fast.",
         topic="bow-tfidf", level=4),
     mcq("A TF-IDF search engine and an embedding search engine both get the query 'cheap flights'. A document says 'low-cost airfare'. What happens?",
-        ["TF-IDF scores it 0 (no shared words); embedding search can rank it high because the meanings are close",
-         "Both score it 0",
-         "Both rank it first",
-         "TF-IDF ranks it higher than embeddings"], 0,
-        "TF-IDF only matches exact strings.",
+        ["TF-IDF scores it 0; embedding search can still rank it high",
+         "Embedding search scores it 0; TF-IDF can still rank it high",
+         "Both score it 0, because the two texts share no words at all",
+         "Both rank it high, because the two texts mean the same thing"], 0,
+        "How many words do the query and the document share?",
         "Lexical methods need shared terms; dense embeddings match meaning. TF-IDF/BM25 still win on exact IDs, names and rare terms, which is why hybrid search combines them.",
         topic="bow-tfidf", level=3),
 
@@ -153,19 +508,19 @@ QUESTIONS = [
     # word2vec
     # ------------------------------------------------------------------
     mcq("'You shall know a word by the company it keeps.' This idea, the distributional hypothesis, says:",
-        ["Words that appear in similar contexts tend to have similar meanings",
-         "Every word has exactly one meaning",
-         "Frequent words are more important",
-         "Words must be learned from a dictionary"], 0,
+        ["Words in similar contexts tend to have similar meanings",
+         "Words in the same document always have the same meaning",
+         "Words with similar spellings tend to have similar meanings",
+         "Words that are used more often tend to have more meanings"], 0,
         "'I drank a cup of ___': coffee, tea, water...",
         "Words that fill the same slots ('coffee', 'tea') get similar vectors. word2vec, GloVe and even LLMs build on this idea.",
         topic="word2vec", level=1),
     mcq("word2vec's skip-gram model is trained to...",
-        ["Predict the surrounding context words from the centre word",
-         "Predict the centre word from the average of its context words",
-         "Translate between languages",
-         "Count how many times each word appears"], 0,
-        "Skip-gram: one word in, its neighbours out.",
+        ["Predict the context words from the centre word",
+         "Predict the centre word from its context words",
+         "Predict the next sentence from the current one",
+         "Predict each word's count from its neighbours"], 0,
+        "CBOW, its sibling, does the same job in the opposite direction.",
         "Skip-gram: centre -> context. CBOW (continuous bag of words) does the reverse: context -> centre. The useful product is the learned weight matrix, not the predictions.",
         diagram="""
  skip-gram:   "fox"  ->  [quick, brown, jumps, over]
@@ -188,12 +543,12 @@ QUESTIONS = [
         "CBOW combines the context vectors by averaging: ([1,0]+[0,2]+[1,2]+[2,0]) / 4 = [1, 1], then predicts the centre word from that vector.",
         topic="word2vec", level=2),
     mcq("Why does word2vec use negative sampling instead of a full softmax?",
-        ["A full softmax scores every word in the vocabulary for every training pair; negative sampling scores the true word plus a few random 'negative' words",
-         "Negative sampling removes negative numbers from the vectors",
-         "It makes the vectors sparse",
-         "Softmax cannot be used with text"], 0,
+        ["To score a few random words per pair instead of the whole vocabulary",
+         "To keep negative numbers out of the vectors, so that dot products stay positive",
+         "To make the vectors sparse, so that they take up less memory when stored",
+         "To remove negative words such as 'not', which would flip the meanings"], 0,
         "Vocabulary = 1,000,000 words. How many scores per training pair?",
-        "Negative sampling turns one huge V-way classification into k+1 small yes/no (logistic) decisions: 'is this a real neighbour?'. Cost drops from O(V) to O(k), with k about 5-20.",
+        "A full softmax scores every word in the vocabulary for every training pair. Negative sampling turns that huge V-way classification into k+1 small yes/no (logistic) decisions: 'is this a real neighbour?', for the true word and k random ones. Cost drops from O(V) to O(k), with k about 5-20.",
         topic="word2vec", level=3),
     out('import numpy as np\ncounts = np.array([100.0, 1.0])     # a very common and a rare word\nraw = counts / counts.sum()\nsmoothed = counts ** 0.75 / (counts ** 0.75).sum()\nprint(np.round(raw, 3), np.round(smoothed, 3))',
         ["[0.99 0.01] [0.969 0.031]", "[0.99 0.01] [0.99 0.01]", "[0.5 0.5] [0.5 0.5]", "[0.99 0.01] [0.5 0.5]"], 0,
@@ -213,32 +568,32 @@ QUESTIONS = [
        "Antonyms share contexts ('the water is ___'), so distributional embeddings put them close. Similar vectors mean 'related usage', not 'same meaning', which is a trap for synonym search.",
        topic="word2vec", level=3),
     mcq("word2vec context window size: what changes if you use a window of 2 vs a window of 10?",
-        ["Small windows capture functional/syntactic similarity (words that can swap in place); large windows capture topical relatedness",
-         "Large windows always give strictly better vectors",
-         "The window size sets the vector dimension",
-         "Window size has no effect on what is learned"], 0,
+        ["Small windows capture words that can swap places; large ones capture topic",
+         "Large windows capture words that can swap places; small ones capture topic",
+         "Small windows give shorter vectors; large ones give vectors with more numbers",
+         "Large windows always give better vectors; small ones only save training time"], 0,
         "With window 10, 'doctor' sees 'hospital', 'nurse', 'patient'...",
-        "Narrow windows: 'Hogwarts' near other schools' names. Wide windows: 'Hogwarts' near 'Dumbledore', 'wand'. The window is a design choice that shapes what 'similar' means.",
+        "Narrow windows capture functional or syntactic similarity: 'Hogwarts' lands near other schools' names. Wide windows capture topical relatedness: 'Hogwarts' lands near 'Dumbledore', 'wand'. The window is a design choice that shapes what 'similar' means.",
         topic="word2vec", level=4),
     mcq("word2vec learns TWO matrices: input (centre) vectors W and output (context) vectors C. What is the score for a (centre, context) pair?",
-        ["sigmoid(W[centre] · C[context]) under negative sampling",
-         "The Euclidean distance between W[centre] and W[context]",
-         "The cosine between W[centre] and W[context]",
-         "The count of the pair in the corpus"], 0,
+        ["The sigmoid of W[centre] · C[context]",
+         "The sigmoid of W[centre] · W[context]",
+         "The distance from W[centre] to W[context]",
+         "The number of times the pair was seen"], 0,
         "Using one matrix for both would make every word its own best neighbour.",
-        "The model is a logistic regression on the dot product of a centre vector and a context vector. Keeping two matrices avoids the trivial solution of a word scoring highest with itself.",
+        "Under negative sampling the model is a logistic regression on the dot product of a centre vector and a context vector. Keeping two matrices avoids the trivial solution of a word scoring highest with itself.",
         topic="word2vec", level=4),
 
     # ------------------------------------------------------------------
     # glove-fasttext
     # ------------------------------------------------------------------
     mcq("How does fastText handle a word it never saw in training, like 'unfriendliness'?",
-        ["It builds the vector from the word's character n-grams (e.g. 'unf', 'fri', 'ness'), which it did learn",
-         "It returns an error",
-         "It returns a vector of zeros",
-         "It uses the vector of the most similar dictionary word"], 0,
-        "fastText's vocabulary includes pieces of words, not only whole words.",
-        "fastText represents a word as the sum of its character n-gram vectors (usually 3-6 characters), so unseen words and typos still get sensible vectors. word2vec and GloVe cannot do this.",
+        ["It combines the vectors of the word's character n-grams",
+         "It returns the vector of the closest known spelling",
+         "It returns a vector of zeros, as for padding tokens",
+         "It averages the vectors of the words around it"], 0,
+        "Why would a typo such as 'frendly' still get a sensible vector?",
+        "fastText represents a word through its character n-grams (usually 3-6 characters, e.g. 'unf', 'fri', 'ness'), which it did learn, so unseen words and typos still get sensible vectors. word2vec and GloVe cannot do this.",
         topic="glove-fasttext", level=1),
     out('w = "<where>"\nprint([w[i:i + 3] for i in range(len(w) - 2)])',
         ["['<wh', 'whe', 'her', 'ere', 're>']", "['whe', 'her', 'ere']", "['<wh', 'whe', 'her', 'ere', 're>', 'e>']", "['w', 'h', 'e', 'r', 'e']"], 0,
@@ -250,22 +605,22 @@ QUESTIONS = [
        "The whole word 'her' is stored as '<her>', which is a different n-gram from the inner 'her'. Boundary markers keep prefixes, suffixes and whole words apart.",
        topic="glove-fasttext", level=3),
     mcq("What does GloVe learn from, compared with word2vec?",
-        ["A global word-word co-occurrence count matrix for the whole corpus, fitted so dot products match log co-occurrence",
-         "Character n-grams",
-         "Labelled sentiment data",
-         "A transformer's hidden states"], 0,
-        "The name is short for 'Global Vectors'.",
-        "word2vec streams over local windows; GloVe first counts all co-occurrences, then fits vectors with a weighted least-squares objective on log counts. Results are similar in quality.",
+        ["Global word-word co-occurrence counts for the whole corpus",
+         "Character n-grams taken from each word in the corpus",
+         "Sentences labelled by people as positive or negative",
+         "Hidden states of a transformer trained on the corpus"], 0,
+        "Which numbers can you collect in one pass over the text, before any training?",
+        "word2vec streams over local windows; GloVe first counts all co-occurrences, then fits vectors with a weighted least-squares objective so that dot products match log counts. Results are similar in quality.",
         topic="glove-fasttext", level=2),
     fill("GloVe stands for Global ____ (for word representation).", "Vectors",
          "Global ___ for Word Representation (Stanford, 2014).",
          "GloVe = Global Vectors: it uses corpus-wide co-occurrence statistics instead of only local windows.",
          topic="glove-fasttext", level=1),
     mcq("For a morphologically rich language (e.g. Finnish or Turkish, with many word forms), which static embedding method suits best?",
-        ["fastText, because shared sub-word n-grams let rare inflected forms share information",
-         "Plain word2vec, because every form gets its own independent vector",
-         "One-hot vectors",
-         "GloVe with a 10x larger window"], 0,
+        ["fastText, because related word forms share character n-grams",
+         "word2vec, because every word form gets its own separate vector",
+         "One-hot vectors, because no two word forms are ever confused",
+         "GloVe, because it counts each word form over the whole corpus"], 0,
         "Many forms of one root appear only a few times each.",
         "With thousands of forms per root, most forms are rare. fastText's n-grams let 'talossa' and 'talosta' share most of their pieces.",
         topic="glove-fasttext", level=3),
@@ -280,7 +635,7 @@ QUESTIONS = [
     # ------------------------------------------------------------------
     mcq("The famous word2vec result 'king - man + woman ≈ ?' gives:",
         ["queen", "prince", "woman", "kingdom"], 0,
-        "Remove 'male', add 'female', keep 'royal'.",
+        "Which part of 'king' does the subtraction take away?",
         "The difference man -> woman is roughly a consistent 'gender direction', so adding it to 'king' lands near 'queen'.",
         diagram="""
    man ------> woman
@@ -297,7 +652,7 @@ QUESTIONS = [
         topic="analogies", level=2),
     mcq("To solve 'Paris is to France as Tokyo is to ?' with word vectors, which expression do you search near?",
         ["France - Paris + Tokyo", "Paris - France + Tokyo", "Paris + France + Tokyo", "Tokyo - France"], 0,
-        "Take the 'capital -> country' offset and apply it to Tokyo.",
+        "Test your expression on a pair you know: it should turn Rome into Italy.",
         "France - Paris is the 'country-of-this-capital' offset; adding it to Tokyo should land near Japan.",
         topic="analogies", level=2),
     out('import numpy as np\ndef cos(a, b):\n    return a @ b / (np.linalg.norm(a) * np.linalg.norm(b))\nv = {"king": np.array([1., 1., 0.]), "man": np.array([1., 0., 0.]),\n     "woman": np.array([1., 0., 0.3]), "queen": np.array([0.6, 1., 0.6])}\nt = v["king"] - v["man"] + v["woman"]\nall_best = max(v, key=lambda w: cos(t, v[w]))\nbest = max((w for w in v if w not in ("king", "man", "woman")), key=lambda w: cos(t, v[w]))\nprint(all_best, best)',
@@ -310,11 +665,11 @@ QUESTIONS = [
        "It works for some frequent, regular relations (capitals, gender, plurals) and fails often for others. It is also inflated by excluding input words. Treat it as an illustration, not a reasoning engine.",
        topic="analogies", level=3),
     mcq("Why does vector arithmetic on analogies work at all?",
-        ["Training pushes consistent relationships (male->female, country->capital) to show up as roughly parallel offsets between vectors",
-         "The embeddings are designed by hand with a 'gender' dimension",
-         "The vectors are one-hot",
-         "Because cosine similarity is always 1 for related words"], 0,
-        "If 'he' and 'she' differ the same way across many contexts...",
+        ["Consistent relationships appear as roughly parallel offsets",
+         "Each relationship has a dimension that was designed by hand",
+         "Related words always have a cosine similarity close to 1",
+         "Subtracting two vectors removes the words they have in common"], 0,
+        "Compare he/she with uncle/aunt: what do the two pairs share?",
         "Words differing in one consistent way appear in contexts that differ in the same way, so the model learns a similar offset for each pair. No dimension was designed by hand.",
         topic="analogies", level=3),
 
@@ -327,7 +682,10 @@ QUESTIONS = [
         "Same direction -> cosine 1.0, even though b is twice as long. Cosine looks only at the angle, not the length.",
         topic="similarity", level=1),
     mcq("Cosine similarity ranges from -1 to 1. What does a value near 0 mean?",
-        ["The vectors are roughly perpendicular: unrelated", "The vectors are identical", "The vectors are opposite", "One vector is zero length"], 0,
+        ["The vectors are roughly perpendicular: unrelated",
+         "The vectors point the same way: near-identical",
+         "The vectors point opposite ways: opposites",
+         "The vectors have the same length: equal in size"], 0,
         "cos(90°) = ?",
         "1 = same direction, 0 = perpendicular (unrelated), -1 = opposite directions.",
         topic="similarity", level=1),
@@ -359,12 +717,12 @@ QUESTIONS = [
        "With unit vectors, dot = cosine and distance is a decreasing function of cosine. That is why many vector DBs normalise once and then use the cheaper dot product.",
        topic="similarity", level=3),
     mcq("An embedding model's docs say 'use dot product'. Its vectors are NOT normalised. What happens if you switch to cosine?",
-        ["Rankings can change, because the model may encode useful information (like confidence or popularity) in vector length",
-         "Nothing ever changes",
-         "Cosine will raise an error on un-normalised vectors",
-         "Results become exactly reversed"], 0,
-        "Cosine throws away the vector's length.",
-        "Some models are trained with dot-product similarity and use the norm as a signal. Use the metric the model was trained with; for normalised models all three agree anyway.",
+        ["Rankings can change, because vector length may carry information",
+         "Rankings stay the same, because length never affects a dot product",
+         "Rankings are reversed, because cosine measures distance instead",
+         "Rankings can't be computed, because cosine needs unit vectors"], 0,
+        "What does cosine divide by that the dot product does not?",
+        "Some models are trained with dot-product similarity and use the norm as a signal (for example of confidence or popularity), and cosine throws the norm away. Use the metric the model was trained with; for normalised vectors, dot product, cosine and Euclidean distance all give the same ranking.",
         topic="similarity", level=4),
     fill("To turn a vector into a unit vector, divide it by its ____ (np.linalg.norm).", "norm",
          "Also called its length or L2 norm.",
@@ -384,28 +742,28 @@ QUESTIONS = [
        "Static embeddings mix all senses into one vector. Contextual models like BERT give 'bank' a different vector in each sentence.",
        topic="contextual", level=1),
     mcq("What makes BERT's token vectors 'contextual'?",
-        ["Each output vector is computed by attention over the whole sentence, so the same word gets different vectors in different sentences",
-         "BERT uses a bigger lookup table",
-         "BERT stores one vector per sentence in the vocabulary",
-         "BERT vectors are one-hot"], 0,
+        ["Attention mixes in the rest of the sentence, so a word's vector varies",
+         "A larger lookup table stores one vector for each meaning of a word",
+         "A dictionary of whole sentences is stored next to the vocabulary",
+         "Each token's vector is averaged with those of its most common neighbours"], 0,
         "The input embedding is still a lookup; what happens after it?",
         "BERT starts from a static token embedding, then many attention layers mix in information from the surrounding words. The output for 'bank' depends on 'river' or 'loan' nearby.",
         topic="contextual", level=2),
     mcq("In a decoder-only LLM (GPT-style), which token's hidden state summarises a whole input sentence best, if you must pick one?",
-        ["The last token, because with causal attention only it has seen every other token",
-         "The first token, because it comes first",
-         "Any token; they all see the full sentence",
-         "The padding token"], 0,
+        ["The last token, because only it has seen every other token",
+         "The first token, because every other token has seen it",
+         "The middle token, because it sees equally far both ways",
+         "The longest token, because it carries the most information"], 0,
         "Causal attention: each token sees only the tokens before it.",
         "The first token sees only itself; the last token has attended to everything. That is why LLM-based embedding models often use last-token (or mean) pooling.",
         topic="contextual", level=3),
     mcq("Raw BERT embeddings are known to be 'anisotropic'. What does that mean in practice?",
-        ["The vectors crowd into a narrow cone, so even unrelated sentences show high cosine similarity (e.g. 0.8+)",
-         "The vectors are all exactly orthogonal",
-         "The vectors change every run",
-         "The vectors cannot be normalised"], 0,
+        ["The vectors crowd into a narrow cone, so unrelated texts look similar",
+         "The vectors spread out evenly, so related texts look no closer than others",
+         "The vectors depend on batch order, so the same text gives different results",
+         "The vectors have very different lengths, so cosine can't be computed for them"], 0,
         "If every vector shares a big common component...",
-        "A shared dominant direction inflates every cosine. Fixes: fine-tune for similarity (sentence-transformers), or mean-centre / whiten the vectors.",
+        "A shared dominant direction inflates every cosine, so even unrelated sentences can score very high. Fixes: fine-tune for similarity (sentence-transformers), or mean-centre / whiten the vectors.",
         topic="contextual", level=4),
     out('import numpy as np\ndef cos(a, b):\n    return a @ b / (np.linalg.norm(a) * np.linalg.norm(b))\na = np.array([10., 1., 0.])\nb = np.array([10., 0., 1.])\nmu = (a + b) / 2               # mean of the collection\nprint(round(float(cos(a, b)), 2), round(float(cos(a - mu, b - mu)), 2))',
         ["0.99 -1.0", "0.99 0.99", "0.0 -1.0", "0.5 0.0"], 0,
@@ -417,10 +775,10 @@ QUESTIONS = [
        "Embeddings come from hidden states (or a dedicated embedding model), not generated text. Dedicated embedding models are trained with contrastive objectives for similarity.",
        topic="contextual", level=2),
     mcq("Which layer of a transformer gives the 'best' contextual embeddings?",
-        ["It depends on the task: middle layers often hold the most general features; the last layer is specialised to the training objective",
-         "Always the input embedding layer",
-         "Always the last layer",
-         "Always the first attention layer"], 0,
+        ["It depends on the task: middle layers are often more general",
+         "It depends on the text: longer inputs need the later layers",
+         "The last layer: every layer improves on the one before it",
+         "The input layer: attention blurs the meaning of each word"], 0,
         "The last layer is shaped to predict the next (or masked) token.",
         "Probing studies show syntax peaks in middle layers and the top layers specialise in the pretraining task. Many embedding models are fine-tuned so the last layer is good, which avoids this choice.",
         topic="contextual", level=4),
@@ -429,10 +787,10 @@ QUESTIONS = [
     # sentence
     # ------------------------------------------------------------------
     mcq("What is a sentence embedding?",
-        ["One vector for a whole sentence or passage, so whole texts can be compared by similarity",
-         "One vector per character",
-         "The list of word IDs",
-         "A summary written in words"], 0,
+        ["One vector that represents a whole sentence or passage",
+         "One vector for each character in a sentence or passage",
+         "One short sentence that summarises a longer passage",
+         "One list of the vocabulary ids of a sentence's words"], 0,
         "Semantic search compares a query with whole documents.",
         "A sentence embedding packs a whole text into one fixed-size vector. It is the building block of semantic search and RAG retrieval.",
         topic="sentence", level=1),
@@ -442,22 +800,22 @@ QUESTIONS = [
         "Mean pooling must use the attention mask, or padding leaks into the sentence vector. The masked mean is (1+3)/2 = 2.",
         topic="sentence", level=3),
     mcq("Bi-encoder vs cross-encoder: which is correct?",
-        ["Bi-encoder embeds query and document separately (fast, pre-computable); cross-encoder reads the pair together (slower, more accurate)",
-         "Bi-encoder reads the pair together; cross-encoder embeds separately",
-         "Both read the pair together",
-         "Cross-encoders produce vectors you store in a vector database"], 0,
+        ["Bi-encoder embeds the two texts separately; cross-encoder reads them together",
+         "Cross-encoder embeds the two texts separately; bi-encoder reads them together",
+         "Bi-encoder is the slower but more accurate one; cross-encoder is the faster one",
+         "Cross-encoder gives vectors that can be stored; bi-encoder gives only a score"], 0,
         "Which one lets you embed a million documents once, ahead of time?",
-        "Bi-encoders produce reusable vectors, perfect for a vector index. Cross-encoders output a relevance score for one (query, doc) pair and cannot be pre-computed.",
+        "Bi-encoders produce reusable vectors, perfect for a vector index. Cross-encoders output a relevance score for one (query, doc) pair and cannot be pre-computed. Reading the two texts together makes the cross-encoder more accurate but much slower.",
         diagram="""
  bi-encoder :  q -> [enc] -> vq    d -> [enc] -> vd   score = cos(vq, vd)
  cross-enc  :  [q ; d] -> [enc] -> score
 """,
         topic="sentence", level=2),
     mcq("A typical production retrieval pipeline uses both. In what order?",
-        ["Bi-encoder retrieves the top ~100 from millions, then a cross-encoder re-ranks those 100",
-         "Cross-encoder over all million documents, then a bi-encoder re-ranks",
-         "Only a cross-encoder",
-         "Bi-encoder only, then sort alphabetically"], 0,
+        ["Bi-encoder finds the top ~100, then a cross-encoder re-ranks them",
+         "Cross-encoder finds the top ~100, then a bi-encoder re-ranks them",
+         "Both score every document, then the two scores are added together",
+         "Bi-encoder handles short queries, and a cross-encoder handles long ones"], 0,
         "Run the expensive model on as few items as possible.",
         "Retrieve cheaply, re-rank precisely. A cross-encoder over 1M documents means 1M forward passes per query, far too slow.",
         analogy="Like a database: a cheap index scan narrows candidates, then an expensive filter runs on the few remaining rows.",
@@ -467,18 +825,18 @@ QUESTIONS = [
        "Raw [CLS] (and even raw mean pooling) is poor for similarity; it was often worse than averaging GloVe vectors. Sentence-transformers fine-tune with contrastive pairs to fix this.",
        topic="sentence", level=3),
     mcq("How are models like sentence-transformers (SBERT) trained to give good sentence embeddings?",
-        ["Contrastive learning: pull embeddings of matching pairs (question, answer) together and push non-matching pairs apart",
-         "Next-token prediction only",
-         "By copying word2vec vectors",
-         "By minimising the vector length"], 0,
-        "Other items in the same batch can serve as negatives.",
+        ["Contrastive learning: pull matching pairs together, push others apart",
+         "Next-token prediction: guess how each sentence is going to continue",
+         "Averaging: copy word2vec vectors and take the mean of each sentence",
+         "Compression: shorten each vector until the sentence can't be rebuilt"], 0,
+        "The training signal should reward exactly what search needs.",
         "Pairs of related texts are pulled together and the other texts in the batch serve as negatives (multiple-negatives ranking / InfoNCE loss). The objective directly matches how embeddings are used.",
         topic="sentence", level=3),
     mcq("Some embedding models (e.g. E5) require prefixes like 'query: ' and 'passage: '. What happens if you embed both sides without them?",
-        ["Retrieval quality drops, because the model was trained to place queries and passages asymmetrically",
-         "Nothing; prefixes are cosmetic",
-         "The model throws an error",
-         "Vectors become all zeros"], 0,
+        ["Retrieval quality drops, with no error to warn you",
+         "Retrieval fails, with an error about a missing prefix",
+         "Retrieval is unchanged, as the prefixes are cosmetic",
+         "Retrieval improves, as less text blurs each vector"], 0,
         "Short questions and long passages look very different.",
         "Asymmetric models learn different roles for queries and documents. Skipping the prefixes, or using them on one side only, quietly hurts recall. Read the model card.",
         topic="sentence", level=4),
@@ -492,8 +850,11 @@ QUESTIONS = [
     # dimensions
     # ------------------------------------------------------------------
     mcq("Roughly what size are typical embedding vectors?",
-        ["A few hundred to a few thousand numbers (e.g. 384, 768, 1536, 3072)", "Exactly 2 or 3 numbers", "About 50,000 numbers", "One number per word in the document"], 0,
-        "word2vec used 300.",
+        ["A few hundred to a few thousand numbers",
+         "Two or three numbers, as in the diagrams",
+         "One number for each word in the document",
+         "One number for each word in the vocabulary"], 0,
+        "Too few numbers can't separate words; one per word is one-hot again.",
         "Small models use about 384 dims, BERT-base 768, popular API embedding models 1536 to 3072. Diagrams show 2D only for drawing.",
         topic="dimensions", level=1),
     out('n_docs, dim, bytes_per_float = 1_000_000, 768, 4\nprint(round(n_docs * dim * bytes_per_float / 1e9, 2), "GB")',
@@ -502,18 +863,18 @@ QUESTIONS = [
         "1M x 768 x 4 bytes = 3.07 GB of raw vectors before any index overhead. Dimension directly drives memory, disk and search cost.",
         topic="dimensions", level=2),
     mcq("What is the trade-off when choosing a higher embedding dimension?",
-        ["Can capture more nuance, but costs more memory, storage and search time, with diminishing returns",
-         "Always strictly better with no cost",
-         "Always worse",
-         "Dimension only affects training, not search"], 0,
-        "Every stored vector grows with the dimension.",
+        ["More nuance, but more memory and slower search",
+         "More nuance, with the same memory and search time",
+         "Less nuance, but less memory and faster search",
+         "Slower training, but no effect on search or storage"], 0,
+        "Picture a million stored vectors at 768 and then at 3072 numbers each.",
         "Going from 768 to 3072 dims quadruples storage and distance computation. Quality usually improves a little; benchmark on your own data.",
         topic="dimensions", level=2),
     mcq("What is special about Matryoshka embeddings?",
-        ["They are trained so the first k dimensions alone (e.g. the first 256 of 1024) still work as a good, smaller embedding",
-         "They nest documents inside each other",
-         "They can only be used for images",
-         "They are binary vectors"], 0,
+        ["The first k dimensions alone still work as a smaller embedding",
+         "Any random k dimensions still work as a smaller embedding",
+         "Each embedding holds the embeddings of its document's sections",
+         "Each embedding holds one bit per dimension instead of a float"], 0,
         "Named after Russian nesting dolls.",
         "Matryoshka Representation Learning applies the training loss at several prefix lengths, so the most important information sits in the early dimensions. You can truncate to trade quality for cost.",
         topic="dimensions", level=3),
@@ -527,38 +888,38 @@ QUESTIONS = [
        "In ordinary models, information is spread across all dimensions, so naive truncation can damage quality badly. Only Matryoshka-trained models are designed to be cut.",
        topic="dimensions", level=3),
     mcq("Besides fewer dimensions, which technique also shrinks vector storage a lot?",
-        ["Quantisation: store each number as int8 or even 1 bit instead of float32",
-         "Converting vectors to JSON strings",
-         "Adding more dimensions",
-         "Storing one vector per character"], 0,
+        ["Quantisation: store int8 or 1-bit numbers, not float32",
+         "Normalisation: scale every vector to a length of 1",
+         "Serialisation: store the vectors as compact JSON text",
+         "Over-fetching: retrieve extra candidates and rescore them"], 0,
         "float32 is 4 bytes per number.",
         "int8 quantisation is 4x smaller, binary 32x smaller, usually with a re-ranking step on full vectors to recover accuracy. It combines well with Matryoshka truncation.",
         topic="dimensions", level=4),
     mcq("In very high dimensions with random data, the nearest and farthest neighbours of a point end up at almost the same distance. What is this called?",
-        ["Distance concentration, part of the curse of dimensionality",
-         "Overfitting",
-         "Anisotropy only",
-         "Vanishing gradients"], 0,
-        "As dimensions grow, distances bunch together.",
-        "For random high-dimensional data, the max/min distance ratio approaches 1, so 'nearest' becomes less meaningful. Real embeddings lie on lower-dimensional structure, which is why search still works.",
+        ["Distance concentration",
+         "Distance weighting",
+         "Distance-metric learning",
+         "Embedding collapse"], 0,
+        "It is one face of the curse of dimensionality.",
+        "As dimensions grow, distances bunch together: for random data the max/min distance ratio approaches 1, so 'nearest' becomes less meaningful. This is part of the curse of dimensionality. Real embeddings lie on lower-dimensional structure, which is why search still works.",
         topic="dimensions", level=4),
 
     # ------------------------------------------------------------------
     # vector-search
     # ------------------------------------------------------------------
     mcq("What is semantic search?",
-        ["Finding documents by meaning: embed the query and return documents whose vectors are closest",
-         "Finding documents containing the exact query words",
-         "Sorting documents alphabetically",
-         "Searching with SQL LIKE"], 0,
+        ["Finding the documents whose meaning is closest to the query",
+         "Finding the documents that contain the query's exact words",
+         "Finding the documents that other documents link to the most",
+         "Finding the documents that users opened after similar queries"], 0,
         "'cheap flights' should find 'low-cost airfare'.",
         "Embed every document once, embed the query at search time, return the nearest vectors. Keyword search matches strings; semantic search matches meaning.",
         topic="vector-search", level=1),
     mcq("What does a vector database do that a normal SQL index doesn't?",
-        ["Quickly finds the stored vectors MOST SIMILAR to a query vector (nearest neighbours), not rows that are exactly equal",
-         "Stores text in compressed form",
-         "Runs SQL joins faster",
-         "Trains the embedding model"], 0,
+        ["Quickly finds the stored vectors most similar to a query vector",
+         "Quickly finds the stored rows that exactly equal a query value",
+         "Quickly finds the stored rows between a low and a high value",
+         "Quickly trains the embedding model on the vectors it has stored"], 0,
         "A B-tree answers 'where id = 42'. What question does a vector index answer?",
         "A B-tree or hash index is built for equality and ranges. A vector index (HNSW, IVF) is built for 'top-k closest by cosine/dot'.",
         analogy="A vector DB is an index for similarity instead of equality.",
@@ -574,19 +935,19 @@ QUESTIONS = [
         "About 7.7 billion multiply-adds per query for exact search over 10M vectors. At many queries per second, that is why vector DBs use approximate indexes.",
         topic="vector-search", level=3),
     mcq("ANN stands for Approximate Nearest Neighbour. What do you give up for its speed?",
-        ["A guarantee: it may miss some of the true nearest neighbours (recall below 100%)",
-         "The ability to store vectors",
-         "Support for cosine similarity",
-         "Nothing; it is always exact"], 0,
-        "Approximate = 'usually right'.",
+        ["Certainty: it may miss some true nearest neighbours",
+         "Freshness: it can't add vectors after it has been built",
+         "Flexibility: it works with Euclidean distance only",
+         "Precision: it returns each distance as a whole number"], 0,
+        "What could be wrong with the list of results it returns?",
         "ANN indexes trade a little recall (say 95-99%) for searching millions of vectors in milliseconds. You measure recall@k against brute force to tune them.",
         topic="vector-search", level=2),
     mcq("What is the main idea behind HNSW (Hierarchical Navigable Small World)?",
-        ["A layered graph: sparse long-range links on top layers for big jumps, dense local links below; search greedily walks towards the query",
-         "Hash each vector into a bucket and only compare inside the bucket",
-         "Sort vectors by their first dimension",
-         "Train a neural network to predict the answer"], 0,
-        "Like a skip list, but on a proximity graph.",
+        ["A layered graph: long jumps on top, short local links below",
+         "A hash table: similar vectors share a bucket and are compared",
+         "A set of clusters: only the closest few are searched in full",
+         "A sorted list: vectors are ordered by their first dimension"], 0,
+        "How does a skip list reach an item without visiting them all?",
         "Search starts on the sparse top layer, hops greedily closer, drops down a layer and repeats. It costs roughly logarithmic time with high recall, at the price of extra memory for the graph links.",
         diagram="""
  L2:  A ---------------- F            (few nodes, long hops)
@@ -597,28 +958,28 @@ QUESTIONS = [
         analogy="Like a skip list or an airline network: fly hub to hub, then take local roads.",
         topic="vector-search", level=3),
     mcq("In HNSW, raising efSearch (the size of the candidate list during a query) does what?",
-        ["Increases recall but makes each query slower",
-         "Makes queries faster and more accurate at no cost",
-         "Reduces memory use",
-         "Changes the embedding model"], 0,
+        ["Raises recall but makes each query slower",
+         "Raises recall and makes each query faster",
+         "Lowers recall but makes each query faster",
+         "Raises recall but needs the index rebuilt"], 0,
         "More candidates explored = ?",
         "efSearch is the runtime speed/recall knob. M (links per node) and efConstruction affect build time, memory and graph quality.",
         topic="vector-search", level=3),
     mcq("An IVF index clusters vectors (say into 1000 lists) and searches only the closest nprobe lists. What happens with nprobe = 1?",
-        ["Very fast, but the true neighbour is missed whenever it sits in a neighbouring cluster",
-         "Exactly the same results as brute force",
-         "It searches all 1000 clusters",
-         "It fails for normalised vectors"], 0,
-        "Points near a cluster boundary...",
+        ["Very fast, but it misses neighbours in the next cluster",
+         "Very slow, but it finds the same results as brute force",
+         "Very fast, but it works only if vectors aren't normalised",
+         "Very slow, because each vector becomes its own cluster"], 0,
+        "What share of the data does one list out of 1000 hold?",
         "IVF trades recall for speed through nprobe: queries near cluster borders lose neighbours that fell into the next cell. nprobe = number of lists gives brute force again.",
         topic="vector-search", level=4),
     mcq("You need 'top 5 similar products that are in stock and under $50'. Filtering AFTER the ANN search returns only 1 result. Why?",
-        ["The ANN returned the top-k first, and most of those failed the filter; you need pre-filtering or filtered search (or to fetch a larger k)",
-         "Vector databases cannot store metadata",
-         "Cosine similarity does not work with prices",
-         "The embedding dimension is too low"], 0,
-        "Retrieve 5 then filter -> how many survive?",
-        "Post-filtering a small top-k can leave almost nothing. Production vector DBs support filtered HNSW / pre-filtering; otherwise over-fetch (k = 100) and then filter.",
+        ["Most of the top-k failed the filter; filter during the search instead",
+         "The metadata changed the vectors; keep prices out of the database",
+         "Cosine can't compare prices; add the price as an extra dimension",
+         "The index missed close neighbours; rebuild it with more links instead"], 0,
+        "Which items did the filter get to see?",
+        "Post-filtering a small top-k can leave almost nothing. Production vector DBs support filtered HNSW / pre-filtering; otherwise over-fetch (k = 100) and then filter. The index did its job here: a rebuilt one would return much the same top-k, and those items would still fail the filter.",
         topic="vector-search", level=4),
     tf("For a few thousand documents, a plain NumPy matrix multiply (brute force) is often fast enough and simpler than running a vector database.", True,
        "5,000 x 768 multiply-adds is tiny for a CPU.",
@@ -633,10 +994,10 @@ QUESTIONS = [
        "Each model learns its own space; dimension 17 means something different in each. Cross-model cosine scores are meaningless even when the shapes match.",
        topic="drift-bias", level=1),
     mcq("You upgrade your embedding model. What must you do with the vectors already in your index?",
-        ["Re-embed the whole corpus with the new model (and embed queries with the same model)",
-         "Nothing; old and new vectors are compatible",
-         "Only normalise the old vectors",
-         "Delete half of them"], 0,
+        ["Re-embed the whole corpus with the new model",
+         "Normalise the old vectors to a length of 1",
+         "Re-embed only the documents added since then",
+         "Pad the old vectors to the new model's size"], 0,
         "Queries and documents must live in the same space.",
         "Mixing old document vectors with new query vectors breaks search silently. Version your index by model name, re-embed, and switch over in one step (blue-green).",
         analogy="Like changing a password-hash algorithm: old hashes don't match new ones, so you must migrate.",
@@ -647,28 +1008,28 @@ QUESTIONS = [
         "Each model is self-consistent (cat ~ kitten = 0.99 in both), yet the same word compared ACROSS models scores 0. Real models differ by far more than a rotation, so mixed indexes are garbage.",
         topic="drift-bias", level=3),
     mcq("A team's RAG search quality slowly drops over months; nothing in the code changed. What is a likely embedding-related cause?",
-        ["Data drift: new documents and queries use new vocabulary or topics the embedding model represents poorly",
-         "The vectors rot on disk",
-         "Cosine similarity wears out",
-         "HNSW graphs delete themselves"], 0,
-        "The model is frozen; the world is not.",
+        ["Data drift: new documents and queries use terms the model handles poorly",
+         "Weight drift: the embedding model's weights change a little on every call",
+         "Index decay: stored vectors lose precision each time that they are read",
+         "Metric drift: cosine scores fall as the number of stored vectors grows"], 0,
+        "Which parts of the system can change when nobody deploys anything?",
         "New product names, slang or domains shift the input distribution. Monitor retrieval quality with a fixed eval set, and re-evaluate or fine-tune the embedding model.",
         topic="drift-bias", level=3),
     mcq("A provider silently updates the model behind the same embedding API name. Your index has 2M vectors from before the update. What is the safest practice?",
-        ["Pin an exact model version, store the model version with every vector, and alert if new embeddings of a fixed probe text change",
-         "Never re-embed anything",
-         "Trust that the API name guarantees identical vectors",
-         "Mix old and new vectors and average the scores"], 0,
+        ["Pin the model version, store it with each vector, and test a fixed probe text",
+         "Trust the API name, store only the vectors, and re-embed the corpus every year",
+         "Pin the index version, keep the old vectors, and embed new texts with the update",
+         "Search with old and new query vectors, and average the two scores for each result"], 0,
         "How would you even DETECT the change?",
         "Treat the embedding model like a schema version: pin it, record it per vector, and run a canary (embed fixed texts and compare with stored vectors). Re-embed on any change.",
         topic="drift-bias", level=4),
     mcq("The word2vec analogy 'man : computer programmer :: woman : ?' famously returned 'homemaker'. What does this show?",
-        ["Embeddings learn and can amplify the social biases present in their training text",
-         "The model has a bug in its arithmetic",
-         "Analogies only work in 2D",
-         "The vocabulary was too small"], 0,
+        ["Embeddings absorb social biases from their training text",
+         "Embeddings contain an arithmetic bug for long phrases",
+         "Embeddings can only solve analogies about countries",
+         "Embeddings need a larger vocabulary to handle job titles"], 0,
         "Where did the model learn its associations?",
-        "Embeddings reflect co-occurrence statistics, including stereotypes. Downstream systems (search, CV screening) can then reproduce those biases.",
+        "Embeddings reflect co-occurrence statistics, including stereotypes. Downstream systems (search, CV screening) can then reproduce or even amplify those biases.",
         topic="drift-bias", level=2),
     out('import numpy as np\ng = np.array([1., 0., 0.])               # unit "gender direction" (he - she, normalised)\nv = np.array([0.4, 0.7, 0.2])            # embedding of "engineer"\nv_debiased = v - (v @ g) * g\nprint(round(float(v @ g), 2), round(float(v_debiased @ g), 2), v_debiased)',
         ["0.4 0.0 [0.  0.7 0.2]", "0.4 0.4 [0.4 0.7 0.2]", "0.0 0.0 [0.  0.7 0.2]", "0.4 0.0 [0.4 0.  0. ]"], 0,
@@ -740,12 +1101,12 @@ for ids in ([0], [1]):
         question="Dense Adam on an embedding table over two steps. What does this print?",
         topic="embedding-code", level=4),
     mcq("A recommender has a 50-million-row item embedding table, and each batch touches only a few thousand rows. Training is slow and memory-heavy. What is the standard PyTorch remedy?",
-        ["nn.Embedding(..., sparse=True) with an optimizer that supports sparse gradients (e.g. SparseAdam), so only the touched rows are updated",
-         "Use a smaller batch size",
-         "Switch to float64 for more precision",
-         "Freeze the table and train only the top layers"], 0,
-        "A dense gradient for 50M rows is mostly zeros.",
-        "By default the embedding gradient is a dense tensor the size of the whole table, plus two Adam state tensors of the same size. sparse=True produces a sparse gradient of only the touched rows, and SparseAdam updates only those rows and their state. The catch: only some optimizers support sparse gradients, and weight decay on all rows no longer happens.",
+        ["Use nn.Embedding(..., sparse=True) with an optimizer such as SparseAdam",
+         "Use nn.Embedding(..., padding_idx=0) with a much smaller batch size",
+         "Use nn.Embedding.from_pretrained(..., freeze=True) and train the top layers",
+         "Use nn.Embedding(..., dtype=torch.float64) with a lower learning rate"], 0,
+        "How many of the 50M rows have a useful gradient after one batch?",
+        "By default the embedding gradient is a dense tensor the size of the whole table, plus two Adam state tensors of the same size. sparse=True produces a sparse gradient of only the touched rows, and SparseAdam updates only those rows and their state. Freezing the table would be cheap too, but then the items never learn. The catch: only some optimizers support sparse gradients, and weight decay on all rows no longer happens.",
         topic="embedding-code", level=4),
     tf("nn.Embedding(..., max_norm=1.0) rescales looked-up rows whose norm exceeds 1.0, and it does so by modifying the weight table in place during the forward pass.", True,
        "Read the documentation note about max_norm.",
@@ -759,11 +1120,11 @@ for ids in ([0], [1]):
          "Positive pairs (a question and its answer, two paraphrases) are pulled together; negatives (unrelated texts) are pushed apart. The embedding model learns 'similar' only from which pairs you label as positive, so the training pairs define what your search engine will treat as relevant.",
          topic="contrastive", level=1),
     mcq("What does contrastive training of an embedding model do?",
-        ["Pulls the vectors of matching pairs together and pushes non-matching texts apart, so cosine similarity reflects relevance",
-         "Predicts the next token, like a language model",
-         "Clusters texts with k-means and stores the centroids",
-         "Compresses vectors to fewer dimensions"], 0,
-        "Think 'attract positives, repel negatives'.",
+        ["Pulls matching pairs together and pushes non-matching texts apart",
+         "Pulls all the texts together so that they share one narrow region",
+         "Predicts the next token so that the model learns fluent language",
+         "Groups the texts with k-means so that each gets a cluster label"], 0,
+        "What must be true of the cosines for search to rank well?",
         "The loss looks at similarities directly: the matching passage must score higher than the others. That is why contrastively trained models beat raw BERT or LLM hidden states for search: the objective is the same as the way the vectors are used.",
         diagram="""
  before training         after training
@@ -784,11 +1145,11 @@ for t in (1.0, 0.1):
         question="InfoNCE loss with in-batch negatives at two temperatures. What does this print?",
         topic="contrastive", level=3),
     mcq("Why do contrastive embedding models usually benefit from larger batch sizes when using in-batch negatives?",
-        ["Each query is contrasted with every other passage in the batch, so a bigger batch gives more (and harder) negatives per step",
-         "Larger batches always make every model generalise better",
-         "Batch size changes the embedding dimension",
-         "In-batch negatives only work with batch size 1"], 0,
-        "With batch size B, how many negatives does each query get for free?",
+        ["Each query is compared with more negatives in every step",
+         "Each query is compared with more positives in every step",
+         "Each step uses a larger embedding size for every query",
+         "Each step sees fewer mistakes in the labels of the pairs"], 0,
+        "With batch size B, what is each query compared with?",
         "With batch size B each query gets B - 1 negatives at no extra cost. More negatives make the task harder and the gradients more informative. That is why embedding training uses batches in the thousands and tricks like gradient caching to fit them in memory.",
         topic="contrastive", level=3),
     out("""import numpy as np
@@ -801,20 +1162,20 @@ print(round(max(0.0, d(a, p) - d(a, n) + 0.5), 3))""",
         question="Triplet loss with a margin of 0.5. What does this print?",
         topic="contrastive", level=3),
     mcq("A Q&A dataset has many near-duplicate questions. With in-batch negatives, two paraphrased questions with the same answer often land in one batch. What goes wrong?",
-        ["False negatives: the other question's answer is treated as a negative although it is correct, so the model is pushed to separate truly relevant pairs",
-         "Nothing; duplicates only add more positives",
-         "The loss becomes negative",
-         "The batch size effectively doubles"], 0,
-        "In-batch negatives assume every other passage in the batch is irrelevant.",
-        "In-batch negatives assume 'everything else is wrong'. Duplicates break that assumption and the loss actively pushes correct answers apart, which hurts recall. Fixes: deduplicate or group by answer before batching, or mask same-answer pairs out of the loss.",
+        ["Correct answers are treated as negatives and pushed away",
+         "Duplicate answers are treated as positives and counted twice",
+         "Similar questions cancel out, so the batch gives no gradient",
+         "Similar questions make the loss negative, so training diverges"], 0,
+        "What label does the other question's answer get for this query?",
+        "These are false negatives. In-batch negatives assume 'everything else is wrong'. Duplicates break that assumption and the loss actively pushes correct answers away from their question, which hurts recall. Fixes: deduplicate or group by answer before batching, or mask same-answer pairs out of the loss.",
         topic="contrastive", level=4),
     mcq("You mine hard negatives by taking the top 5 BM25 results for each training query that are not labelled positive. Fine-tuning makes retrieval worse. What is the most likely reason?",
-        ["Many 'negatives' are actually relevant but unlabelled, so the model learns to push real answers away; mine from lower ranks (e.g. 30-100) or filter with a cross-encoder",
-         "Hard negatives always hurt; only random negatives should be used",
-         "BM25 cannot be used with neural models",
-         "The batch size is too large"], 0,
+        ["Many of the 'negatives' are relevant but unlabelled, so good answers get pushed away",
+         "Many of the 'negatives' are far too easy, so the model learns nothing new from them",
+         "Hard negatives always hurt retrieval, so only random passages should ever be used",
+         "BM25 negatives match on keywords, so they can't be used to train a dense retriever"], 0,
         "How complete are relevance labels usually?",
-        "Real datasets label one or two positives per query, and the top BM25 hits often include other correct passages. Treating them as negatives is label noise aimed at your best candidates. Standard practice: skip the very top ranks, and drop candidates a cross-encoder scores as relevant.",
+        "Real datasets label one or two positives per query, and the top BM25 hits often include other correct passages. Treating them as negatives is label noise aimed at your best candidates. Standard practice: skip the very top ranks (mine from, say, 30-100), and drop candidates a cross-encoder scores as relevant.",
         topic="contrastive", level=4),
     tf("In InfoNCE, lowering the temperature makes the loss concentrate on the hardest negatives (those with similarity close to the positive).", True,
        "Dividing by a small number exaggerates differences before the softmax.",
@@ -835,18 +1196,18 @@ print(round(loss.item(), 4), round(math.log(8), 4))""",
     # hybrid-search (round 2)
     # ------------------------------------------------------------------
     mcq("What is BM25?",
-        ["A keyword ranking function: a refined TF-IDF score that rewards documents containing the query's words, especially rare ones",
-         "A 25-layer neural embedding model",
-         "A vector database index type",
-         "A method to compress embeddings to 25 bytes"], 0,
+        ["A keyword ranking function that refines TF-IDF",
+         "A neural embedding model with 25 layers",
+         "A vector index that refines the HNSW graph",
+         "A compression method for storing embeddings"], 0,
         "It is the classic engine behind Elasticsearch and Lucene.",
         "BM25 scores a document by the query terms it contains, weighted by how rare each term is (IDF), with saturation for repeated terms and a correction for document length. No training, no GPU, and still a strong baseline that dense retrieval is measured against.",
         topic="hybrid-search", level=1),
     mcq("Users search a support index for error codes like 'ERR-4012'. Dense embedding search returns tickets about other errors. What is the usual fix?",
-        ["Hybrid search: run BM25 keyword search alongside the dense search and fuse the two rankings",
-         "Use a bigger embedding dimension",
-         "Lower the cosine threshold",
-         "Remove all numbers from the documents"], 0,
+        ["Hybrid search: run BM25 alongside and fuse the rankings",
+         "Larger vectors: use a model with more dimensions per text",
+         "A lower threshold: accept results with a smaller cosine",
+         "Cleaner text: strip the numbers out before embedding"], 0,
         "Which method matches exact strings?",
         "Dense models capture meaning but blur rare exact tokens: 'ERR-4012' and 'ERR-4013' look almost identical to them. BM25 matches the exact term. Hybrid search gets semantic recall plus exact-match precision for IDs, names, SKUs and code symbols, which is why most production RAG stacks use it.",
         topic="hybrid-search", level=2),
@@ -873,12 +1234,12 @@ print(sorted(score, key=score.get, reverse=True))""",
          "RRF(d) = sum over lists of 1 / (k + rank_d). The constant k = 60 damps the advantage of the very top ranks. Because it uses only ranks, it fuses retrievers whose scores live on different scales.",
          topic="hybrid-search", level=3),
     mcq("A teammate fuses BM25 and dense search by adding the raw scores: bm25_score + cosine. Results are basically the BM25 ranking. Why?",
-        ["The scores are on different scales: BM25 is unbounded (often 5-30) while cosine sits in [-1, 1], so BM25 dominates the sum",
-         "Cosine scores are always negative",
-         "Adding scores is the same as RRF",
-         "Dense scores are ignored when BM25 is present"], 0,
+        ["BM25 scores are much larger than cosines, so they dominate the sum",
+         "Cosine scores are mostly negative, so they cancel out in the sum",
+         "Adding the scores is the same as RRF, which favours keyword matches",
+         "Dense scores are given in ranks, so they can't be added to BM25 scores"], 0,
         "Compare a typical BM25 score with a typical cosine.",
-        "Raw-score fusion needs normalisation (min-max or z-score per query) and a tuned weight, and BM25 ranges vary from query to query. Rank-based fusion (RRF) side-steps this, which is why it is the default in many vector databases. It is the classic mistake of summing values in different units.",
+        "BM25 is unbounded (often 5-30) while cosine sits in [-1, 1]. Raw-score fusion needs normalisation (min-max or z-score per query) and a tuned weight, and BM25 ranges vary from query to query. Rank-based fusion (RRF) side-steps this, which is why it is a common default in vector databases. It is the classic mistake of summing values in different units.",
         analogy="Like adding milliseconds to seconds and wondering why one term always wins.",
         topic="hybrid-search", level=3),
     out("""retrieved = [["d3", "d1", "d7"], ["d2", "d9", "d4"], ["d8", "d6", "d5"]]
@@ -899,19 +1260,19 @@ print([round(tf_part(t), 2) for t in (1, 2, 10, 100)])""",
         question="The term-frequency saturation part of BM25. What does this print?",
         topic="hybrid-search", level=3),
     mcq("You embed whole 20-page documents as single vectors for RAG. Searches for specific facts return the right documents only sometimes. What is the main problem?",
-        ["One vector for a long, multi-topic text is a blurry average (and is often truncated), so a specific fact barely influences it; chunk into passages, optionally returning the parent document",
-         "Long documents always get higher cosine scores",
-         "The vector database cannot store long documents",
-         "Embeddings ignore the first page"], 0,
+        ["One vector blurs many topics, so a single fact barely affects it",
+         "One vector grows with the text, so long documents always score higher",
+         "One vector keeps every fact, but cosine can only read the first few",
+         "One vector holds only names and dates, so other facts are left out"], 0,
         "Average the meaning of 40 different paragraphs: what is left?",
-        "Pooling over thousands of tokens dilutes every individual fact, and most encoders truncate at 512-8k tokens anyway. Chunks of a few hundred tokens keep each vector about one thing. Too-small chunks lose context, so a common pattern is 'retrieve small, return big' (small chunks for search, the parent section for the LLM).",
+        "Pooling over thousands of tokens dilutes every individual fact, and many encoders truncate long input anyway. Chunks of a few hundred tokens keep each vector about one thing. Too-small chunks lose context, so a common pattern is 'retrieve small, return big' (small chunks for search, the parent section for the LLM).",
         topic="hybrid-search", level=3),
     mcq("You evaluate a retriever on queries an LLM generated from your own chunks ('write a question this passage answers'). BM25 scores much higher than on real user queries. What is the main issue?",
-        ["Generated questions copy the passage's wording, so the benchmark rewards lexical overlap and overstates recall compared with real users' phrasing",
-         "LLM-generated questions are always too hard",
-         "BM25 cannot handle generated text",
-         "Synthetic queries make dense retrieval look better, not BM25"], 0,
-        "Real users don't know which words the document uses.",
+        ["The questions copy the passages' wording, which favours keyword matching",
+         "The questions avoid the passages' wording, which favours keyword matching",
+         "The questions are harder than real ones, which only BM25 can cope with",
+         "The questions share one topic, which lets BM25 reuse its word counts"], 0,
+        "What did the LLM have in front of it when it wrote each question?",
         "Synthetic queries leak the answer's vocabulary, inflating keyword methods and hiding the paraphrase gap that dense retrieval exists to solve. Mitigations: prompt for paraphrased or high-level questions, mix in real logged queries, and check per-source metrics. An eval set that does not look like production traffic is a test suite that tests the wrong thing.",
         topic="hybrid-search", level=4),
     tf("A modern dense retriever always beats BM25, so on a new domain with no training data you can drop keyword search.", False,
@@ -980,27 +1341,27 @@ print(round(hits / 6, 2))""",
         question="Measuring an ANN index's recall@3 against brute force. What does this print?",
         topic="vector-search", level=3),
     mcq("To build word-level features from BERT for the word 'tokenization', which WordPiece splits into 'token' + '##ization', what is the usual approach?",
-        ["Average (or take the first of) the vectors of its sub-word tokens, found via the tokenizer's word_ids or offsets",
-         "Use only the [CLS] vector",
-         "Look the word up in BERT's vocabulary; it has one vector",
-         "Concatenate all the sentence's token vectors"], 0,
+        ["Pool the vectors of its sub-word tokens, for example by averaging",
+         "Take the [CLS] vector, because it covers every word in the sentence",
+         "Look up its row in the input embedding table, one row for each word",
+         "Join all the token vectors of the sentence into one much longer vector"], 0,
         "The model gives one vector per token, not per word.",
         "Contextual models output a vector per sub-word token. To get one vector per word (for NER or word similarity), map tokens back to words with word_ids() or offsets and pool their vectors (mean or first sub-token). The input embedding table row is NOT contextual, so looking up the vocabulary misses the point.",
         topic="contextual", level=3),
     mcq("Your embedding model has a 512-token limit. Some chunks are 900 tokens. What happens in most libraries if you embed them as they are?",
-        ["The input is silently truncated to 512 tokens, so the last ~400 tokens never influence the vector",
-         "An error is always raised",
-         "The model processes all 900 tokens with extended positions",
-         "The vector length grows to fit the extra tokens"], 0,
-        "Truncation is usually on by default in embedding wrappers.",
+        ["The text is cut to 512 tokens, and the rest is silently ignored",
+         "The text is split into two parts, and the vectors are averaged",
+         "The text is rejected with an error that gives the token count",
+         "The text is embedded in full, and the vector gets longer to fit"], 0,
+        "The model has room for 512 positions only. What can a library do with the rest?",
         "Most embedding pipelines set truncation on with a max_seq_length, so the tail is dropped without warning. Facts at the end of long chunks become unsearchable. Measure chunk lengths with the model's tokenizer and keep chunks under the limit.",
         topic="sentence", level=3),
     mcq("You switch an index to binary quantisation (keep only the sign of each dimension, compare with Hamming distance). Storage drops 32x but recall falls. What is the standard way to recover most of the recall?",
-        ["Retrieve a larger candidate set with the binary vectors, then re-score those candidates with the full-precision (or int8) vectors",
-         "Use more bits per dimension in Hamming distance",
-         "Normalise the binary vectors",
-         "Increase the embedding temperature"], 0,
-        "Cheap filter first, precise scoring second.",
+        ["Fetch more candidates, then re-score them with fuller-precision vectors",
+         "Fetch fewer candidates, then re-score them with the same binary vectors",
+         "Normalise the binary vectors, then compare them with cosine similarity",
+         "Pad the binary vectors with zeros, then compare them bit by bit as before"], 0,
+        "Which data could you keep on disk and read for only a few items?",
         "1 bit per dimension (e.g. 1024 dims = 128 bytes) makes search very fast with XOR and popcount, but ranks coarsely. Over-fetch (say top 200) with binary vectors, then rescore with the original floats kept on disk. That two-stage pattern keeps most of the quality at a fraction of the RAM, and only works well for models that tolerate quantisation.",
         topic="dimensions", level=3),
     tf("Embedding the same text twice with the same model version is guaranteed to give bit-for-bit identical vectors, even on different hardware or batch sizes.", False,
@@ -1008,11 +1369,11 @@ print(round(hits / 6, 2))""",
        "GPU kernels, batch composition and hardware change the order of floating-point sums, so vectors can differ in the last few digits. Cosines match to about 1e-6, but exact-equality dedupe or hashing vectors as cache keys breaks. Hash the input text (plus model version) instead.",
        topic="drift-bias", level=3),
     mcq("fastText does not store a vector per character n-gram; it hashes n-grams into a fixed number of buckets (about 2 million by default). What is the consequence?",
-        ["Memory is bounded, but unrelated n-grams can collide and share a vector, adding some noise to every word that uses them",
-         "Every n-gram gets its own unique vector",
-         "Out-of-vocabulary words can no longer be embedded",
-         "The model becomes a word-level model"], 0,
-        "Think of a hash table with fixed capacity and no collision handling.",
+        ["Memory is bounded, but unrelated n-grams can share a vector",
+         "Memory is unbounded, but every n-gram gets its own vector",
+         "Memory is bounded, but unseen words can't be embedded any more",
+         "Memory is unbounded, but similar n-grams always share a vector"], 0,
+        "Far more than 2 million distinct n-grams exist. Where do the extra ones go?",
         "The hashing trick caps memory regardless of how many distinct n-grams exist, and collisions are tolerated because each word sums many n-grams. Fewer buckets means smaller models (useful on mobile) but more collisions and lower quality.",
         analogy="Like a fixed-size hash map that silently lets two keys share a slot.",
         topic="glove-fasttext", level=3),
@@ -1021,35 +1382,35 @@ print(round(hits / 6, 2))""",
          "sublinear_tf=True dampens repetition: 1 occurrence -> 1.0, 3 -> 2.1, 100 -> 5.6. It often helps long or spammy documents, the same intuition as BM25's term-frequency saturation.",
          topic="bow-tfidf", level=3),
     mcq("When would you choose HashingVectorizer over CountVectorizer?",
-        ["Very large or streaming corpora: it hashes words to a fixed number of columns, so no vocabulary is stored and new data needs no refit, at the cost of collisions and no inverse mapping to words",
-         "When you need to print the feature names for explanations",
-         "When the corpus has fewer than 100 documents",
-         "When you need exact IDF values"], 0,
+        ["When the corpus is huge or streaming, so no vocabulary can be kept",
+         "When you must explain the results by printing each feature's name",
+         "When the corpus is tiny, so every word needs a column of its own",
+         "When you need exact document frequencies for every word you have seen"], 0,
         "What does CountVectorizer have to keep in memory?",
-        "CountVectorizer stores a vocabulary dict that can grow to millions of entries and must be fit before transform. HashingVectorizer is stateless: a word's column is hash(word) % n_features, so it works in parallel and online. You lose get_feature_names_out() and accept rare collisions.",
+        "CountVectorizer stores a vocabulary dict that can grow to millions of entries and must be fit before transform. HashingVectorizer is stateless: a word's column comes from a hash of the word modulo n_features, so it works in parallel and online with no refit. You lose get_feature_names_out() and accept rare collisions.",
         topic="bow-tfidf", level=3),
     mcq("Theory showed that skip-gram with negative sampling (SGNS) is implicitly doing what?",
-        ["Factorising a word-context matrix of pointwise mutual information shifted by log k (k = number of negative samples)",
-         "Computing the eigenvectors of the raw count matrix",
-         "Training a small transformer",
-         "Building a binary tree over the vocabulary"], 0,
+        ["Factorising a matrix of pointwise mutual information, shifted by log k",
+         "Factorising a matrix of raw word counts, with every row scaled by log k",
+         "Building a binary tree over the vocabulary, with a depth of about log k",
+         "Clustering the vocabulary into k groups, with one shared vector for each"], 0,
         "It connects word2vec to classic count-based methods.",
-        "Levy and Goldberg (2014) showed that at the optimum, w . c = PMI(w, c) - log k. So word2vec and count-based methods (PMI + SVD, GloVe) are close cousins: the neural trick mainly changes weighting and efficiency, not the information used. More negatives (larger k) shift the matrix more.",
+        "Levy and Goldberg (2014) showed that at the optimum, w . c = PMI(w, c) - log k, where k is the number of negative samples. So word2vec and count-based methods (PMI + SVD, GloVe) are close cousins: the neural trick mainly changes weighting and efficiency, not the information used. More negatives (larger k) shift the matrix more.",
         topic="word2vec", level=4),
     mcq("GloVe minimises a weighted squared error between w_i . w_j and log X_ij. Why does its weighting function f(X_ij) equal 0 when X_ij = 0 and cap at 1 for very frequent pairs?",
-        ["log 0 is undefined, so pairs that never co-occur must be excluded, and capping stops extremely frequent pairs like ('the', 'of') from dominating the loss",
-         "To make the loss always equal to zero",
-         "So that rare pairs get the highest weight",
-         "Because GloVe only uses pairs that occur exactly once"], 0,
+        ["log 0 is undefined, and the cap stops very frequent pairs dominating",
+         "log 0 is negative, and the cap stops the total loss from going below zero",
+         "Zero counts are typing errors, and the cap gives rare pairs the most weight",
+         "Zero counts mark synonyms, and the cap keeps every dot product below one"], 0,
         "Two problems: a math one and a balance one.",
         "f(x) = (x / x_max)^0.75 below x_max (100 in the paper) and 1 above it. Zero counts would make log X undefined and would swamp training, since most pairs never co-occur. The cap is the same 'damp the frequent ones' idea as the 0.75 power in word2vec's negative sampling.",
         topic="glove-fasttext", level=4),
     mcq("Your HNSW-based index gets heavy updates: many documents are deleted and re-inserted every day. Over weeks, recall drops and memory grows, though nothing else changed. Why?",
-        ["Deletes in HNSW are usually tombstones: dead nodes stay in the graph, waste memory and weaken its links, so the index needs periodic compaction or a rebuild",
-         "HNSW forgets vectors after a few weeks",
-         "The embedding model drifts on its own",
-         "HNSW recall always improves with more updates"], 0,
-        "Removing a node from a proximity graph breaks paths through it.",
+        ["Deleted nodes stay in the graph and weaken it, so it needs rebuilding",
+         "Deleted nodes free their memory, so later inserts land in the wrong layer",
+         "Re-inserted vectors are rounded each time, so they drift from the originals",
+         "Re-inserted vectors all go to the top layer, so searches stop too early"], 0,
+        "What can the index do with a node that other nodes still link to?",
         "Removing a node cleanly would mean re-linking its neighbours, so most implementations just mark it deleted and skip it in results. Searches still walk through dead nodes and the graph quality degrades. Plan for it like a database VACUUM: monitor recall on a fixed query set and rebuild or compact the index on a schedule.",
         analogy="Like soft-deleted rows that still bloat a table until you vacuum it.",
         topic="vector-search", level=4),

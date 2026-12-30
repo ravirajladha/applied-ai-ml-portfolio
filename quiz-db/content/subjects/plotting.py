@@ -1,4 +1,4 @@
-from helpers import mcq, tf, out, fill
+from helpers import mcq, tf, out, fill, lesson
 
 SUBJECT = "plotting"
 
@@ -18,13 +18,358 @@ TOPICS = [
     ("reading-charts", "Reading and critiquing charts"),
 ]
 
+LESSONS = {
+    "fig-axes": lesson(
+        "Every matplotlib chart is built from two kinds of object: a Figure and one or more Axes. "
+        "Once you know which is which, the rest of the library stops feeling random.",
+        ["A Figure is the whole canvas (the window or the saved image); an Axes is one plot area inside it, "
+         "with its own x and y axis.",
+         "`fig, ax = plt.subplots()` is the standard start: it makes one Figure holding one Axes and hands you both.",
+         "An Axes is a container: every `ax.plot(...)` call adds a line to it, and nothing is replaced until you clear it.",
+         "`ax.plot(x, y)` takes x first and returns a list of `Line2D` objects; with a single list, the values "
+         "become y and x is 0, 1, 2, ...",
+         "pyplot remembers a 'current' Axes: `plt.plot` draws on it (first creating a Figure and Axes if none "
+         "exists) and `plt.gca()` returns it."],
+        example="""
+import matplotlib.pyplot as plt
+fig, ax = plt.subplots()         # one Figure, one Axes
+ax.plot([1, 2, 3], [4, 5, 6])    # x first, then y
+lines = ax.plot([10, 20, 30])    # only y given
+print(len(fig.axes), len(ax.lines))        # 1 2
+print(type(lines).__name__, len(lines))    # list 1
+x, y = lines[0].get_data()
+print(x.tolist())                # [0.0, 1.0, 2.0]
+print(fig.get_size_inches().tolist())      # [6.4, 4.8]
+""",
+        trap="`Axes` is not the plural of `Axis`. An Axes is one whole plot; an Axis (`ax.xaxis`, `ax.yaxis`) "
+             "is just one of its number lines, the part that owns the ticks."),
+    "plot-types": lesson(
+        "Five chart types cover most everyday data work. Pick the one that matches the question you are "
+        "asking, and know what each call hands back.",
+        ["A line plot (`ax.plot`) shows a trend over something ordered, such as loss per epoch; a scatter plot "
+         "(`ax.scatter`) shows how two numeric variables relate, with one marker per row.",
+         "A bar chart (`ax.bar`) compares one number across categories and returns a `BarContainer` holding one "
+         "rectangle per bar.",
+         "A histogram (`ax.hist`) shows how one numeric variable is distributed: it cuts the range into bins and "
+         "counts the values in each. The bins follow the number line, so they cannot be re-sorted by height.",
+         "`ax.hist(data, bins=k)` returns k counts, k + 1 bin edges and the k bars; leave `bins` out and you get "
+         "10, which can hide detail.",
+         "A box plot squeezes a distribution into its median, quartiles and outliers, so it is the better "
+         "choice for comparing several groups side by side."],
+        example="""
+import matplotlib.pyplot as plt
+fig, (left, right) = plt.subplots(1, 2)
+n, edges, bars = left.hist([1, 1, 2, 5, 5, 5], bins=2)
+print(n.tolist())                # [3.0, 3.0]
+print(edges.tolist())            # [1.0, 3.0, 5.0]
+b = right.bar(["UPI", "card"], [70, 30])
+print(type(b).__name__, len(b))  # BarContainer 2
+print(b[0].get_height())         # 70
+""",
+        trap="A scatter plot of a huge number of points turns into a solid blob. Use `alpha=0.3` so that "
+             "places where markers overlap look darker, or `ax.hexbin(x, y)` to colour hexagonal bins by count."),
+    "labels-legends": lesson(
+        "A chart without a title, axis labels and a legend makes the reader guess. A few calls turn a bare "
+        "line into something another person can read.",
+        ["`ax.set_title`, `ax.set_xlabel` and `ax.set_ylabel` set the title and the axis labels; a label you "
+         "never set is an empty string. Put the unit in the label, as in `Latency (ms)`.",
+         "`ax.legend()` lists only the lines that were given a `label=`; unlabelled lines are skipped.",
+         "A format string is a shortcut for colour and style: `'r--'` is a red dashed line and `'go'` is green "
+         "circle markers.",
+         "`ax.set_xlim(0, 10)` and `ax.set_ylim(...)` fix the visible range of an axis.",
+         "`ax.legend(loc='upper left')` picks a corner; the default `loc='best'` looks for the spot that hides "
+         "the least data, and `bbox_to_anchor` can place the legend outside the plot."],
+        example="""
+import matplotlib.pyplot as plt
+fig, ax = plt.subplots()
+ax.plot([31, 33, 36], "r--", label="Delhi")
+ax.plot([29, 30, 30], label="Mumbai")
+ax.plot([30, 30, 30])            # no label
+ax.set_xlabel("day")
+ax.set_ylabel("Temperature (C)")
+leg = ax.legend(loc="upper left")
+print([t.get_text() for t in leg.get_texts()])
+# ['Delhi', 'Mumbai']
+print(repr(ax.get_title()))      # ''
+""",
+        trap="Calling `ax.legend()` when no line has a label gives an empty legend and a warning that no "
+             "labelled artists were found. Pass `label=` when you plot."),
+    "subplots": lesson(
+        "Several small plots side by side often beat one crowded chart, above all when the series have "
+        "different units or scales. `plt.subplots(rows, cols)` builds the grid; the only surprise is the "
+        "shape of what it returns.",
+        ["`fig, axs = plt.subplots(2, 3)` makes 6 Axes and returns them as a NumPy array of shape (2, 3); "
+         "`axs[0, 1]` is row 0, column 1.",
+         "A grid with a single row or column is squeezed to a 1-D array: `plt.subplots(1, 3)` gives shape (3,), "
+         "indexed as `axs[1]`. Pass `squeeze=False` to always get a 2-D array.",
+         "`axs.flat` visits every Axes of a grid, row by row, whatever its shape, which is handy in a loop.",
+         "`sharex=True` or `sharey=True` gives all panels one common axis range, so their curves can be "
+         "compared honestly.",
+         "`fig.suptitle(...)` puts one title above the whole grid, and `fig.tight_layout()` or "
+         "`layout='constrained'` stops neighbouring labels from overlapping."],
+        example="""
+import matplotlib.pyplot as plt
+fig, axs = plt.subplots(2, 2, sharey=True)
+print(axs.shape)                 # (2, 2)
+for ax in axs.flat:
+    ax.plot([1, 2, 3])
+fig.suptitle("Four runs")
+fig2, col = plt.subplots(3, 1)
+print(col.shape)                 # (3,)
+fig3, row = plt.subplots(1, 2, squeeze=False)
+print(row.shape)                 # (1, 2)
+""",
+        trap="Writing `axs[0, 1]` on a one-row grid such as `plt.subplots(1, 3)` raises `IndexError`, because "
+             "that array is 1-D. Use `axs[1]`, or create the grid with `squeeze=False`."),
+    "pandas-plot": lesson(
+        "A DataFrame can draw itself: `df.plot()` calls matplotlib for you. It is the fastest way to look at "
+        "a table of numbers, and you still get a normal Axes back to polish.",
+        ["`df.plot()` draws one line per numeric column and returns a matplotlib Axes, so `ax.set_title(...)` "
+         "and the other Axes methods still work.",
+         "The index goes on the x axis (a named index becomes the x label) and the column names become the "
+         "legend; `df.plot(x='epoch', y='val_loss')` uses a column for x instead.",
+         "`df.plot.bar()` draws grouped bars, one bar per cell, so 3 rows and 2 columns give 6 bars; "
+         "`kind='hist'` draws a histogram whose y label is `Frequency`.",
+         "Pass `ax=` to draw into an Axes you already made, such as one cell of a subplot grid; the call "
+         "returns that same Axes.",
+         "`df.hist()` makes a grid with one histogram per column, while `df.plot.hist()` overlays all columns "
+         "on a single Axes."],
+        example="""
+import matplotlib.pyplot as plt
+import pandas as pd
+df = pd.DataFrame({"runs": [42, 7, 88],
+                   "fours": [5, 1, 9]},
+                  index=pd.Index([1, 2, 3], name="match"))
+fig, axs = plt.subplots(1, 2)
+ax = df.plot(ax=axs[0])
+print(ax is axs[0], len(ax.lines))   # True 2
+print(ax.get_xlabel())               # match
+bars = df.plot.bar(ax=axs[1])
+print(len(bars.patches))             # 6
+""",
+        trap="Text columns are not plotted: `df.plot()` quietly draws only the numeric columns. If a column "
+             "is missing from the chart, check its dtype first."),
+    "training-curves": lesson(
+        "Plot training loss and validation loss against epochs and you can see how a model is learning. "
+        "A handful of shapes cover most diagnoses.",
+        ["Training loss is measured on the data the model learns from; validation loss is measured on held-out "
+         "data, so it shows how the model does on examples it has not seen.",
+         "Overfitting: training loss keeps falling while validation loss bottoms out and starts to rise. "
+         "The model is memorising the training data.",
+         "Underfitting: both losses stay high and close together. The model is too simple or has not trained "
+         "enough.",
+         "The learning rate shows in the shape: a loss that swings wildly or blows up means it is too high, and "
+         "a very slow, steady decline means it is too low.",
+         "Loss logged per batch looks jagged because each batch is a small random sample; per-epoch averages "
+         "are smoother. Sudden staircase drops usually come from a schedule that cuts the learning rate."],
+        example="""
+train = [1.0, 0.7, 0.5, 0.4, 0.3, 0.2]
+val = [1.1, 0.8, 0.6, 0.55, 0.6, 0.7]
+best = val.index(min(val)) + 1   # epochs count from 1
+print(best)                      # 4
+gap = [round(v - t, 2) for t, v in zip(train, val)]
+print(gap)    # [0.1, 0.1, 0.1, 0.15, 0.3, 0.5]
+# after epoch 4 val rises and the gap widens:
+# the model is overfitting, so keep the epoch 4 weights
+""",
+        trap="Choosing the epoch with the lowest training loss. Training loss nearly always keeps falling, so "
+             "that picks an overfitted model. The best epoch is where validation loss is lowest."),
+    "heatmaps": lesson(
+        "A heatmap shows a table of numbers as a grid of coloured cells. It is the standard picture of a "
+        "confusion matrix, which shows the classes a model mixes up.",
+        ["`ax.imshow(matrix)` draws one coloured cell per number and adds an image to `ax.images`; "
+         "`fig.colorbar(im)` adds the colour scale, which is a second Axes in the figure.",
+         "Row 0 is drawn at the top by default (`origin='upper'`), like a picture or a printed table; "
+         "`origin='lower'` puts row 0 at the bottom like a maths graph.",
+         "In a confusion matrix (scikit-learn convention) rows are the true class and columns the predicted "
+         "class, so the diagonal holds the correct predictions and every other cell is a mix-up.",
+         "The cell in row i, column j sits at x = j, y = i, so its number is written with `ax.text(j, i, value)`; "
+         "`ax.set_xticks([0, 1], labels=[...])` names the classes.",
+         "Recall for a class is its diagonal cell divided by its row sum; precision divides by the column sum."],
+        example="""
+import matplotlib.pyplot as plt
+import numpy as np
+cm = np.array([[90, 10],         # true class 0
+               [5, 15]])         # true class 1
+fig, ax = plt.subplots()
+im = ax.imshow(cm, cmap="Blues")
+fig.colorbar(im)
+print(len(ax.images), len(fig.axes))     # 1 2
+rates = cm / cm.sum(axis=1, keepdims=True)
+print(rates.tolist())
+# [[0.9, 0.1], [0.25, 0.75]]
+""",
+        trap="A dark diagonal cell in a heatmap of raw counts may only mean that class has many samples. With "
+             "imbalanced classes, divide each row by its sum so every row shows rates, then compare."),
+    "choosing": lesson(
+        "The right chart depends on the question, not on what the data looks like. Decide first what you are "
+        "asking: a comparison, a trend, a relationship, a distribution or a share of a whole.",
+        ["Compare categories with a bar chart, show a trend over an ordered axis with a line, a relationship "
+         "between two numbers with a scatter plot, and a distribution (range, skew, outliers) with a histogram "
+         "or box plot.",
+         "Do not join unordered categories with a line: the slope between HR and Sales means nothing, because "
+         "their order is arbitrary.",
+         "Bar length encodes the value, so a bar axis must start at zero; a line chart shows change and may "
+         "zoom in on the range of the data.",
+         "For shares of a whole, a sorted bar chart is easier to read accurately than a pie, because people "
+         "judge lengths better than angles.",
+         "`ax.set_yscale('log')` suits values that span several powers of ten, or cases where relative change "
+         "matters: each factor of 10 gets equal height. Only that axis changes; x stays linear."],
+        example="""
+Question                         Chart
+sales per product category       bar, axis from zero
+loss over 50 epochs              line
+height vs weight                 scatter
+spread of session lengths        histogram or box plot
+share of tickets per channel     sorted bar
+values from 0.001 to 1000        log axis
+""",
+        lang="text",
+        trap="A log axis cannot show zero or negative values, so those points silently vanish from the chart. "
+             "Check for zeros before you switch to a log scale."),
+    "pitfalls": lesson(
+        "matplotlib has two styles, and mixing them carelessly causes most of its surprises: a plot on the "
+        "wrong chart, a blank saved file, memory that keeps growing.",
+        ["pyplot style (`plt.plot`, `plt.title`) acts on a hidden 'current' figure and Axes; the object-oriented "
+         "style (`ax.plot`, `ax.set_title`) calls methods on objects you hold, so it is clear which plot changes.",
+         "A newly created figure becomes the current one, so a later `plt.plot` draws there and not on an "
+         "earlier figure.",
+         "In a script no window appears until `plt.show()`. The `Agg` backend, used on servers, only renders to "
+         "files and cannot open a window at all.",
+         "`fig.savefig('loss.png', dpi=150)` writes a file. `dpi` is pixels per inch, so the default 6.4 x 4.8 "
+         "inch figure at dpi 100 is 640 x 480 pixels; SVG and PDF stay sharp at any size.",
+         "pyplot keeps every figure in memory until it is closed: use `plt.close(fig)` for one or "
+         "`plt.close('all')` for all, above all when you make figures in a loop."],
+        example="""
+import matplotlib.pyplot as plt
+fig1, ax1 = plt.subplots()
+fig2, ax2 = plt.subplots()       # fig2 is now current
+plt.title("where does this go?")
+print(repr(ax1.get_title()))     # ''
+print(ax2.get_title())           # where does this go?
+print(fig1.number in plt.get_fignums())  # True
+plt.close(fig1)
+print(fig1.number in plt.get_fignums())  # False
+plt.close(fig2)
+""",
+        trap="Calling `plt.show()` and then `plt.savefig(...)` gives a blank image: once the window is closed "
+             "the figure is gone, and `savefig` writes a new empty one. Save first, then show."),
+    "scales-ticks": lesson(
+        "The scale and ticks of an axis decide what a reader notices. A few controls let you start an axis at "
+        "zero, spread out values that span powers of ten, and put two units on one chart.",
+        ["`ax.set_ylim(bottom=0)` pins only the lower limit to zero and leaves the upper limit where it was "
+         "(the data maximum plus a small margin).",
+         "`ax.set_xscale('log')` and `ax.set_yscale('log')` give every factor of 10 the same space, so use a log "
+         "x axis for values such as learning rates from 1e-5 to 1e-1.",
+         "On a log y axis equal ratios are equal distances, so steady doubling (exponential growth) appears as "
+         "a straight line.",
+         "Every axis has a locator, which decides where the ticks go, and a formatter, which turns each tick "
+         "value into its label text.",
+         "`ax.twinx()` adds a second Axes that shares x but has its own y scale on the right, for two series "
+         "with different units; `'symlog'` is a log scale that stays linear near zero, so it can show negatives."],
+        example="""
+import matplotlib.pyplot as plt
+fig, ax = plt.subplots()
+ax.plot([1e-4, 1e-3, 1e-2], [0.9, 0.4, 0.6])
+ax.set_xscale("log")             # equal gap per 10x
+ax.set_ylim(bottom=0)            # top stays automatic
+lo, hi = ax.get_ylim()
+print(lo, round(float(hi), 3))   # 0.0 0.925
+ax2 = ax.twinx()                 # shares x, own y axis
+print(plt.gca() is ax2)          # True
+print(type(ax.yaxis.get_major_locator()).__name__)
+# AutoLocator
+""",
+        trap="After `ax.twinx()` the twin is the current Axes, so `plt.ylabel(...)` labels the right-hand axis, "
+             "not the left one. Call `ax.set_ylabel` and `ax2.set_ylabel` on the objects instead."),
+    "color-images": lesson(
+        "Colour is how a heatmap or an image carries its numbers. Choosing the right colormap, and giving "
+        "`imshow` an array in the shape it expects, keeps the picture honest.",
+        ["A colormap (`cmap`) turns numbers into colours, and the colorbar is its key: it shows which data value "
+         "each colour stands for.",
+         "Use a sequential map (`'viridis'`, `'Blues'`) for values that run from low to high, a diverging map "
+         "(`'coolwarm'`) for signed data with a meaningful zero, and a qualitative map (`'tab10'`) for "
+         "categories with no order.",
+         "Adding `_r` to a name reverses the map: `'viridis'` runs from dark purple (low) to yellow (high), and "
+         "`'viridis_r'` runs the other way.",
+         "`imshow` keeps pixels square by default, so a very wide array such as a (64, 2000) spectrogram becomes "
+         "a thin strip; `aspect='auto'` stretches it to fill the Axes.",
+         "`imshow` accepts (H, W) for a single-channel map or (H, W, 3) for RGB. An RGB array ignores `cmap`, and "
+         "a PyTorch (C, H, W) image must be reordered to (H, W, C) first."],
+        example="""
+import matplotlib as mpl
+import numpy as np
+cmap = mpl.colormaps["viridis"]
+low = [round(float(v), 2) for v in cmap(0.0)[:3]]
+print(low)                       # [0.27, 0.0, 0.33]
+rev = mpl.colormaps["viridis_r"]
+print(rev(1.0) == cmap(0.0))     # True
+img = np.zeros((3, 8, 8))        # channels first
+print(img.transpose(1, 2, 0).shape)      # (8, 8, 3)
+""",
+        trap="A sequential map on signed data such as correlations hides the sign: zero is just some middle "
+             "shade. Use a diverging map with limits centred on zero, for example `vmin=-1, vmax=1`."),
+    "ml-plots": lesson(
+        "A single score such as accuracy hides how a classifier behaves as its threshold moves. A few "
+        "standard plots show it, starting with the ROC curve and the precision-recall curve.",
+        ["A classifier outputs a score, and a threshold turns scores into yes or no. Each threshold gives one "
+         "point on the plot, and sweeping the threshold traces a curve.",
+         "A ROC curve puts the false positive rate (share of real negatives wrongly flagged) on x and the true "
+         "positive rate (share of real positives caught, also called recall) on y.",
+         "On a ROC plot the diagonal from (0, 0) to (1, 1) is random guessing. A good model bends toward the "
+         "top-left corner, and the area under the curve (AUC) is 0.5 for random and 1.0 for perfect.",
+         "A precision-recall curve plots precision against recall. Its random baseline is a flat line at the "
+         "share of positives, which makes it the more honest picture when positives are rare.",
+         "`roc_curve(y_true, scores)` from scikit-learn returns `fpr`, `tpr` and `thresholds`, ready for "
+         "`ax.plot(fpr, tpr)`; the first threshold is `inf`, the point where nothing is flagged."],
+        example="""
+from sklearn.metrics import roc_curve, roc_auc_score
+y_true = [0, 0, 1, 1]
+score = [0.1, 0.4, 0.35, 0.8]
+fpr, tpr, thr = roc_curve(y_true, score)
+print(fpr.tolist())    # [0.0, 0.0, 0.5, 0.5, 1.0]
+print(tpr.tolist())    # [0.0, 0.5, 0.5, 1.0, 1.0]
+print(thr.tolist())    # [inf, 0.8, 0.4, 0.35, 0.1]
+print(roc_auc_score(y_true, score))      # 0.75
+""",
+        trap="Drawing the ROC diagonal as the baseline of a precision-recall plot. A random model's precision "
+             "equals the share of positives (0.01 if 1% are positive), so the PR baseline is a flat line at "
+             "that height."),
+    "reading-charts": lesson(
+        "Reading a chart critically is a skill of its own. Before you trust a picture, check the axes, the "
+        "scale, how much the line was smoothed and how many runs stand behind it.",
+        ["Read the axes first: the units, whether the scale is linear or log, and where the y axis starts. "
+         "The same data can look flat or dramatic depending on these.",
+         "A loss curve that drops briefly, then bounces and shoots up (often ending in NaN) is the picture of "
+         "a learning rate that is too high.",
+         "A loss that sits flat at ln(C) for C classes (about 2.30 for 10 classes) means the model gives every "
+         "class equal probability and has learned nothing yet.",
+         "3D bars and pies make values harder to compare, because perspective distorts lengths and angles; "
+         "a flat 2D chart is more accurate.",
+         "One run per model is weak evidence: results change with the random seed, so a small gap between two "
+         "single curves may be noise. Heavy smoothing can also hide spikes."],
+        example="""
+import math
+# cross-entropy loss when every class gets
+# the same probability 1 / classes
+for classes in (2, 10, 1000):
+    print(classes, round(math.log(classes), 2))
+# 2 0.69
+# 10 2.3
+# 1000 6.91
+""",
+        trap="Treating a crossing on a chart with two y axes as an event. Where the lines cross depends only "
+             "on how each axis was scaled: rescale one and the crossing moves or disappears. Use one shared "
+             "scale, or index both series to 100."),
+}
+
 QUESTIONS = [
     # ------------------------------------------------------------------ fig-axes
     mcq("In matplotlib, what is the difference between a Figure and an Axes?",
-        ["The Figure is the whole canvas/window; an Axes is one plot area inside it, with its own x and y axis",
-         "They are two names for the same thing",
-         "An Axes holds several Figures",
-         "The Figure is the x axis and the Axes is the y axis"], 0,
+        ["A Figure is the whole canvas; an Axes is one plot area in it",
+         "An Axes is the whole canvas; a Figure is one plot area in it",
+         "A Figure holds the data; an Axes holds only the x and y ticks",
+         "A Figure is a saved image; an Axes is the same plot on screen"], 0,
         "One is the page, the other is a chart drawn on the page.",
         "A Figure is the top-level container (the image you save). Each Axes is a single plot with its own data, ticks, labels and title. One Figure can hold many Axes.",
         analogy="Figure = the browser page; Axes = one chart component on that page.",
@@ -103,11 +448,11 @@ print(len(fig.axes))""",
         "Two subplots plus a twin axes (a second y axis on the right of ax1) = 3 Axes objects in the figure.",
         topic="fig-axes", level=3),
     mcq("What is an 'Artist' in matplotlib?",
-        ["Any object that can be drawn on a figure: Figure, Axes, Line2D, Text, Patch, etc.",
-         "The backend that renders PNG files",
-         "A colour theme",
-         "A function that saves a figure"], 0,
-        "Everything you see is one.",
+        ["Any object that can be drawn on a figure",
+         "The backend that turns a figure into a PNG",
+         "A set of default colours, fonts and sizes",
+         "A function that adds a new plot to an Axes"], 0,
+        "Line2D, Text and Rectangle are all examples.",
         "Everything visible is an Artist. Containers (Figure, Axes) hold primitives (Line2D, Rectangle, Text). Calling ax.plot creates Line2D artists and adds them to the Axes.",
         topic="fig-axes", level=3),
     out("""import matplotlib.pyplot as plt
@@ -122,31 +467,37 @@ print(len(ax.lines), len(ax.patches), len(ax.collections), len(ax.texts))""",
         "A line is a Line2D in ax.lines; each bar is a Rectangle patch (2 patches); scatter is one PathCollection in ax.collections; text goes to ax.texts.",
         topic="fig-axes", level=4),
     mcq("Why does calling `ax.plot` twice put two lines on the same chart instead of replacing the first one?",
-        ["An Axes is a container: every plotting call adds artists to it until you clear it",
-         "matplotlib merges the two datasets into one line",
-         "The second call creates a hidden second figure",
-         "The first line is replaced but stays in memory"], 0,
+        ["An Axes keeps every artist added to it until it is cleared",
+         "An Axes keeps only the last two artists that were added to it",
+         "The second call joins the new data to the end of the first line",
+         "The second call makes a new Axes on top of the first one"], 0,
         "Think about what ax.plot does to ax.",
         "An Axes accumulates artists. That is why overlaying train and val curves is just two plot calls, and why you must use ax.cla() or a new Axes to start fresh.",
         topic="fig-axes", level=2),
 
     # ------------------------------------------------------------------ plot-types
     mcq("Which chart is best for showing how training loss changes over 50 epochs?",
-        ["Line plot", "Pie chart", "Bar chart of each epoch's loss", "Box plot"], 0,
+        ["Line plot",
+         "Pie chart",
+         "Histogram",
+         "Box plot"], 0,
         "Ordered x values, a trend over time.",
-        "A line plot connects values in order, which makes the trend (going down, levelling off, going up) easy to see.",
+        "A line plot connects values in order, which makes the trend (going down, levelling off, going up) easy to see. A histogram or box plot of the losses would lose the order of the epochs.",
         topic="plot-types", level=1),
     mcq("Which chart shows the relationship between two numeric variables, such as height and weight for 500 people?",
-        ["Scatter plot", "Line plot", "Pie chart", "Histogram"], 0,
+        ["Scatter plot",
+         "Line plot",
+         "Stacked bars",
+         "Histogram"], 0,
         "One dot per person.",
         "A scatter plot puts one point per row at (height, weight), so you can see correlation, clusters and outliers. A line plot would connect points in row order, which means nothing here.",
         topic="plot-types", level=1),
     mcq("What does a histogram show?",
-        ["How the values of ONE numeric variable are distributed, by counting how many fall into each bin",
-         "How two variables relate to each other",
-         "Values over time",
-         "Category totals in decreasing order"], 0,
-        "Bins and counts.",
+        ["How the values of one numeric variable are distributed",
+         "How two numeric variables move together, row by row",
+         "How one numeric variable changes from day to day",
+         "How the totals of several categories compare"], 0,
+        "The x axis is cut into bins. What does each bar count?",
         "A histogram splits the value range into bins and draws a bar for the count in each, showing the shape (skew, peaks, outliers) of the distribution.",
         topic="plot-types", level=1),
     out("""import matplotlib.pyplot as plt
@@ -193,12 +544,12 @@ print(len(bp["fliers"][0].get_ydata()), len(bp["medians"]))""",
   ---""",
         topic="plot-types", level=3),
     mcq("When should you use a box plot instead of a histogram?",
-        ["To compare the distribution of a value across several groups side by side (e.g. salary per department)",
-         "To show a trend over time",
-         "To show parts of a whole",
-         "To show one exact value"], 0,
-        "Box plots are compact.",
-        "Each box summarises a distribution in five numbers plus outliers, so many groups fit side by side. Overlaid histograms get messy beyond two or three groups.",
+        ["To compare a value's distribution across many groups",
+         "To show how a single value changes from day to day",
+         "To show how a total splits into its separate parts",
+         "To see whether one distribution has two peaks"], 0,
+        "How many distributions can you read side by side in each?",
+        "Each box summarises a distribution in five numbers plus outliers, so many groups (say, salary per department) fit side by side. Overlaid histograms get messy beyond two or three groups. A box hides the shape, so two peaks are easier to see in a histogram.",
         topic="plot-types", level=2),
     out("""import matplotlib.pyplot as plt
 fig, ax = plt.subplots()
@@ -225,12 +576,12 @@ print(ax.lines[0].get_linestyle(), ax.lines[0].get_marker(), len(ax.collections)
         "plot(x, y, 'o') draws markers only (linestyle 'None'). It is still a Line2D, not a scatter collection, and is faster than scatter when all points share size and colour.",
         topic="plot-types", level=4),
     mcq("You plot 1 million points with `ax.scatter` and the chart is a solid blob. What is the best fix?",
-        ["Use small markers with transparency (alpha), or a 2-D density plot like hexbin / hist2d",
-         "Use a pie chart",
-         "Use a thicker line",
-         "Plot only the first 10 points"], 0,
-        "Overplotting hides density.",
-        "When points overlap, you can't tell 10 from 10,000. Lower alpha and marker size, sample the data, or switch to hexbin / hist2d, which show counts per region.",
+        ["Use small, see-through markers or a hexbin plot",
+         "Use bigger markers with a dark edge round each one",
+         "Join the points with a thin line in row order",
+         "Plot only the first 1,000 rows of the table"], 0,
+        "In a solid blob, can you tell 10 points from 10,000?",
+        "When points overlap, you can't tell 10 from 10,000. Lower alpha and marker size, plot a random sample, or switch to hexbin / hist2d, which show counts per region. The first rows are not a random sample.",
         topic="plot-types", level=3),
     out("""import matplotlib.pyplot as plt
 fig, ax = plt.subplots()
@@ -254,10 +605,10 @@ print(ax.get_title(), ax.get_xlabel(), repr(ax.get_ylabel()))""",
         "set_title/set_xlabel store the text; get_ylabel returns '' because no y label was set. Always label both axes (with units).",
         topic="labels-legends", level=1),
     mcq("What does `ax.legend()` need to show an entry for a line?",
-        ["The line must have a label, e.g. ax.plot(x, y, label='train')",
-         "Nothing: it lists every line automatically as 'line 1', 'line 2'",
-         "The line must be red",
-         "You must call plt.show() first"], 0,
+        ["A label, as in ax.plot(x, y, label='train')",
+         "A colour, as in ax.plot(x, y, color='red')",
+         "A marker, as in ax.plot(x, y, marker='o')",
+         "A title, as in ax.set_title('train')"], 0,
         "Where does the legend text come from?",
         "legend() collects artists that have a label. Lines without one are skipped (matplotlib warns 'No artists with labels found').",
         topic="labels-legends", level=1),
@@ -328,12 +679,12 @@ print(len(ax.texts))""",
         "plt.title targets plt.gca(), the most recently active Axes. In a multi-plot figure that may not be the ax you think. Using ax.set_title is explicit.",
         topic="labels-legends", level=3),
     mcq("Your legend covers the most important part of the plot. What's the cleanest fix?",
-        ["ax.legend(loc='best') or place it outside with bbox_to_anchor",
-         "Delete the legend and explain colours in the title",
-         "Make the lines thinner",
-         "Call plt.show() twice"], 0,
-        "legend has placement options.",
-        "loc='best' (the default for Axes legends) tries to avoid data; loc='upper right' etc. choose a corner; bbox_to_anchor=(1.02, 1), loc='upper left' puts it outside the plot.",
+        ["Move the legend outside the Axes with bbox_to_anchor",
+         "Delete the legend and explain the colours in the title",
+         "Draw the lines with zorder=10 so they cover the legend",
+         "Shrink the legend font until the lines can be seen"], 0,
+        "Does the legend have to sit on top of the data?",
+        "bbox_to_anchor=(1.02, 1), loc='upper left' puts the legend outside the plot. loc='best' (the default for Axes legends) already tries to avoid the data, and loc='upper right' etc. choose a corner, but a crowded plot may have no free spot. Lines drawn over the legend make both hard to read.",
         topic="labels-legends", level=2),
 
     # ------------------------------------------------------------------ subplots
@@ -387,12 +738,12 @@ add_subplot(2, 2, k)
 +---+---+""",
         topic="subplots", level=3),
     mcq("What does `plt.subplots(2, 1, sharex=True)` do?",
-        ["Both rows use the same x-axis range, so zooming/limits stay in sync and the top plot's x tick labels can be hidden",
-         "It draws the same data twice",
-         "It puts both plots on the same Axes",
-         "It shares the colour of the lines"], 0,
-        "Shared axis = shared limits.",
-        "sharex links the x limits of the Axes, ideal for stacking, say, loss and learning rate over the same epochs.",
+        ["Makes two stacked plots that share one x range",
+         "Makes two side-by-side plots that share one x range",
+         "Makes two stacked plots that share one y range",
+         "Makes one plot with two lines that share an x range"], 0,
+        "The arguments come as (rows, columns). Then ask which axis is linked.",
+        "(2, 1) means 2 rows, 1 column. sharex links the x limits, so zooming stays in sync and the upper plot's x tick labels are hidden. Ideal for stacking, say, loss and learning rate over the same epochs.",
         topic="subplots", level=2),
     out("""import matplotlib.pyplot as plt
 fig, axs = plt.subplots(2, 1, sharex=True)
@@ -404,12 +755,12 @@ print(axs[0].get_xlim() == axs[1].get_xlim())""",
         "With sharex=True both Axes use one x range that covers all data (0..10 plus margins), so the limits are equal.",
         topic="subplots", level=3),
     mcq("Labels of neighbouring subplots overlap each other. What's the usual fix?",
-        ["fig.tight_layout() (or plt.subplots(..., layout='constrained'))",
-         "Use fewer data points",
-         "Call plt.show() before adding labels",
-         "Set dpi=300"], 0,
-        "Ask matplotlib to recompute spacing.",
-        "tight_layout / constrained layout adjust the spacing so titles, tick labels and axis labels don't collide.",
+        ["Call fig.tight_layout()",
+         "Call fig.set_dpi(300)",
+         "Call ax.margins(0.2)",
+         "Call plt.show() earlier"], 0,
+        "The space between the subplots has to be worked out again.",
+        "tight_layout, or plt.subplots(..., layout='constrained'), adjusts the spacing so titles, tick labels and axis labels don't collide. dpi changes the pixel count, not the layout, and ax.margins adds space around the data inside each plot.",
         topic="subplots", level=2),
     out("""import matplotlib.pyplot as plt
 fig, axs = plt.subplots(2, 2)
@@ -500,12 +851,12 @@ print([t.get_text() for t in ax.get_xticklabels()], [float(p.get_height()) for p
         "value_counts gives cat 3, dog 1 (descending); plot.bar uses the index as tick labels. This is the quickest class-balance chart.",
         topic="pandas-plot", level=3),
     mcq("You call `df.plot()` on a DataFrame with columns name (text), age and salary. What happens to `name`?",
-        ["It is skipped: only numeric columns are plotted",
+        ["It is left out of the plot",
          "It is plotted as zeros",
-         "It raises TypeError",
-         "It is used as the x axis automatically"], 0,
+         "It makes pandas raise a TypeError",
+         "It is used as the x axis labels"], 0,
         "What is the y value of 'Ann'?",
-        "pandas plots numeric columns only. To put names on the x axis use df.plot(x='name', y='salary', kind='bar') or set_index('name') first.",
+        "df.plot() draws the numeric columns only and skips text ones. To put names on the x axis use df.plot(x='name', y='salary', kind='bar') or set_index('name') first.",
         topic="pandas-plot", level=3),
     out("""import matplotlib.pyplot as plt
 import pandas as pd
@@ -531,10 +882,10 @@ print(type(y).__name__, len(y), int(np.ma.count_masked(y)))""",
 
     # ------------------------------------------------------------------ training-curves
     mcq("You plot training loss and validation loss per epoch. Training loss keeps falling, but validation loss starts RISING after epoch 10. What does that mean?",
-        ["Overfitting: the model is memorising the training data and getting worse on unseen data",
-         "Underfitting: the model is too simple",
-         "The learning rate is zero",
-         "Everything is fine: lower training loss is all that matters"], 0,
+        ["Overfitting: it is memorising the training data",
+         "Underfitting: it is too simple for the training data",
+         "Slow learning: it needs a larger learning rate",
+         "Healthy training: the training loss is what counts"], 0,
         "Which curve reflects performance on data the model hasn't seen?",
         "A widening gap with validation going up is the textbook overfitting picture. Stop around the validation minimum (early stopping), add regularisation, or get more data.",
         diagram="""
@@ -549,11 +900,11 @@ loss
         analogy="Like code that passes the hard-coded tests it was tuned on but fails on new inputs.",
         topic="training-curves", level=1),
     mcq("Both training and validation loss are high and flat, close to each other. What's the most likely diagnosis?",
-        ["Underfitting: the model is too simple or not trained enough",
-         "Overfitting",
-         "Data leakage",
-         "Perfect model"], 0,
-        "Bad everywhere, with no gap.",
+        ["Underfitting: too simple or not trained enough",
+         "Overfitting: too flexible or trained for too long",
+         "Data leakage: validation rows are in the training set",
+         "Good fit: the two curves agree, so training is done"], 0,
+        "Read the height of the curves as well as the gap.",
         "High loss on both sets with little gap means the model can't capture the pattern. Try a bigger model, better features, more epochs or a higher learning rate.",
         diagram="""
 loss
@@ -574,13 +925,16 @@ print(best, len(ax.lines))""",
         "val is lowest (0.7) at index 2, i.e. epoch 3 with epochs numbered from 1. After that it rises: early stopping would keep the epoch-3 weights.",
         topic="training-curves", level=2),
     mcq("Your training-loss curve jumps up and down wildly from batch to batch and never settles. What is the most likely cause?",
-        ["The learning rate is too high", "The learning rate is too low", "Too many epochs", "The validation set is too large"], 0,
-        "Steps that are too big overshoot the minimum.",
+        ["The learning rate is too high",
+         "The learning rate is too low",
+         "The model has too few weights",
+         "The validation set is too large"], 0,
+        "Picture each update as a step towards the bottom of a valley.",
         "With too large a learning rate, each update overshoots, so loss oscillates or explodes. Lower it, or use a schedule/warm-up. Some batch-to-batch noise is normal; smoothing (a rolling mean) helps you see the trend.",
         topic="training-curves", level=2),
     mcq("The training loss is going down extremely slowly, almost a straight gentle slope after 100 epochs. Most likely?",
         ["The learning rate is too low", "The learning rate is too high", "The model is overfitting", "The data has leaked"], 0,
-        "Tiny steps = slow progress.",
+        "Picture each update as a step towards the bottom of a valley.",
         "A very low learning rate makes each update tiny, so loss decreases slowly but steadily. Try a larger rate or a learning-rate finder.",
         topic="training-curves", level=2),
     tf("If validation accuracy is HIGHER than training accuracy early in training, something must be broken.", False,
@@ -606,21 +960,21 @@ print(loss.rolling(2).mean().round(2).tolist()[1:])""",
         "A rolling mean smooths noisy batch losses: (1+0.2)/2 = 0.6, (0.2+0.9)/2 = 0.55, ... revealing the steady downward trend hidden by the zig-zag.",
         topic="training-curves", level=3),
     mcq("You plot validation loss for 3 learning rates on one chart, but one run's loss starts at 50 while the others are around 1, so the small differences are invisible. What's the best fix?",
-        ["Use a log scale on the y axis (or set_ylim to the interesting range)",
-         "Remove the legend",
-         "Plot as a pie chart",
-         "Use a bar chart of the final values only"], 0,
+        ["Use a log scale on the y axis",
+         "Use a log scale on the x axis",
+         "Use thinner lines for all runs",
+         "Use a separate legend per run"], 0,
         "One curve is squashing the others.",
-        "A log y axis turns multiplicative differences into equal distances, so curves at very different scales are readable together.",
+        "A log y axis turns multiplicative differences into equal distances, so curves at very different scales are readable together. Setting ylim to the interesting range also works, but it cuts off the start of the bad run.",
         analogy='Like plotting latency percentiles p50/p99/p99.9: a log axis keeps the 2 ms and the 2 s values readable together.',
         topic="training-curves", level=3),
     mcq("A loss curve shows training loss dropping to near 0 and validation loss also dropping to near 0, both suspiciously fast in the first epoch on a hard task. What should you suspect first?",
-        ["Data leakage: test/validation rows (or the label) are present in the features or the training set",
-         "The model is underfitting",
-         "The learning rate is too low",
-         "The plot uses a log scale"], 0,
-        "Too good to be true on a hard problem.",
-        "Near-perfect validation scores immediately usually mean the model can see the answer: duplicated rows across splits, a target-derived feature, or preprocessing fitted on all data.",
+        ["Data leakage: the model can already see the answers",
+         "Overfitting: the model has memorised the training rows",
+         "Underfitting: the model is too simple for a hard task",
+         "Slow learning: the learning rate is far too low"], 0,
+        "How could the VALIDATION loss get that low so soon on a hard task?",
+        "Near-perfect validation scores immediately usually mean leakage: duplicated rows across splits, a target-derived feature, or preprocessing fitted on all data. Overfitting would leave the validation loss high.",
         topic="training-curves", level=4),
     out("""import numpy as np
 train = np.array([0.9, 0.6, 0.4, 0.3, 0.25, 0.2])
@@ -639,11 +993,11 @@ print(epoch, best)""",
         "val improves until epoch 4 (0.5). Epoch 5 (0.52) is the first miss (wait=1), epoch 6 (0.6) the second (wait=2 > 1), so the loop stops at epoch 6 and the best value is 0.5.",
         topic="training-curves", level=4),
     mcq("A learning curve plots score vs TRAINING SET SIZE (not epochs). Train score stays high, validation score rises and is still climbing at the largest size. What does it suggest?",
-        ["High variance: more data would likely still help",
-         "High bias: more data won't help",
-         "The model has converged; stop collecting data",
-         "The validation set is leaking"], 0,
-        "The gap is closing but not closed.",
+        ["High variance: more data would probably still help",
+         "High bias: more data would probably not help much",
+         "Converged: the model has learned all that it can",
+         "Leakage: validation rows are in the training set"], 0,
+        "Look at the gap, and at the slope at the right-hand end.",
         "A large but shrinking gap with validation still rising means the model benefits from more data (variance-limited). If both curves had plateaued low and close, more data wouldn't help (bias-limited).",
         diagram="""
 score
@@ -667,11 +1021,11 @@ print(len(ax.images), len(fig.axes))""",
         "imshow draws the matrix as one AxesImage. fig.colorbar creates a separate Axes for the colour scale, so the figure now has 2 Axes.",
         topic="heatmaps", level=2),
     mcq("In a confusion-matrix heatmap with true labels on rows and predicted labels on columns, what do the diagonal cells show?",
-        ["Correct predictions (predicted class = true class)",
-         "All the errors",
-         "The total number of samples",
-         "The probabilities of each class"], 0,
-        "Row i, column i.",
+        ["Samples whose class was predicted correctly",
+         "Samples whose class was predicted wrongly",
+         "The number of samples in each true class",
+         "The model's confidence in each class"], 0,
+        "In row i, column i, how do the two labels compare?",
         "Cell (i, j) counts samples of true class i predicted as j. The diagonal (i = j) is correct; off-diagonal cells are the mistakes, and which cell tells you which classes are confused.",
         analogy='Like a bug-triage table: rows are the real bug type, columns are what the reporter filed it as.',
         diagram="""
@@ -716,19 +1070,19 @@ print(len(ax.texts), [t.get_text() for t in ax.get_xticklabels()])""",
         "imshow uses origin='upper': row 0 is at the top, like a picture or a printed matrix. That's why confusion matrices read naturally. Pass origin='lower' for graph-style orientation.",
         topic="heatmaps", level=2),
     mcq("Your classes are imbalanced (900 'ok', 100 'fraud'). Why is a row-normalised confusion matrix (each row sums to 1) often more useful than raw counts?",
-        ["It shows the recall per class, so the small fraud class isn't visually drowned by the big class",
-         "It makes the matrix symmetric",
-         "It removes false positives",
-         "Raw counts are not allowed in heatmaps"], 0,
-        "With raw counts, the 'ok' row dominates the colour scale.",
-        "Normalising each row by its total turns cells into rates: the diagonal becomes per-class recall. With raw counts, a 50/100 fraud recall looks pale next to 890/900.",
+        ["It shows the recall of each class",
+         "It shows the precision of each class",
+         "It gives the overall accuracy directly",
+         "It gives both classes the same recall"], 0,
+        "In the 'fraud' row, what does each cell get divided by?",
+        "Dividing each row by its total turns cells into rates: the diagonal becomes per-class recall, so the small class isn't drowned by the big one. With raw counts, a 50/100 fraud recall looks pale next to 890/900. Precision would need each COLUMN to sum to 1.",
         topic="heatmaps", level=3),
     mcq("You show a correlation matrix (values from -1 to 1) with the default 'viridis' colormap. What's the better choice and why?",
-        ["A diverging colormap like 'coolwarm' with vmin=-1, vmax=1, so 0 is neutral and signs are distinct colours",
-         "'Blues', because correlations are always positive",
-         "A rainbow 'jet' colormap for more contrast",
-         "Grayscale, because colour is misleading"], 0,
-        "The data has a meaningful centre.",
+        ["'coolwarm' with limits -1 and 1, so 0 is neutral",
+         "'Blues' with limits 0 and 1, so high values are dark",
+         "'jet' with limits -1 and 1, so there are more colours",
+         "'gray' with limits -1 and 1, so there is no colour bias"], 0,
+        "Which value in this data has a special meaning?",
         "Diverging data (negative vs positive around 0) needs a diverging colormap centred at 0. Sequential maps hide the sign, and 'jet' creates false boundaries and isn't perceptually uniform.",
         topic="heatmaps", level=4),
     out("""import matplotlib.pyplot as plt
@@ -745,14 +1099,20 @@ print(float(lo), float(hi), float(b), float(t))""",
 
     # ------------------------------------------------------------------ choosing
     mcq("You want to compare total sales across 6 product categories. Which chart?",
-        ["Bar chart", "Line chart", "Scatter plot", "Histogram"], 0,
+        ["Bar chart",
+         "Line chart",
+         "Scatter plot",
+         "Histogram"], 0,
         "Categories, one number each.",
         "A bar chart compares one value per category. A line would imply an order/continuity between categories that doesn't exist.",
         topic="choosing", level=1),
     mcq("You want to see if a feature is skewed and has outliers before scaling it. Which chart?",
-        ["Histogram (or box plot) of that feature", "Pie chart", "Line plot of the feature in row order", "Bar chart of the first 10 rows"], 0,
-        "You're asking about a distribution.",
-        "A histogram shows the shape (skew, multiple peaks); a box plot highlights outliers. Both are standard EDA (exploratory data analysis) checks.",
+        ["A histogram of the feature's values",
+         "A line plot of the feature in row order",
+         "A bar chart of the feature's mean value",
+         "A pie chart of the feature's largest values"], 0,
+        "Which chart shows how often each range of values occurs?",
+        "A histogram shows the shape (skew, multiple peaks) and any far-away values; a box plot highlights outliers too. Both are standard EDA (exploratory data analysis) checks. A single mean hides the shape.",
         topic="choosing", level=1),
     tf("A line chart is a good way to compare average salary across departments (HR, Sales, IT).", False,
         "Is there an order between HR and IT?",
@@ -768,12 +1128,12 @@ print(ax.get_yscale(), ax.get_xscale())""",
         "Only the y axis becomes logarithmic; x stays linear. On a log y axis, 1, 10, 100, 1000 are evenly spaced, so this exponential growth looks like a straight line.",
         topic="choosing", level=2),
     mcq("When is a logarithmic y axis the right choice?",
-        ["When values span several orders of magnitude, or you care about relative (percentage) change",
-         "Whenever the data has negative values",
-         "For bar charts of a few categories with similar values",
-         "Never; it distorts the data"], 0,
+        ["When the values span several orders of magnitude",
+         "When the values include zeros and negative numbers",
+         "When the values are shares that add up to 100%",
+         "When the values are nearly the same in every group"], 0,
         "Think 1, 10, 100, 1000.",
-        "Log scales make multiplicative changes look equal (10 -> 100 same distance as 100 -> 1000). They can't show zero or negative values.",
+        "Log scales make multiplicative changes look equal (10 -> 100 same distance as 100 -> 1000), so they also suit relative (percentage) change. They can't show zero or negative values.",
         topic="choosing", level=2),
     out("""import matplotlib.pyplot as plt
 import warnings
@@ -788,46 +1148,46 @@ print(float(ax.get_ylim()[0]) > 0)""",
         "Non-positive values can't be shown on a log axis; matplotlib masks/clips them, and the lower limit stays positive. The 0 point silently disappears, which can mislead readers.",
         topic="choosing", level=3),
     mcq("A bar chart's y axis starts at 95 instead of 0, making a 96 vs 98 difference look huge. What's wrong?",
-        ["Bar length encodes the value, so a truncated baseline exaggerates differences; bars should start at 0",
-         "Nothing; zooming is always fine",
-         "Bars must always use a log scale",
-         "The colours are wrong"], 0,
-        "Do bars represent length or position?",
-        "Readers compare bar lengths, so a non-zero baseline misleads. If small differences matter, use a dot plot or a line chart where a zoomed axis is acceptable.",
+        ["Bar length encodes the value, so bars should start at 0",
+         "Bar width encodes the value, so both widths should match",
+         "Bar order encodes the value, so 98 should come before 96",
+         "Bar colour encodes the value, so 98 should be a darker bar"], 0,
+        "What does a reader's eye compare in a bar chart?",
+        "Readers compare bar lengths, so a truncated baseline exaggerates differences. If small differences matter, use a dot plot or a line chart where a zoomed axis is acceptable.",
         analogy='Like a dashboard that shows 99.1% vs 99.3% uptime as a giant jump: technically true, visually dishonest.',
         topic="choosing", level=3),
     mcq("You need to show the share of each of 3 classes in a dataset in an interview slide. Which is clearest and most accurate?",
-        ["A sorted bar chart of class counts (or percentages)",
-         "A 3-D pie chart",
-         "A scatter plot of class vs count",
-         "A line chart of class counts"], 0,
-        "People compare lengths better than angles.",
+        ["A sorted bar chart of class shares",
+         "A 3-D pie chart of the class shares",
+         "A scatter plot of class against count",
+         "A line chart from class to class"], 0,
+        "Which is easiest to compare by eye: lengths, angles or areas?",
         "Bars are read more accurately than pie slices, especially 3-D pies, which distort area. With only 2-3 classes a simple pie is acceptable, but bars always work.",
         topic="choosing", level=2),
     mcq("A model's precision-recall trade-off across thresholds is best shown as?",
-        ["A line (curve) of precision vs recall, one point per threshold",
+        ["A line of precision against recall",
          "A pie chart of precision and recall",
-         "A histogram of thresholds",
-         "A bar chart with two bars"], 0,
-        "Two numeric variables traced as a third (threshold) changes.",
+         "A histogram of the thresholds used",
+         "A bar chart of the mean of each one"], 0,
+        "Each threshold gives a pair of numbers. How do you draw many pairs?",
         "A PR curve plots recall on x and precision on y, connecting the points for successive thresholds; the area under it summarises performance on imbalanced data.",
         topic="choosing", level=3),
     mcq("You have model scores for 2 classes and want to see how well they separate. Which chart reveals overlap best?",
-        ["Two overlaid histograms (or density curves) of the score, one per class, with transparency",
-         "A pie chart of predicted classes",
-         "A line chart of score vs row number",
-         "A bar chart of mean score per class"], 0,
-        "Means hide overlap.",
+        ["Two see-through histograms of the score, one per class",
+         "Two bars with the mean score, one for each class",
+         "Two pie slices with the share predicted in each class",
+         "Two lines of the score against row number, one per class"], 0,
+        "Would the chart look different if the scores had the same mean but more spread?",
         "Overlaid distributions show where the classes overlap, which is where errors happen and where a threshold should go. A bar of means hides the spread entirely.",
         topic="choosing", level=4),
 
     # ------------------------------------------------------------------ pitfalls
     mcq("What is the difference between the 'pyplot' style (`plt.plot`, `plt.title`) and the object-oriented style (`ax.plot`, `ax.set_title`)?",
-        ["pyplot acts on an implicit 'current' figure and axes; the OO style calls methods on explicit Figure/Axes objects",
-         "pyplot is for line charts, OO for bar charts",
-         "OO style can't save images",
-         "They produce different-looking charts"], 0,
-        "Implicit global state vs explicit objects.",
+        ["pyplot acts on the current Axes; OO acts on the one you name",
+         "pyplot acts on the Axes you name; OO acts on the current one",
+         "pyplot draws static images; OO draws interactive charts",
+         "pyplot draws single plots; OO is needed to save a figure"], 0,
+        "In each style, how does matplotlib know where to draw?",
         "plt.* functions keep hidden global state (the current figure/axes) like a state machine. The OO style passes objects explicitly, which is clearer with subplots and inside functions.",
         analogy="Global variables vs passing objects as parameters.",
         topic="pitfalls", level=1),
@@ -858,11 +1218,11 @@ print(len(plt.get_fignums()))""",
         "Notebooks render figures at the end of a cell automatically; a plain Python script needs plt.show() (which blocks until the window closes) or fig.savefig() to produce any output.",
         topic="pitfalls", level=1),
     mcq("You call `plt.show()` and THEN `plt.savefig('loss.png')`. The saved file is blank. Why?",
-        ["After show() returns, the figure has been closed/released, so savefig writes a new empty current figure",
-         "savefig only works with JPEG",
-         "show() deletes the PNG",
-         "The file name must not contain a dot"], 0,
-        "Order matters.",
+        ["show() released the figure, so savefig saved a new empty one",
+         "show() locked the figure, so savefig couldn't read its lines",
+         "savefig saves only the data, and show() had used it up",
+         "savefig needs a dpi value once show() has set the screen's"], 0,
+        "Which figure is 'current' once the window has been closed?",
         "In most interactive backends show() hands figures to the GUI and, when the window closes, pyplot forgets them. Save first (fig.savefig(...)), then show.",
         topic="pitfalls", level=2),
     fill("To save a figure to a file, call `fig.____('loss.png', dpi=150, bbox_inches='tight')`.",
@@ -880,12 +1240,12 @@ print(len(ax.lines), len(fig.axes))""",
         "ax.cla() (clear axes) removes the artists but keeps the Axes in the figure. fig.clf() would remove all Axes.",
         topic="pitfalls", level=3),
     mcq("A function `def plot_loss(hist): plt.plot(hist); plt.title('loss')` is called inside a loop that also draws on a subplot grid. Plots end up on the wrong panels. Best fix?",
-        ["Pass the target Axes in: def plot_loss(hist, ax): ax.plot(hist); ax.set_title('loss')",
-         "Call plt.show() at the start of the function",
-         "Use a bigger figure",
-         "Call plt.figure() inside the loop before every plot"], 0,
-        "Avoid hidden global state.",
-        "pyplot functions draw on whatever Axes is 'current', which changes as other code runs. Accepting an ax parameter (like pandas' ax=) makes the function reusable and predictable.",
+        ["Take the Axes as a parameter and call ax.plot on it",
+         "Call plt.figure() at the start of the function",
+         "Call plt.show() at the end of the function",
+         "Call plt.gca() in the function and plot on its result"], 0,
+        "How does plt.plot decide which panel to draw on?",
+        "pyplot functions draw on whatever Axes is 'current', which changes as other code runs; plt.gca() returns that same Axes. With def plot_loss(hist, ax): ax.plot(hist); ax.set_title('loss') the caller picks the panel (like pandas' ax=), so the function is reusable and predictable.",
         topic="pitfalls", level=3),
     out("""import matplotlib
 print(matplotlib.get_backend().lower())""",
@@ -903,12 +1263,12 @@ print(len(ax1.lines), len(ax2.lines))""",
         "Every new figure becomes the current one, so plt.plot draws on ax2. Mixing plt.* calls with explicit Axes is how lines end up in the wrong chart.",
         topic="pitfalls", level=2),
     mcq("Why can generating 10,000 plots in a web server request handler with pyplot cause trouble, even with the Agg backend?",
-        ["pyplot keeps global state that is not thread-safe and retains figures until closed; use the OO Figure API (matplotlib.figure.Figure) and close or discard figures",
-         "Agg can only render 100 images",
-         "pyplot sends data to the internet",
-         "PNG files can't be created in threads"], 0,
-        "Global state + threads + memory.",
-        "pyplot's figure manager is a global registry: concurrent requests can draw on each other's 'current' figure, and unclosed figures leak memory. Creating Figure() objects directly avoids the registry entirely.",
+        ["pyplot keeps global state and holds figures until closed",
+         "pyplot opens a hidden window for each figure it creates",
+         "pyplot writes each figure to disk before it returns it",
+         "pyplot allows only one figure to exist in each process"], 0,
+        "What do two requests share, and what remains after each one?",
+        "pyplot's figure manager is a global registry and isn't thread-safe: concurrent requests can draw on each other's 'current' figure, and unclosed figures pile up in memory. Creating matplotlib.figure.Figure() objects directly avoids the registry entirely.",
         topic="pitfalls", level=4),
     out("""import matplotlib.pyplot as plt
 from matplotlib.figure import Figure
@@ -993,13 +1353,13 @@ print(len(fig.axes), len(plt.get_fignums()))""",
         "Clearing a figure is not the same as closing it.",
         "fig.clf() removes all Axes and artists, but the figure is still registered with pyplot. A loop that calls clf() instead of plt.close(fig) still adds one figure per iteration to pyplot's list. Use clf() to reuse one figure on purpose, and close() to free it.",
         topic="pitfalls", level=3),
-    mcq("A plotting script works on your laptop but crashes on a Linux CI runner (no screen) with a 'no display' or Tcl error as soon as `plt.subplots()` runs. What's the fix?",
-        ["Use the non-GUI Agg backend: set MPLBACKEND=Agg in the environment, or call matplotlib.use('Agg') before importing pyplot, and save with fig.savefig",
-         "Install a bigger font cache",
-         "Call plt.show(block=False)",
-         "Replace PNG output with JPEG"], 0,
-        "The script is trying to open a window on a machine that has no screen.",
-        "A GUI backend (TkAgg, QtAgg) needs a display server. Agg renders to an in-memory image, which is all you need for savefig. Setting the environment variable is the cleanest option because the code doesn't change. plt.show() does nothing under Agg, so the script must save its figures.",
+    mcq("A plotting script calls `matplotlib.use('TkAgg')` at the top. It works on your laptop, but on a Linux CI runner with no screen `plt.subplots()` raises an ImportError: TkAgg needs the 'tk' framework, but 'headless' is running. What's the fix?",
+        ["Select the Agg backend, then save with fig.savefig",
+         "Select the QtAgg backend, then save with fig.savefig",
+         "Keep the backend, but call plt.show(block=False)",
+         "Keep the backend, but save as SVG instead of PNG"], 0,
+        "Which part of the script needs a screen, and does the job need it?",
+        "A GUI backend (TkAgg, QtAgg) needs a display server. Agg renders to an in-memory image, which is all you need for savefig. Write matplotlib.use('Agg'), or delete the use() line: when no backend is forced, matplotlib falls back to Agg by itself on a Linux machine with no display. Setting MPLBACKEND=Agg in the environment also works, but only once the use() call is gone, because the call wins. plt.show() displays nothing under Agg, so the script must save its figures.",
         analogy="Like running a browser test on a CI box: you switch to headless Chrome because there's no screen.",
         topic="pitfalls", level=3),
     tf("In a loop that makes 1,000 plots with `fig, ax = plt.subplots()`, calling `fig.clf()` at the end of each iteration keeps pyplot's figure count from growing.", False,
@@ -1085,11 +1445,11 @@ print(tuple(round(float(v), 1) for v in ax.get_ylim()))""",
         "set_ylim(bottom=0) pins the bottom and leaves the top at its autoscaled value (9 plus the 5% margin). This is the quick way to make an accuracy or throughput chart start at zero without guessing the maximum.",
         topic="scales-ticks", level=2),
     mcq("Your dashboard shows a 'locator' and a 'formatter' on the y axis of a latency chart. Which statement is right?",
-        ["The locator decides where the ticks go; the formatter turns each tick value into its label text",
-         "The locator sets the axis limits; the formatter sets the colour",
-         "They are two names for the same object",
-         "The formatter decides where the ticks go; the locator picks the font"], 0,
-        "One answers 'where', the other answers 'what text'.",
+        ["The locator places the ticks; the formatter writes their labels",
+         "The formatter places the ticks; the locator writes their labels",
+         "The locator sets the axis limits; the formatter sets the scale",
+         "The locator draws the grid lines; the formatter draws the ticks"], 0,
+        "'12 ms' on a tick: one object chose the 12, the other added the text.",
         "Each axis has a major and a minor locator (e.g. MaxNLocator, LogLocator, FixedLocator) and a formatter (ScalarFormatter, PercentFormatter, FuncFormatter). Swapping the formatter to show '12 ms' or '25%' never moves the ticks. Calling set_xticks replaces the locator with a FixedLocator.",
         analogy="Like a chart library's tickValues vs tickFormat options: one picks the positions, the other renders the strings.",
         topic="scales-ticks", level=2),
@@ -1147,12 +1507,12 @@ print(tuple(round(float(v), 2) for v in im.get_clim()))""",
         "CenteredNorm makes the range symmetric around 0 using the largest absolute value (0.9), so it becomes [-0.9, 0.9]. Positive and negative values of the same size get colours of the same strength. Without it, autoscaling to [-0.2, 0.9] puts 0 off-centre in a diverging map. That is the usual bug in correlation and weight-difference heatmaps.",
         topic="color-images", level=3),
     mcq("Why do plotting libraries now default to 'viridis' instead of the old rainbow 'jet' colormap?",
-        ["viridis is perceptually uniform (equal steps in value look like equal steps in colour) and still readable in greyscale and for colour-blind viewers; jet creates false bands and hides detail in its bright cyan/yellow regions",
-         "jet is slower to render",
-         "viridis has more colours (jet has only 64)",
-         "jet cannot be saved to PNG"], 0,
-        "Think about what the eye sees as a 'big change' in each map.",
-        "In jet, lightness goes up and down, so the eye sees sharp edges where the data is smooth and misses real changes in the green band. Perceptually uniform maps (viridis, magma, cividis) increase steadily in lightness. For heatmaps of loss landscapes, attention or activations this decides whether the 'structure' you see is real.",
+        ["Equal steps in value look like equal steps in colour",
+         "Equal steps in value get colours of the same lightness",
+         "Large values stand out in red and small ones in blue",
+         "Large images render faster because it has fewer colours"], 0,
+        "Imagine both maps printed in greyscale.",
+        "viridis is perceptually uniform: its lightness rises steadily, so it also works in greyscale and for colour-blind viewers. In jet, lightness goes up and down, so the eye sees sharp edges where the data is smooth and misses real changes in the green band. For heatmaps of loss landscapes, attention or activations this decides whether the 'structure' you see is real.",
         topic="color-images", level=3),
     fill("Append ____ to a colormap name to reverse it, e.g. `cmap='viridis____'` (same text both times).",
         "_r",
@@ -1182,24 +1542,24 @@ imshow:      (H, W, C) = (32, 32, 3)
 fix:         img.transpose(1, 2, 0)""",
         topic="color-images", level=3),
     mcq("You plot a training image straight from the DataLoader after `Normalize(mean, std)`. It shows up as strange, high-contrast colours, and the log says 'Clipping input data to the valid range for imshow with RGB data'. What is going on?",
-        ["The normalised floats range roughly from -2 to +2; imshow clips RGB floats to [0, 1], so you must undo the normalisation (x * std + mean) before plotting",
-         "imshow needs uint8 images and cannot show floats",
-         "The model has corrupted the image",
-         "The colormap is wrong; pass cmap='gray'"], 0,
-        "What value range does imshow expect for a float RGB image?",
-        "For RGB(A) arrays there is no colormap or norm. Floats must lie in [0, 1] (ints in [0, 255]). Anything outside is clipped, so negatives become black and values above 1 become full colour. Denormalise, then clip to [0, 1]. Passing cmap or vmin does nothing for 3-channel data. This is the usual 'my augmentations look broken' false alarm.",
+        ["Floats outside [0, 1] are clipped; undo the normalisation first",
+         "Floats can't be shown by imshow; convert to uint8 without scaling",
+         "Floats are put through a colormap; pass cmap='gray' to avoid it",
+         "Floats are rescaled to the image's range; pass vmin and vmax"], 0,
+        "What range do the values have after Normalize, and what does imshow accept?",
+        "Normalised floats run roughly from -2 to +2. For RGB(A) arrays there is no colormap or norm: floats must lie in [0, 1] (ints in [0, 255]). Anything outside is clipped, so negatives become black and values above 1 become full colour. Denormalise (x * std + mean), then clip to [0, 1]. Passing cmap or vmin does nothing for 3-channel data. This is the usual 'my augmentations look broken' false alarm.",
         topic="color-images", level=4),
     tf("For an H x W x 3 RGB array, `imshow` ignores the `cmap` argument.", True,
         "A colormap turns ONE number per pixel into a colour.",
         "A colormap only applies to 2-D (single-channel) data, where each value is mapped through norm and cmap. An RGB array already holds colours, so cmap is ignored. To see one channel (or a grayscale MNIST digit) as grey, pass the 2-D array with cmap='gray'. Otherwise you get viridis purple-yellow digits.",
         topic="color-images", level=3),
     mcq("You `imshow` a spectrogram of shape (64, 2000) and get a thin, unreadable strip. What's the fix?",
-        ["Pass aspect='auto' so the pixels stretch to fill the Axes instead of staying square",
-         "Transpose it to (2000, 64)",
-         "Increase dpi to 600",
-         "Use origin='lower'"], 0,
-        "By default imshow keeps every pixel square.",
-        "imshow defaults to aspect='equal', so 2000 columns by 64 rows becomes a 31:1 strip. aspect='auto' fills the Axes. Add extent=(t0, t1, f0, f1) to label the axes in seconds and Hz instead of pixel indices, and origin='lower' so low frequencies sit at the bottom.",
+        ["Pass aspect='auto' to imshow",
+         "Pass origin='lower' to imshow",
+         "Pass dpi=600 to plt.figure",
+         "Pass spec.T to imshow instead"], 0,
+        "What shape does imshow give each cell by default?",
+        "imshow defaults to aspect='equal' (square cells), so 2000 columns by 64 rows becomes a 31:1 strip. aspect='auto' stretches the cells to fill the Axes. Transposing only makes the strip tall instead of wide. Add extent=(t0, t1, f0, f1) to label the axes in seconds and Hz instead of pixel indices, and origin='lower' so low frequencies sit at the bottom.",
         topic="color-images", level=2),
     out("""import matplotlib.pyplot as plt
 fig, ax = plt.subplots()
@@ -1279,12 +1639,12 @@ print(thr[0])""",
         "roc_curve returns arrays ready for ax.plot(fpr, tpr). x = false positive rate and y = true positive rate, one point per threshold, starting at (0, 0). In sklearn 1.6 the first threshold is inf, meaning 'predict nothing positive'. So if you colour points by threshold or put thresholds in a table, drop or special-case thr[0]. Add ax.plot([0, 1], [0, 1], '--') as the random-guess line.",
         topic="ml-plots", level=3),
     mcq("You plot a precision-recall curve for a fraud model where 2% of transactions are fraud. Where is the 'random classifier' reference line?",
-        ["A horizontal line at precision = 0.02 (the positive rate), not the diagonal used for ROC",
-         "The diagonal from (0, 1) to (1, 0)",
+        ["A horizontal line at precision = 0.02",
          "A horizontal line at precision = 0.5",
-         "There is no baseline for PR curves"], 0,
+         "The diagonal from (0, 0) to (1, 1)",
+         "The diagonal from (0, 1) to (1, 0)"], 0,
         "A random scorer flags a random subset. What fraction of any random subset is fraud?",
-        "A classifier that ignores the input has precision equal to the base rate at every recall, so the PR baseline is y = prevalence. Drawing a diagonal or 0.5 line makes a weak model look far worse or better than chance. It also explains why ROC-AUC can be 0.95 while average precision is 0.3 on imbalanced data: the PR view shows how many false alarms each catch costs.",
+        "A classifier that ignores the input has precision equal to the positive rate at every recall, so the PR baseline is y = 0.02 here. The rising diagonal belongs to ROC plots. Drawing a diagonal or 0.5 line makes a weak model look far worse or better than chance. It also explains why ROC-AUC can be 0.95 while average precision is 0.3 on imbalanced data: the PR view shows how many false alarms each catch costs.",
         diagram="""
 precision
  1 |\\___
@@ -1311,12 +1671,12 @@ print(confusion_matrix(y_true, y_pred).tolist(), confusion_matrix(y_true, y_pred
         "Sorted order is cat, dog. Row 'dog' (actual) has 1 predicted cat and 2 predicted dog. labels=['dog', 'cat'] reorders both rows and columns. Your heatmap tick labels must use the SAME list. A common bug is a matrix built in sorted order with tick labels in the model's class order, so every cell is mislabelled while the plot looks fine.",
         topic="ml-plots", level=3),
     mcq("Your plotting script smooths a noisy validation-loss curve with an EMA (exponential moving average, smoothing 0.9, like a training-dashboard slider) and picks the checkpoint at the smoothed curve's minimum. What's the catch?",
-        ["An EMA only looks backwards, so it lags: the smoothed minimum appears several epochs AFTER the real one, and you pick an already-overfitting checkpoint",
-         "An EMA always makes the minimum lower than it really was",
-         "An EMA moves the minimum earlier in time",
-         "There is no catch; smoothing never changes where the minimum is"], 0,
-        "Each smoothed value is mostly made of older values.",
-        "s_t = 0.9 * s_(t-1) + 0.1 * x_t keeps about 10 steps of memory, so turning points show up late. The early start is also biased toward the first value. Smooth to SEE the trend, but choose the checkpoint from the raw (or centred-window) metric. With pandas: val.ewm(alpha=0.3, adjust=False).mean() on [1.0, 0.6, 0.4, 0.35, 0.5, ...] puts the minimum at index 4 instead of 3.",
+        ["The smoothed minimum comes later than the real one",
+         "The smoothed minimum comes earlier than the real one",
+         "The smoothed minimum is lower than the real one",
+         "The smoothed curve has its minimum at the last epoch"], 0,
+        "Which epochs go into each smoothed value: past, future or both?",
+        "An EMA only looks backwards: s_t = 0.9 * s_(t-1) + 0.1 * x_t keeps about 10 steps of memory, so turning points show up late and you may pick an already-overfitting checkpoint. The early part is also biased toward the first value. Smooth to SEE the trend, but choose the checkpoint from the raw (or centred-window) metric. With pandas: val.ewm(alpha=0.3, adjust=False).mean() on [1.0, 0.6, 0.4, 0.35, 0.5, 0.6] puts the minimum at index 4 instead of 3.",
         diagram="""
 loss  raw .   smoothed ---
   |  .
@@ -1326,12 +1686,12 @@ loss  raw .   smoothed ---
   +------------------------> epoch""",
         topic="ml-plots", level=4),
     mcq("A reliability (calibration) plot is built with `calibration_curve(y, p, n_bins=2)`, and it returns fraction of positives [0.0, 0.75] at mean predicted probability [0.08, 0.93]. How should you read it?",
-        ["The model is over-confident at the top: when it says about 93%, only 75% are actually positive (the point is below the diagonal)",
-         "The model is perfectly calibrated because both lists increase",
-         "The model is under-confident: it should predict higher probabilities",
-         "Calibration plots only make sense for regression"], 0,
+        ["Over-confident at the top: it says 93%, but 75% are positive",
+         "Under-confident at the top: it says 75%, but 93% are positive",
+         "Well calibrated: both lists rise from the first bin to the second",
+         "Under-confident at the bottom: it says 8%, but none are positive"], 0,
         "Compare each x value (predicted) with its y value (actual rate). The diagonal y = x is perfect.",
-        "Points below the diagonal mean the predicted probability is higher than the observed frequency, i.e. over-confident. That is typical of boosted trees and of deep nets after long training. Fix it with CalibratedClassifierCV (isotonic or sigmoid) or temperature scaling. A plot with few bins is noisy, so also plot a histogram of p underneath.",
+        "Points below the diagonal y = x mean the predicted probability is higher than the observed frequency, i.e. over-confident. At the bottom, 8% against 0% is also below the diagonal, but it is a small gap on 2 rows. Over-confidence is common in deep nets after long training. Fix it with CalibratedClassifierCV (isotonic or sigmoid) or temperature scaling. A plot with few bins is noisy, so also plot a histogram of p underneath.",
         code="""import numpy as np
 from sklearn.calibration import calibration_curve
 y = np.array([0, 1, 0, 1, 0, 1, 1, 0, 1, 1])
@@ -1340,20 +1700,20 @@ frac_pos, mean_pred = calibration_curve(y, p, n_bins=2)
 print(frac_pos.round(2).tolist(), mean_pred.round(2).tolist())""",
         topic="ml-plots", level=4),
     mcq("A t-SNE plot of your sentence embeddings shows cluster A as a big, spread-out blob far from a tight cluster B. What can you safely conclude?",
-        ["Very little about size or distance: t-SNE keeps local neighbourhoods but distorts cluster sizes and between-cluster gaps; check with distances in the original space",
-         "A has much higher variance than B in the original space",
-         "A and B are the most dissimilar classes in the data",
-         "The embedding model is broken because the clusters differ in size"], 0,
+        ["Very little: t-SNE distorts cluster sizes and gaps",
+         "The spread: A varies more than B in the original space",
+         "The distance: A and B are the least similar groups",
+         "The counts: B holds fewer sentences than A does"], 0,
         "What does t-SNE try to preserve: neighbours or distances?",
         "t-SNE only tries to keep each point's nearest neighbours close. Density gets evened out (dense clusters expand, sparse ones shrink) and global gaps depend on perplexity and the random seed. UMAP has similar caveats. Use the plot to spot neighbourhoods and label noise. For size or similarity claims, compute cosine distances in the embedding space or use PCA, whose axes are linear and show the variance they explain.",
         topic="ml-plots", level=4),
     mcq("You plot residuals (y - prediction) against predicted values for a linear regression model. Which pattern says 'the model is missing a non-linear term'?",
-        ["A U-shaped (curved) band: positive at both ends and negative in the middle",
-         "A random horizontal cloud around 0",
-         "A cloud whose spread widens to the right (a funnel)",
-         "Exactly zero residuals everywhere"], 0,
-        "A good residual plot looks like noise.",
-        "Curvature means the errors depend on x in a way a straight line can't capture: add polynomial or interaction features, or use a non-linear model. A funnel means heteroscedasticity (error grows with the value), so think log-transforming y or using prediction intervals. A random cloud is what you want.",
+        ["A U-shaped band around the zero line",
+         "A flat, even cloud around the zero line",
+         "A funnel that widens towards the right",
+         "A flat band with a few far-away points"], 0,
+        "In which pattern does the average error depend on where you are along x?",
+        "A U shape is positive at both ends and negative in the middle: the errors depend on x in a way a straight line can't capture. Add polynomial or interaction features, or use a non-linear model. A funnel means heteroscedasticity (error grows with the value), so think log-transforming y or using prediction intervals. A flat, even cloud is what you want; a few far-away points are outliers.",
         diagram="""
 resid
  +  .                     .
@@ -1368,13 +1728,13 @@ resid
         topic="ml-plots", level=4),
     # ------------------------------------------------------------------ reading-charts
     mcq("What does this training-loss chart most likely show?",
-        ["The learning rate is too high: loss drops briefly, then bounces and blows up (often to NaN)",
-         "Classic overfitting",
-         "The model is underfitting because it is too small",
-         "Normal training; loss always rises at the end"], 0,
-        "Look at what happens after the first few hundred steps.",
+        ["The learning rate is too high, so training diverges",
+         "The learning rate is too low, so training is slow",
+         "The model is overfitting, so it memorises the data",
+         "The model is too small, so the loss stays high"], 0,
+        "Follow the curve from left to right: where does it end up?",
         "A short dip, growing oscillation and then an explosion is what overshooting updates look like. Lower the LR (often by 3-10x), add warmup, or clip gradients. Overfitting looks different: TRAIN loss keeps falling and only validation rises. Here the training loss itself diverges.",
-        diagram="""
+        lang="text", code="""
 loss                       NaN ^
  3 |                          |
  2 |\\        /\\   /\\    /\\   /
@@ -1382,12 +1742,12 @@ loss                       NaN ^
    +-----------------------------> step""",
         topic="reading-charts", level=2),
     mcq("A 10-class classifier's training loss sits flat at about 2.30 from the first step to the last. What does the chart tell you?",
-        ["The model outputs a near-uniform distribution: 2.30 = ln(10) is the cross-entropy of guessing 1/10 for every class, so it is learning nothing (dead inputs, LR of 0, labels shuffled, or frozen weights)",
-         "The model has converged to a good solution",
-         "It is overfitting",
-         "The loss is in log scale so 2.30 means 10% error"], 0,
-        "Compute -ln(1/10).",
-        "A flat line at ln(C) is a fingerprint: uniform predictions. The usual causes are no gradient flow (a requires_grad / freeze bug, LR = 0, optimizer built on the wrong parameters), inputs all zero, or labels that don't match the inputs. Knowing the starting loss (ln C for C classes) is a quick sanity check in any training dashboard.",
+        ["It gives every class about 1/10, so it learns nothing",
+         "It has converged, as a flat loss means training is done",
+         "It is overfitting, as the training loss no longer moves",
+         "It is right 23% of the time, which is better than chance"], 0,
+        "Which probability p gives -ln(p) = 2.30?",
+        "2.30 = ln(10) is the cross-entropy of guessing 1/10 for every class. A flat line at ln(C) is a fingerprint of uniform predictions. The usual causes are no gradient flow (a requires_grad / freeze bug, LR = 0, optimizer built on the wrong parameters), inputs all zero, or labels that don't match the inputs. Knowing the starting loss (ln C for C classes) is a quick sanity check in any training dashboard.",
         diagram="""
 loss
 2.30 |---------------------------------
@@ -1395,20 +1755,20 @@ loss
      +---------------------------------> step""",
         topic="reading-charts", level=4),
     mcq("A slide shows revenue (left axis) and model accuracy (right axis) on twin y axes, and the two lines cross in March. The presenter says 'accuracy overtook revenue in March'. What's wrong?",
-        ["Nothing about the crossing is real: each axis has its own arbitrary scale, so moving either axis's limits moves (or removes) the crossing point",
-         "Twin axes always need a log scale",
-         "The lines should be bars",
-         "Accuracy must be plotted on the left axis"], 0,
-        "Change ax2.set_ylim and watch what happens to the crossing.",
+        ["The crossing depends on the axis limits someone chose",
+         "The crossing is real only if both lines use a log scale",
+         "The crossing is in the wrong month, as revenue lags behind",
+         "The crossing shows cause and effect, not an overtaking"], 0,
+        "Do the two lines share a unit?",
         "With twinx the vertical positions of the two series have no common unit, so crossings, 'gaps' and 'parallel trends' are created by whoever picked the limits. Show the series in two stacked panels with sharex=True, or plot both indexed to 100 at a common start date. Twin axes are fine for reading values off, not for comparing the lines.",
         analogy="Like two dashboard widgets with independent auto-scaled y axes placed on top of each other: the overlap pattern is an artefact of the layout.",
         topic="reading-charts", level=4),
     mcq("A blog post compares two optimizers with one training run each and shows a smoothed validation-accuracy chart where B ends 0.3% above A. Which critique is most important?",
-        ["One seed per method gives no idea of run-to-run noise, which is often larger than 0.3%; show the mean and a band (min/max or std) over several seeds, and the raw curve alongside the smoothed one",
-         "The chart should use a pie chart",
-         "Validation accuracy should be plotted on a log scale",
-         "The y axis must start at 0% for line charts"], 0,
-        "Would a rerun of A with a different seed land in the same place?",
+        ["One seed each: a 0.3% gap may be just run-to-run noise",
+         "No zero baseline: a line chart's y axis must start at 0%",
+         "Wrong metric: optimizers can be compared only on train loss",
+         "Wrong scale: accuracy should be drawn on a log y axis"], 0,
+        "What would you want to see before trusting a gap this small?",
         "Seed noise (data order, init, dropout) easily moves final accuracy by a few tenths of a percent, so a single-run gap of 0.3% proves nothing. Heavy smoothing can also hide instability, like a spike or divergence that one optimizer has. Plot mean +- std with fill_between over 3-5 seeds and keep the raw curve visible. A line chart may zoom its y axis (unlike bars), so that is not the issue.",
         diagram="""
 acc
@@ -1420,11 +1780,11 @@ acc
     # ---- round 3 pass 5: conceptual mcq/tf/fill
     # ---------------------------------------------------------------- level 1
     mcq("Which of these is a DISTRIBUTION question (best answered with a histogram or box plot)?",
-        ["'What range do most users' session lengths fall in, and are there extreme ones?'",
-         "'Did daily sign-ups go up or down over the last 6 months?'",
-         "'Do users who spend longer per session also buy more?'",
-         "'Which of our 5 regions had the most revenue?'"], 0,
-        "One variable, and you want to know its spread and shape.",
+        ["What range do most users' session lengths fall in?",
+         "Did daily sign-ups go up over the last 6 months?",
+         "Do users with longer sessions also buy more?",
+         "Which of our 5 regions had the most revenue?"], 0,
+        "Which question is about the spread of a single variable?",
         "Most chart choices start by naming the question type. A distribution question is about how ONE variable's values spread out: histogram or box plot. "
         "Change over time is a trend (line). Does X move with Y is a relationship (scatter). Which group is biggest is a comparison (bar). "
         "In an interview, saying the question type out loud before picking a chart shows you know why the chart fits.",
@@ -1436,38 +1796,38 @@ acc
  relationship     -> scatter""",
         topic="choosing", level=1),
     mcq("On a standard ROC curve, what goes on each axis?",
-        ["x: false positive rate (share of negatives wrongly flagged); y: true positive rate (share of positives caught)",
-         "x: threshold; y: accuracy",
-         "x: recall; y: precision",
-         "x: epoch; y: loss"], 0,
-        "ROC compares 'caught' against 'false alarms'.",
+        ["x: false positive rate; y: true positive rate",
+         "x: true positive rate; y: false positive rate",
+         "x: recall; y: precision, one point per threshold",
+         "x: decision threshold; y: accuracy at that point"], 0,
+        "The perfect classifier sits in the top-left corner.",
         "Each point on a ROC (receiver operating characteristic) curve is one threshold: how many real positives you catch (TPR, also called recall) versus how many negatives you wrongly flag (FPR). "
         "Recall on x and precision on y is a different plot, the PR curve. Threshold vs accuracy is a third one. Mixing up ROC and PR axes is a common slip in interviews.",
         topic="ml-plots", level=1),
     mcq("What does `alpha=0.3` do in `ax.scatter(x, y, alpha=0.3)`?",
-        ["Makes each marker 30% opaque, so places where many points overlap look darker",
-         "Draws only 30% of the points",
-         "Shrinks the markers to 30% of their size",
-         "Sets the significance level of a statistical test"], 0,
-        "alpha is the opacity of the colour.",
+        ["Makes each marker 30% opaque",
+         "Draws a random 30% of the points",
+         "Makes each marker 30% smaller",
+         "Makes each marker 30% darker"], 0,
+        "What happens to a spot where many markers overlap?",
         "alpha goes from 0 (invisible) to 1 (solid). With see-through markers, a pile of overlapping points looks darker than a single point, so you can see where the data is dense. "
         "It's the first fix for overplotting, where thousands of solid dots merge into one blob. alpha doesn't drop any data.",
         topic="plot-types", level=1),
     mcq("A heatmap has a colorbar beside it. What does the colorbar tell you?",
         ["Which data value each colour stands for",
-         "How many cells the heatmap has",
-         "The order in which the cells were drawn",
-         "Which colours are safe for printing"], 0,
-        "It's the legend for colour.",
+         "How many cells there are of each colour",
+         "Which category each row or column belongs to",
+         "Which colours the colormap could not show"], 0,
+        "What would you be unable to read off the heatmap without it?",
         "A colorbar is the key that maps colours back to numbers, like a map's legend. Without one, a reader can't tell whether dark blue means 0.1 or 100. "
         "Check its range too: two heatmaps with different colorbar ranges can't be compared by eye.",
         topic="color-images", level=1),
     mcq("What does the `dpi` setting control when you save a figure as PNG?",
-        ["Dots (pixels) per inch: how many pixels each inch of the figure becomes, so higher dpi gives a sharper, larger image",
-         "The font size",
-         "The number of data points drawn",
-         "The colour depth of the image"], 0,
-        "dpi = dots per inch.",
+        ["How many pixels each inch of the figure gets",
+         "How many inches wide and high the figure is",
+         "How many colours each pixel can have",
+         "How many data points are drawn per inch"], 0,
+        "figsize is given in inches. What turns inches into an image size?",
         "A figure is sized in inches (figsize). dpi decides how many pixels each inch becomes, so a 6.4 x 4.8 inch figure at dpi=100 is 640 x 480 pixels, and at 300 it is 1920 x 1440. "
         "Use around 150-300 for slides and reports. A low-dpi PNG looks blurry when it gets stretched.",
         topic="pitfalls", level=1),
@@ -1509,19 +1869,20 @@ acc
         topic="pitfalls", level=1),
     # ---------------------------------------------------------------- level 2
     mcq("A figure made with the default figsize (6.4 x 4.8 inches) is saved with `fig.savefig('f.png', dpi=200)`. How big is the PNG?",
-        ["1280 x 960 pixels", "640 x 480 pixels", "200 x 200 pixels", "6.4 x 4.8 pixels, scaled up by the viewer"], 0,
-        "Pixels = inches x dots per inch.",
-        "6.4 x 200 = 1280 and 4.8 x 200 = 960. figsize sets the size in inches and dpi turns inches into pixels, so you can make a sharper image without changing the layout. "
-        "640 x 480 is what you'd get at the default dpi of 100.",
+        ["1280 x 960 pixels",
+         "640 x 480 pixels",
+         "1920 x 1440 pixels",
+         "200 x 200 pixels"], 0,
+        "Combine the size in inches with the dots per inch.",
+        "6.4 x 200 = 1280 and 4.8 x 200 = 960. figsize sets the size in inches and dpi turns inches into pixels, so you can make a sharper image without changing the layout. 640 x 480 is what you'd get at the default dpi of 100, and 1920 x 1440 at 300.",
         topic="pitfalls", level=2),
     mcq("Your loss chart looks sharp in the notebook but blurry when stretched across a slide. What's the best fix?",
-        ["Save at a higher dpi (e.g. 200-300), or save as SVG/PDF so lines and text stay sharp at any size",
-         "Use a thicker figure border",
-         "Call plt.show() before saving",
-         "Switch to a log scale"], 0,
-        "Blurry means too few pixels for the size it's shown at.",
-        "A PNG has a fixed number of pixels; stretching it past that size blurs it. More dpi means more pixels. A vector format stores shapes instead, so it scales cleanly. "
-        "Vector files get huge with millions of points, though; for those, use a PNG or rasterise just the dense layer.",
+        ["Save it at a higher dpi, or as SVG or PDF",
+         "Save it at a lower dpi, or as a small JPEG",
+         "Save it as before, with thicker plot lines",
+         "Save it after plt.show() has drawn it once"], 0,
+        "What does stretching do to an image with a fixed number of pixels?",
+        "A PNG has a fixed number of pixels; stretching it past that size blurs it. More dpi (200-300 is typical) means more pixels. A vector format stores shapes instead, so it scales cleanly. Vector files get huge with millions of points, though; for those, use a PNG or rasterise just the dense layer.",
         topic="pitfalls", level=2),
     tf("If a confusion-matrix heatmap of raw counts shows one very dark diagonal cell, the model must be doing well.", False,
         "What if one class has 95% of the rows?",
@@ -1533,16 +1894,16 @@ acc
  true 1  [   50 .      0   ]   every positive missed""",
         topic="heatmaps", level=2),
     mcq("You log loss after every batch instead of once per epoch, and the curve now looks very jagged. What's the most likely reason?",
-        ["Each batch is a different small sample, so its loss naturally jumps around; the epoch average hides that noise",
-         "The learning rate doubled when you changed the logging",
-         "The model is overfitting",
-         "matplotlib adds random jitter to long lines"], 0,
-        "An epoch average is an average over many batches.",
+        ["Each batch is a small sample, so its loss varies",
+         "Each batch is seen many times, so the model overfits",
+         "Each log call changes the weights, which adds noise",
+         "Each batch uses a new learning rate, so the loss jumps"], 0,
+        "How many examples stand behind each point, before and after the change?",
         "Per-batch loss depends on which examples landed in that batch, so it's noisy even when training is healthy. Averaging over an epoch smooths it. "
         "To read the trend, overlay a rolling mean on the raw curve. Worry when the noise grows over time or the trend goes up, not when the line is merely jagged.",
         topic="training-curves", level=2),
     mcq("You colour points by model name (5 models, no order between them). Which kind of colormap fits?",
-        ["A qualitative (categorical) map like 'tab10': distinct hues with no implied order",
+        ["A qualitative map like 'tab10'",
          "A sequential map like 'Blues'",
          "A diverging map like 'RdBu'",
          "A rainbow map like 'jet'"], 0,
@@ -1560,10 +1921,10 @@ acc
         "The trap is the other way round: a line zoomed so far in that noise looks like a big trend.",
         topic="choosing", level=2),
     mcq("You tried learning rates 1e-5, 1e-4, 1e-3, 1e-2 and 1e-1 and want to plot final loss against learning rate. How should the x axis be set up?",
-        ["Log scale (ax.set_xscale('log')), so each factor of 10 gets equal space",
-         "Linear scale, so that the true distances are shown",
-         "As categories in a pie chart",
-         "Sorted by final loss instead of learning rate"], 0,
+        ["On a log scale, with ax.set_xscale('log')",
+         "On a linear scale, with ax.set_xlim(0, 0.1)",
+         "On a linear scale, sorted by the final loss",
+         "On a log scale for the loss, with set_yscale"], 0,
         "On a linear axis, where would 1e-5, 1e-4 and 1e-3 end up?",
         "On a linear axis running to 0.1, the points for 1e-5, 1e-4 and 1e-3 sit almost on top of each other at the left edge. Hyperparameters searched in powers of 10 are plotted on a log axis. "
         "The loss usually forms a U shape there, with its best region visible. The same goes for weight decay or regularisation strength.",
@@ -1581,13 +1942,12 @@ acc
         "Hexagons tile the plane with less directional bias than squares. Pass bins='log' when counts vary over orders of magnitude.",
         topic="plot-types", level=2),
     mcq("Your training loss is flat-ish, then suddenly drops at epoch 30 and again at epoch 60, like a staircase. What usually explains this?",
-        ["A step learning-rate schedule that cuts the LR (e.g. by 10x) at those epochs",
-         "Data leakage that starts at epoch 30",
-         "The validation set was reshuffled",
-         "matplotlib re-scaled the y axis at those points"], 0,
-        "Something changes at exactly fixed epochs.",
-        "With a step schedule (e.g. MultiStepLR at milestones 30 and 60), each LR cut lets the optimiser settle deeper into the minimum, so the loss drops suddenly. "
-        "Plotting the LR on a panel below, with sharex=True, makes the cause obvious. Cosine schedules give a smooth curve instead.",
+        ["A schedule that cuts the learning rate at those epochs",
+         "A schedule that raises the batch noise at those epochs",
+         "A validation set that was reshuffled at those epochs",
+         "A y axis that matplotlib rescaled at those epochs"], 0,
+        "Which training setting is often changed at fixed epochs?",
+        "With a step schedule (e.g. MultiStepLR at milestones 30 and 60), each LR cut (say, by 10x) lets the optimiser settle deeper into the minimum, so the loss drops suddenly. Plotting the LR on a panel below, with sharex=True, makes the cause obvious. Cosine schedules give a smooth curve instead.",
         diagram="""
  loss
   |\\____
@@ -1598,13 +1958,12 @@ acc
         topic="training-curves", level=2),
     # ---------------------------------------------------------------- level 3
     mcq("You scatter 2 million points with `alpha=0.05` to fix overplotting. The core of the cloud is still one flat, solid colour. Why?",
-        ["Opacity stacks as 1 - (1 - alpha)^n, so after about 100 overlapping points a spot is over 99% opaque and 100 looks the same as 10,000",
-         "alpha only works on line plots, not on scatter",
-         "matplotlib caps alpha at 0.5",
-         "Transparency is lost when the figure is saved"], 0,
+        ["Opacity adds up, so 100 layers look the same as 10,000",
+         "Opacity is ignored once there are over a million points",
+         "Opacity is averaged, so each spot stays at 5% opaque",
+         "Opacity applies to marker edges, but not to their fill"], 0,
         "Work out how opaque a spot is after 100 layers of 5%.",
-        "Each marker lets through 95% of what's behind it, so 100 stacked markers let through 0.95^100, about 0.6%: the spot looks solid. Alpha helps in medium-density regions but saturates in the densest ones. "
-        "To see real counts, use hexbin / hist2d with a log colour scale, or a KDE plot.",
+        "n stacked markers give an opacity of 1 - (1 - alpha)^n. Each marker lets through 95% of what's behind it, so 100 of them let through 0.95^100, about 0.6%: the spot looks solid. Alpha helps in medium-density regions but saturates in the densest ones. To see real counts, use hexbin / hist2d with a log colour scale, or a KDE plot.",
         diagram="""
  points stacked:   1     10     50    100   1000
  opacity (a=.05): .05   .40    .92   .99   1.00
@@ -1627,13 +1986,12 @@ acc
         "To change how big text looks relative to the plot, change figsize or the font size. A large figsize with small fonts is why some saved plots look tiny in papers.",
         topic="pitfalls", level=3),
     mcq("A team's model-error heatmap uses red for 'bad' and green for 'good'. Why is that a problem, and what's a better choice?",
-        ["About 1 in 12 men has red-green colour-vision deficiency and can't tell the two apart; use a map that varies in lightness (viridis, cividis) or blue/orange, and print the values in the cells",
-         "Red and green can't be printed",
-         "matplotlib renders red more slowly than other colours",
-         "Heatmaps must always be greyscale"], 0,
-        "Think about who might be reading the chart.",
-        "The most common colour-vision deficiency mixes up red and green, so 'good' and 'bad' look the same muddy colour to some readers. Maps that change steadily in lightness still read correctly in greyscale and for colour-blind viewers. "
-        "Adding the numbers (or a second cue such as hatching) means colour isn't the only thing carrying the information.",
+        ["Some readers can't tell them apart; use blue and orange",
+         "Some printers can't print them; use two shades of grey",
+         "Some screens show them too bright; use pastel versions",
+         "Some readers link red with 'good'; swap the two colours"], 0,
+        "Do all readers see the same two colours?",
+        "About 1 in 12 men has a red-green colour-vision deficiency, so 'good' and 'bad' look the same muddy colour to them. Blue/orange stays distinct, and maps that change steadily in lightness (viridis, cividis) also read correctly in greyscale. Adding the numbers (or a second cue such as hatching) means colour isn't the only thing carrying the information.",
         topic="color-images", level=3),
     tf("Printed in greyscale, the 'jet' rainbow colormap still shows low values as dark and high values as light, in order.", False,
         "Where is jet brightest: at its ends or in the middle?",
@@ -1645,13 +2003,12 @@ acc
  viridis:  ______/////     steadily up""",
         topic="color-images", level=3),
     mcq("Request sizes range from 100 bytes to 10 MB, with most under 10 KB. A histogram with 50 linear bins shows one tall bar and nothing else. Best fix?",
-        ["Use log-spaced bins (np.logspace) together with ax.set_xscale('log'), so each decade gets its own bins",
-         "Use 5000 linear bins",
-         "Drop every value above 10 KB",
-         "Use a pie chart of the size groups"], 0,
-        "Linear bins 200 KB wide put almost everything in bin one.",
-        "Heavy-tailed data (sizes, latencies, word counts, income) needs bins that grow with the value. np.logspace(2, 7, 50) puts equal-width bins on a log axis and reveals the shape. "
-        "Linear bins on a log axis look odd (the bars get thinner to the right), and many linear bins still squash the small values. Deleting the tail hides the very outliers you want to know about.",
+        ["Use log-spaced bins and a log x axis",
+         "Use 5,000 linear bins and a linear x axis",
+         "Use 50 linear bins and a log y axis",
+         "Use only the values under 10 KB"], 0,
+        "How wide is one of the 50 bins, compared with a typical value?",
+        "Each linear bin is 200 KB wide, so almost everything lands in the first one. Heavy-tailed data (sizes, latencies, word counts, income) needs bins that grow with the value: np.logspace(2, 7, 50) as bin edges with ax.set_xscale('log') gives every decade its own bins. Many linear bins still squash the small values, and a log y axis leaves them all in bin one. Deleting the tail hides the very outliers you want to know about.",
         topic="choosing", level=3),
     fill("To compare three confusion-matrix heatmaps by colour, give every imshow the same colour range: pass the same ____ and vmax.",
         "vmin",
@@ -1660,19 +2017,18 @@ acc
         "Fixing vmin and vmax (or sharing one Normalize object) and drawing a single colorbar makes the panels comparable.",
         topic="heatmaps", level=3),
     mcq("You scatter class 0 (10,000 points, blue) and then class 1 (10,000 points, orange) on one Axes. The overlap region looks all orange. What's going on?",
-        ["Artists drawn later sit on top, so orange covers the blue points beneath; shuffle the drawing order, use small markers with alpha, or plot each class in its own panel",
-         "matplotlib mixes the two colours into orange",
-         "Class 1 really outnumbers class 0 in that region",
-         "The legend is hiding the blue points"], 0,
-        "Which points are painted last?",
-        "In one Axes, artists added later are drawn on top (unless you set zorder). With dense overlap the last class drawn wins, and the chart says 'class 1 dominates here' when it may not. "
-        "Plot both classes in one scatter call with rows in random order and a colour array, or use side-by-side panels or density contours. Worth checking in any t-SNE/UMAP plot of labelled points.",
+        ["Orange was drawn last, so it covers the blue points",
+         "Orange has more points than blue, so it wins there",
+         "Orange and blue were mixed, and the mix looks orange",
+         "Orange points are larger than blue ones by default"], 0,
+        "Would the picture change if you swapped the two scatter calls?",
+        "In one Axes, artists added later are drawn on top (unless you set zorder). With dense overlap the last class drawn wins, and the chart says 'class 1 dominates here' when it may not. Plot both classes in one scatter call with rows in random order and a colour array, use small markers with alpha, or use side-by-side panels or density contours. Worth checking in any t-SNE/UMAP plot of labelled points.",
         topic="reading-charts", level=3),
     mcq("Scaling-law charts plot test loss against training compute on log-log axes. Why log-log?",
-        ["A power law L = a * C^(-b) becomes a straight line, log L = log a - b log C, so the slope gives the exponent and you can extrapolate along it",
-         "Because loss can be negative",
-         "Log-log axes make every curve look flat",
-         "Compute is always a power of 10"], 0,
+        ["A power law becomes a straight line whose slope is the exponent",
+         "An exponential becomes a straight line whose slope is its rate",
+         "A noisy curve becomes smooth, because logs average nearby points",
+         "A falling curve becomes a rising one, which is easier to extend"], 0,
         "Take the log of both sides of L = a * C^(-b).",
         "On log-log axes, power laws are straight lines, and the slope is -b. That's why scaling plots are read as 'a straight line on log-log', and bends at the end are spotted as departures from the trend. "
         "On linear axes the same data looks like a curve that has 'flattened out', which hides the steady improvement per 10x of compute. "
@@ -1687,27 +2043,24 @@ acc
         topic="scales-ticks", level=3),
     # ---------------------------------------------------------------- level 4
     mcq("From epoch 8 on, validation ACCURACY keeps rising slowly while validation LOSS (cross-entropy) also rises. What is the most likely story?",
-        ["The model is getting over-confident: it gets a few more examples right but is very confident on the ones it gets wrong, and cross-entropy punishes confident mistakes heavily",
-         "It can't happen; the plotting code must have mixed up the curves",
-         "The learning rate is too low",
-         "The model is underfitting"], 0,
-        "Accuracy only checks which side of 0.5 a prediction is on. Loss checks how confident it was.",
-        "Example: going from p(correct) = 0.7 on 8 of 10 rows to 0.99 on 9 rows plus 0.001 on one row raises accuracy from 0.8 to 0.9 but mean loss from 0.47 to 0.70, because -ln(0.001) is about 6.9. "
-        "It's an early form of overfitting and a calibration problem. Which checkpoint to keep depends on the metric you ship. If you use the probabilities, consider early stopping on loss, label smoothing or temperature scaling.",
+        ["It is right more often, but very confident when it is wrong",
+         "It is right less often, but less confident when it is wrong",
+         "It is underfitting, so both of the curves drift upwards",
+         "It is plotted wrongly, as the curves can't rise together"], 0,
+        "Accuracy checks only which class won. What else does cross-entropy look at?",
+        "The model is getting over-confident, and cross-entropy punishes confident mistakes heavily. Example: going from p(correct) = 0.7 on 8 of 10 rows and 0.4 on the other two to 0.99 on 9 rows plus 0.001 on one row raises accuracy from 0.8 to 0.9 but mean loss from 0.47 to 0.70, because -ln(0.001) is about 6.9. It's an early form of overfitting and a calibration problem. Which checkpoint to keep depends on the metric you ship. If you use the probabilities, consider early stopping on loss, label smoothing or temperature scaling.",
         diagram="""
       val acc  ___----      (slowly up)
       val loss     __/--    (up)
  +-------8---------------> epoch""",
         topic="training-curves", level=4),
     mcq("A long training run's loss curve shows rare sharp spikes that mostly recover within a few hundred steps, but one doesn't recover. What is the most sensible response?",
-        ["Plot the gradient norm and LR alongside the loss to find the cause; use gradient clipping or a lower peak LR, and for the unrecovered spike, go back to an earlier checkpoint and skip or reshuffle the data that came next",
-         "Ignore it; the spikes are a matplotlib rendering artefact",
-         "Smooth the curve harder until the spikes disappear",
-         "Double the learning rate to get past the spike faster"], 0,
-        "A spike is a symptom. What would you plot next to find out why it happened?",
-        "Spikes usually come with a gradient-norm spike: a bad or unusual batch, too high a peak LR, or optimiser state blowing up (e.g. Adam's second-moment estimate getting tiny). "
-        "Clipping limits the damage, and restoring a checkpoint and skipping the batch is the standard fix for a spike the run doesn't recover from. "
-        "Heavy smoothing only hides the evidence: always keep the raw curve available.",
+        ["Plot the gradient norm, then clip gradients and roll back",
+         "Smooth the curve, then carry on if the trend looks normal",
+         "Raise the learning rate, then wait for the loss to recover",
+         "Drop the last checkpoint, then train on from the spike"], 0,
+        "A spike is a symptom. Find the cause, then ask which weights you still trust.",
+        "Spikes usually come with a gradient-norm spike: a bad or unusual batch, too high a peak LR, or optimiser state blowing up (e.g. Adam's second-moment estimate getting tiny). Clipping or a lower peak LR limits the damage. For a spike the run doesn't recover from, the standard fix is to go back to an earlier checkpoint and skip or reshuffle the data that came next. Heavy smoothing only hides the evidence: always keep the raw curve available.",
         diagram="""
  loss          |          |
   |\\           |\\         |\\________  <- no recovery
@@ -1716,33 +2069,28 @@ acc
  gnorm  ______|____________|________""",
         topic="reading-charts", level=4),
     mcq("Why does scikit-learn draw a precision-recall curve as a STEP plot instead of joining the points with straight lines, as ROC plots do?",
-        ["Precision doesn't change linearly between two thresholds, so a straight line shows precision values no threshold actually gives; steps (and average_precision_score's step sum) show only what can be achieved",
-         "Step plots render faster",
-         "PR curves have only two points",
-         "Straight lines are not allowed on a 0-1 axis"], 0,
-        "Between two PR points, recall and precision change together in a non-linear way.",
-        "Moving between two ROC points can be done with a mix of the two thresholds, so a straight line is fair. For PR, precision = TP / (TP + FP) is a ratio, and the true path between two points is curved, not straight. "
-        "That's why PrecisionRecallDisplay uses drawstyle='steps-post', and why average precision (AP) is a sum of steps rather than auc(recall, precision) with the trapezoid rule. "
-        "When you compare papers, check which one they report: the two numbers differ.",
+        ["Precision isn't linear in recall between two thresholds",
+         "Precision never falls as recall grows from left to right",
+         "Recall jumps between two thresholds, but not on ROC plots",
+         "Recall and precision come from two different test sets"], 0,
+        "What would a point on a straight line between two thresholds claim?",
+        "Moving between two ROC points can be done with a mix of the two thresholds, so a straight line is fair. For PR, precision = TP / (TP + FP) is a ratio, and the true path between two points is curved, so a straight line shows precision values that no threshold gives. That's why PrecisionRecallDisplay uses drawstyle='steps-post', and why average precision (AP) is a sum of steps rather than auc(recall, precision) with the trapezoid rule. When you compare papers, check which one they report: the two numbers differ. Recall is the same quantity on both plots (ROC calls it the true positive rate), so it isn't the reason.",
         topic="ml-plots", level=4),
     mcq("Your fraud model's scores are mostly below 0.05. A reliability plot with `calibration_curve(y, p, n_bins=10)` shows a jagged line built from a few points at high probabilities. What's the better setup?",
-        ["Use strategy='quantile' so every bin has the same number of samples, and show a histogram of p below the curve",
-         "Increase n_bins to 100 with the default uniform bins",
-         "Drop all predictions below 0.05",
-         "Switch to a ROC curve, which measures calibration better"], 0,
+        ["Use strategy='quantile', so all bins hold equal counts",
+         "Use n_bins=100, so that each bin is ten times narrower",
+         "Drop the rows below 0.05, so the top bins stand out",
+         "Use a ROC curve, so that no binning is needed at all"], 0,
         "With equal-WIDTH bins, how many rows land in the 0.9-1.0 bin?",
-        "The default strategy='uniform' makes bins of equal width, so nearly every row falls in the first bin and the upper bins have a handful of rows each: the points there are mostly noise. "
-        "strategy='quantile' gives each bin an equal share of the rows, so every point is equally reliable, and the bins crowd in where the predictions are. "
-        "ROC is unaffected by calibration, so it can't measure it.",
+        "The default strategy='uniform' makes bins of equal width, so nearly every row falls in the first bin and the upper bins have a handful of rows each: the points there are mostly noise. strategy='quantile' gives each bin an equal share of the rows, so no point rests on a handful, and the bins crowd in where the predictions are. Show a histogram of p below the curve as well. ROC is unaffected by calibration, so it can't measure it.",
         topic="ml-plots", level=4),
     mcq("A scatter of hours studied vs exam score for all students slopes DOWN. Coloured by course, every course's own cloud slopes UP. How do you read this?",
-        ["Simpson's paradox: course is a confounder (harder courses need more hours but give lower scores), so the pooled trend is reversed; report the within-group trend and show the groups",
-         "The colouring is wrong; one of the two trends must be a plotting bug",
-         "More study hours lower exam scores",
-         "Scatter plots can't show trends, so neither reading is valid"], 0,
+        ["Simpson's paradox: course drives both hours and scores",
+         "Plotting bug: the pooled and group slopes must agree",
+         "Causal effect: more hours of study lower the scores",
+         "Overplotting: hidden points have reversed the slope"], 0,
         "Where does each course's cloud sit compared with the others?",
-        "When groups differ in both x and y, the overall line can join the group centres rather than follow any group's own trend. The groups explain the pooled pattern. "
-        "In ML this appears in metrics too, e.g. a model better on every segment but worse overall because of the segment mix. Colour or facet by the suspected confounder before drawing conclusions from a single trend line.",
+        "Course is a confounder: harder courses need more hours but give lower scores. When groups differ in both x and y, the overall line can join the group centres rather than follow any group's own trend, so report the within-group trends. In ML this appears in metrics too, e.g. a model better on every segment but worse overall because of the segment mix. Colour or facet by the suspected confounder before drawing conclusions from a single trend line.",
         diagram="""
  score
   |  /A/
@@ -1751,20 +2099,20 @@ acc
   +----------------> hours""",
         topic="reading-charts", level=4),
     mcq("Why are bar charts on a log y axis usually misleading?",
-        ["A log axis has no zero, so each bar starts at an arbitrary lower limit; bar lengths and length ratios then depend on that limit rather than on the values",
-         "matplotlib can't draw bars on a log axis",
-         "Bars on a log axis are always the same height",
-         "Log axes reverse the order of the bars"], 0,
-        "Where does a bar start when log(0) doesn't exist?",
+        ["The bars have no true zero, so their lengths are arbitrary",
+         "The bars all get the same height, so they can't be compared",
+         "The bars get wider to the right, so their areas mislead",
+         "The bars are drawn upside down, so big values look small"], 0,
+        "Readers compare bar lengths. Where does each bar begin here?",
         "Bars ask the reader to compare lengths from a common zero. On a log axis the baseline is wherever the axis happens to start (say 1 or 0.1), so changing ylim changes how long the bars look relative to each other. "
         "For values that span orders of magnitude, use a dot plot or point markers on the log axis, or label the bars with the actual numbers.",
         topic="choosing", level=4),
     mcq("A learning-rate range test (LR increased each step, loss plotted against LR on a log x axis) shows loss flat, then falling steeply, reaching a minimum at 1e-2 and then exploding. Which LR is the usual pick?",
-        ["Somewhere on the steep downward part, roughly 1e-3 (often about 10x below the minimum), not the minimum itself",
-         "Exactly 1e-2, where the loss is lowest",
-         "The largest LR before the curve explodes",
-         "The smallest LR tested, to be safe"], 0,
-        "At the minimum, the loss is just about to blow up.",
+        ["About 1e-3, on the steep downward part",
+         "About 1e-2, right at the lowest loss",
+         "About 3e-2, just before the loss explodes",
+         "The smallest value tested, on the flat part"], 0,
+        "Where does the loss improve fastest while training is still stable?",
         "During the test the LR keeps climbing, so the lowest point sits right at the edge of instability, and the plotted loss also lags behind the LR. "
         "The steepest-descent region is where learning is fastest while still stable, so the rule of thumb is about a tenth of the minimum's LR. "
         "In an interview, explain that the x axis is the LR, not time, even though each point is one training step.",
@@ -1778,14 +2126,12 @@ acc
             pick ^    ^ min""",
         topic="training-curves", level=4),
     mcq("A chart looks perfect in a Jupyter notebook, but the PNG saved with `fig.savefig('f.png')` has its y-label cut off. What explains the difference?",
-        ["The notebook's inline backend renders with bbox_inches='tight' by default, which grows the image to fit everything; plain savefig keeps the exact figure size, so pass bbox_inches='tight' or use layout='constrained'",
-         "Notebooks use a different font that is narrower",
-         "savefig always crops 10% of each side",
-         "The PNG viewer is cropping the image"], 0,
-        "Notebook display and savefig are two different calls with different defaults.",
-        "matplotlib-inline displays figures through print_figure with {'bbox_inches': 'tight'}, so labels that hang outside the figure edge are pulled back into the image. "
-        "fig.savefig uses rcParams['savefig.bbox'], which defaults to None (the exact figsize), so anything outside the canvas is cut. "
-        "Fixing the layout itself with constrained layout makes both outputs match, which matters in reports generated in CI.",
+        ["The notebook saves with bbox_inches='tight'; savefig doesn't",
+         "The notebook draws at a higher dpi; savefig uses a lower one",
+         "The notebook uses constrained layout; savefig turns it off",
+         "The notebook has a narrower font; savefig uses a wider one"], 0,
+        "Do the two use the same defaults when they write the image?",
+        "The notebook's inline backend displays figures with {'bbox_inches': 'tight'}, so labels that hang outside the figure edge are pulled back into the image. fig.savefig uses rcParams['savefig.bbox'], which defaults to None (the exact figsize), so anything outside the canvas is cut. Pass bbox_inches='tight' to savefig, or fix the layout itself with layout='constrained' so both outputs match, which matters in reports generated in CI.",
         topic="pitfalls", level=4),
     tf("ROC AUC equals the probability that a randomly chosen positive gets a higher score than a randomly chosen negative, with ties counted as half; for this snippet that gives 0.875.", True,
         "Count all positive-negative pairs: 2 positives x 2 negatives = 4 pairs.",
@@ -1822,10 +2168,10 @@ acc
         "ax.xaxis and ax.yaxis are the two Axis objects. Tick tweaks such as ax.xaxis.set_major_locator(...) or ax.yaxis.set_major_formatter(...) go through them, while ax.set_xlabel is a shortcut on the Axes.",
         topic="fig-axes", level=2),
     mcq("You are writing a reusable helper that draws a loss curve, to be used both on its own and inside a 2x3 grid of subplots. Which design is best?",
-        ["def plot_loss(ax, history): draw with ax.plot / ax.set_title and return the artists",
-         "def plot_loss(history): call plt.plot and plt.title so it works anywhere",
-         "def plot_loss(history): create fig, ax = plt.subplots() inside and plot on it",
-         "def plot_loss(history): call plt.gca() first, then plot on whatever it returns"], 0,
+        ["def plot_loss(ax, history): draw with ax.plot and ax.set_title",
+         "def plot_loss(history): draw with plt.plot and plt.title",
+         "def plot_loss(history): call plt.subplots(), draw on the new ax",
+         "def plot_loss(history): call plt.gca(), draw on what it returns"], 0,
         "Who should decide WHERE the chart is drawn: the helper or the caller?",
         "Taking the Axes as a parameter lets the caller decide where the chart goes (its own figure, a grid cell, a twin axis). The helper is easy to test because it touches no global state. "
         "plt.* and plt.gca() draw on whichever Axes happens to be 'current', and creating a figure inside the helper makes it useless in a grid. "
@@ -1833,13 +2179,12 @@ acc
         analogy="Dependency injection: pass the database connection into the function instead of letting the function grab a global one.",
         topic="fig-axes", level=3),
     mcq("You want the note 'n = 500' in the top-right corner of a plot, in the same place whatever the data range is. Which call does that?",
-        ["ax.text(0.95, 0.95, 'n = 500', transform=ax.transAxes, ha='right', va='top')",
-         "ax.text(0.95, 0.95, 'n = 500')",
-         "ax.text(max(x), max(y), 'n = 500')",
-         "plt.figtext(0.95, 0.95, 'n = 500', transform=ax.transData)"], 0,
-        "By default text positions are in DATA units. You want fractions of the plot box.",
-        "ax.text uses data coordinates by default, so (0.95, 0.95) lands wherever x = 0.95, y = 0.95 is, maybe off-screen. transform=ax.transAxes means (0, 0) is the bottom-left of the Axes and (1, 1) the top-right, whatever the limits are. "
-        "Using max(x), max(y) moves with the data and sits on top of the last point. Other coordinate systems are fig.transFigure (whole figure) and ax.transData (the default).",
+        ["ax.text(0.95, 0.95, 'n = 500', ha='right', transform=ax.transAxes)",
+         "ax.text(0.95, 0.95, 'n = 500', ha='right', transform=ax.transData)",
+         "ax.text(x[-1], y[-1], 'n = 500', ha='right', va='top')",
+         "ax.annotate('n = 500', xy=(0.95, 0.95), ha='right', va='top')"], 0,
+        "Which coordinate system doesn't change when the limits change?",
+        "ax.text uses data coordinates (ax.transData) by default, and so does ax.annotate, so (0.95, 0.95) lands wherever x = 0.95, y = 0.95 is, maybe off-screen. transform=ax.transAxes means (0, 0) is the bottom-left of the Axes and (1, 1) the top-right, whatever the limits are. ha='right' makes the text end at that point instead of starting there. Text placed at the last point, (x[-1], y[-1]), goes wherever the line ends. fig.transFigure gives fractions of the whole figure.",
         topic="fig-axes", level=4),
     tf("`fig.add_axes([0.6, 0.6, 0.25, 0.25])` adds an inset Axes whose position is (left, bottom, width, height) as fractions of the whole figure.", True,
         "The numbers are all between 0 and 1.",
@@ -1848,20 +2193,19 @@ acc
         topic="fig-axes", level=4),
     # subplots
     mcq("When should two series go in separate subplots instead of on the same Axes?",
-        ["When they have different units or very different scales, e.g. loss (0 to 3) and learning rate (1e-5 to 1e-3)",
-         "Whenever there are two series: every line needs its own subplot",
-         "Only when one series has more points than the other",
-         "Never: one Axes with a second y axis is always clearer"], 0,
+        ["When they have different units or very different scales",
+         "When they have the same units and cover the same dates",
+         "When they cross each other at one or more points",
+         "When they have been measured on the same x values"], 0,
         "Ask whether one y axis can honestly serve both lines.",
-        "Lines that share units and scale (train vs val loss) belong on one Axes so you can compare them directly. Different units or scales get their own panels, usually stacked with sharex=True so time lines up. "
-        "Squeezing them onto one axis flattens the smaller one; a twin axis invites fake 'crossing' stories.",
+        "Lines that share units and scale (train vs val loss) belong on one Axes so you can compare them directly. Different units or scales, e.g. loss (0 to 3) and learning rate (1e-5 to 1e-3), get their own panels, usually stacked with sharex=True so time lines up. Squeezing them onto one axis flattens the smaller one; a twin axis invites fake 'crossing' stories.",
         topic="subplots", level=1),
     mcq("Three side-by-side subplots show the validation loss of models A, B and C, and all three curves look equally good. Then you notice the y ranges are 0.20-0.22, 0.2-0.6 and 0-3. What's the fix?",
-        ["Create the grid with sharey=True so all panels use one y range",
-         "Add a title to each subplot",
-         "Use a log x axis",
-         "Call tight_layout()"], 0,
-        "Each panel picked its own limits to fill its box.",
+        ["Create the grid with sharey=True",
+         "Create the grid with sharex=True",
+         "Call fig.tight_layout() at the end",
+         "Call ax.autoscale() on each panel"], 0,
+        "How did each panel pick its own limits?",
         "By default every subplot autoscales on its own, so a tiny wiggle and a huge drop both fill the panel. With sharey=True (or sharey='row') the panels share one y axis and the differences between models become visible. "
         "In a report, unshared axes on panels meant for comparison are one of the most common ways charts mislead by accident.",
         analogy="Like three monitoring graphs that each auto-zoom: a 2 ms blip and a 2-second outage both fill the panel and look equally scary.",
@@ -1890,11 +2234,11 @@ acc
         "The ticks themselves stay. If you share axes later by hand, ax.label_outer() does the same tidying.",
         topic="subplots", level=3),
     mcq("You show four confusion-matrix heatmaps (one per model) in a 2x2 grid with a single colorbar from `fig.colorbar(im, ax=axs)`. When is that one colorbar honest?",
-        ["Only when every imshow uses the same norm (same vmin and vmax), so one colour means one value in every panel",
-         "Always: the colorbar is computed from all four images together",
-         "Only when the four matrices have the same shape",
-         "Only when the figure uses layout='constrained'"], 0,
-        "The colorbar is built from ONE image: the `im` you passed.",
+        ["When all four images use the same vmin and vmax",
+         "When all four images have the same number of cells",
+         "When all four images use the same colormap name",
+         "When all four images sit in a constrained layout"], 0,
+        "The colorbar is built from ONE image. What must be true of the others?",
         "fig.colorbar(im, ...) draws the scale of that one image. If each imshow autoscaled to its own min and max, the same dark blue means 900 in one panel and 40 in another, and the shared colorbar lies about three of them. "
         "Pass the same vmin/vmax (or one Normalize object) to every imshow first; then a single colorbar is correct. The ax=axs part only decides where the colorbar sits.",
         topic="subplots", level=4),
@@ -1911,22 +2255,21 @@ acc
         analogy="Like passing a container element to a chart library's render(el) instead of letting it append to the page body.",
         topic="pandas-plot", level=2),
     mcq("A DataFrame has three numeric feature columns. What is the difference between `df.hist()` and `df.plot.hist()`?",
-        ["df.hist() makes a grid with one histogram per column; df.plot.hist() overlays all columns' histograms on one Axes",
-         "They are identical aliases",
-         "df.hist() draws bar charts of value counts; df.plot.hist() draws histograms",
-         "df.plot.hist() makes one subplot per column; df.hist() overlays them"], 0,
+        ["df.hist() makes one plot per column; df.plot.hist() overlays them",
+         "df.plot.hist() makes one plot per column; df.hist() overlays them",
+         "df.hist() counts category values; df.plot.hist() bins the numbers",
+         "df.hist() plots the first column; df.plot.hist() plots them all"], 0,
         "One returns an array of Axes, the other a single Axes.",
         "df.hist() returns a 2-D array of Axes, one panel per numeric column, each with its own x range: good for a first look at every feature. "
         "df.plot.hist() returns one Axes with all columns drawn on top of each other using shared bins, which only makes sense when the columns share units (e.g. scores of two models).",
         topic="pandas-plot", level=2),
     mcq("You merge training logs from two workers and call `df['loss'].plot()` on a DataFrame indexed by timestamp. The line zig-zags back and forth across the chart. Most likely cause?",
-        ["The rows aren't sorted by timestamp, and the line joins points in row order; call df.sort_index() first",
-         "The loss really is oscillating that fast",
-         "pandas plots timestamps on a log scale",
-         "Two workers always produce two overlapping lines"], 0,
+        ["The rows aren't in time order; sort the index first",
+         "The two workers logged different losses; average them",
+         "The timestamps were read as text; use a log x axis",
+         "The loss is really that noisy; plot a rolling mean"], 0,
         "A line plot connects point 1 to point 2 to point 3... in which order?",
-        "A line joins consecutive ROWS, not consecutive x values. After a merge or concat the timestamps jump back and forth, so the pen keeps doubling back. sort_index() (or sort_values('step')) fixes it. "
-        "A scatter of the same data would look fine, which is a handy way to tell 'messy order' from 'messy data'.",
+        "A line joins consecutive ROWS, not consecutive x values. After a merge or concat the timestamps jump back and forth, so the pen keeps doubling back. df.sort_index() (or sort_values('step')) fixes it. A scatter of the same data would look fine, which is a handy way to tell 'messy order' from 'messy data'.",
         diagram="""
 rows: t3, t1, t4, t2        sorted: t1, t2, t3, t4
 loss                        loss
@@ -1937,21 +2280,20 @@ loss                        loss
         topic="pandas-plot", level=3),
     mcq("Your experiment log is in long format: columns run, epoch, val_loss (one row per run per epoch). What is the cleanest way to get one line per run, with a legend?",
         ["df.pivot(index='epoch', columns='run', values='val_loss').plot()",
-         "df.plot(x='epoch', y='val_loss')",
-         "df.plot.bar(x='run', y='val_loss')",
-         "df.sort_values('run').plot()"], 0,
+         "df.pivot(index='run', columns='epoch', values='val_loss').plot()",
+         "df.sort_values(['run', 'epoch']).plot(x='epoch', y='val_loss')",
+         "df.set_index('epoch')[['run', 'val_loss']].plot(legend=True)"], 0,
         "df.plot draws one line per COLUMN.",
-        "df.plot turns each column into a line and uses the column names for the legend. Pivoting reshapes long data to wide: epoch becomes the index (x axis) and each run becomes a column. "
-        "df.plot(x='epoch', y='val_loss') on long data draws ONE line that jumps from the end of run A back to epoch 0 of run B. groupby('run') then plotting each group is the other common route.",
+        "df.plot turns each column into a line and uses the column names for the legend. Pivoting reshapes long data to wide: epoch becomes the index (x axis) and each run becomes a column. Swapping index and columns gives one line per EPOCH. Plotting the long data directly, sorted or not, never splits it by run: it draws one val_loss line that jumps from the end of run A back to the start of run B. groupby('run') then plotting each group is the other common route.",
         topic="pandas-plot", level=3),
     # labels-legends
     mcq("Which y-axis label is best on a chart of API response times?",
         ["Latency (ms)",
-         "y",
-         "Values",
-         "latency_p95_ms_v2"], 0,
+         "Latency",
+         "Milliseconds",
+         "latency_p95_v2"], 0,
         "A reader with no context should know what is measured and in which unit.",
-        "A good axis label says the quantity and its unit. 'y' and 'Values' say nothing; a raw column name leaks internal naming. Without the unit, 300 could be ms or seconds, a 1000x misread.",
+        "A good axis label says the quantity and its unit. 'Latency' alone could be ms or seconds, a 1000x misread; 'Milliseconds' doesn't say of what; a raw column name leaks internal naming.",
         topic="labels-legends", level=1),
     fill("`ax.legend(____='upper left')` moves the legend into the top-left corner of the Axes.",
         "loc",
@@ -1959,13 +2301,12 @@ loss                        loss
         "loc accepts strings like 'upper right', 'lower center' and 'best'. To put the legend outside the plot, combine loc with bbox_to_anchor, e.g. loc='upper left', bbox_to_anchor=(1.02, 1).",
         topic="labels-legends", level=2),
     mcq("A chart compares 9 training runs as 9 coloured lines with a 9-entry legend, and readers keep looking back and forth between the lines and the legend. What's a better design?",
-        ["Label each line directly at its right end with ax.text, or split the runs into small multiples (a grid of subplots with sharey)",
-         "Make the legend font bigger",
-         "Use 9 shades of one colour so it looks tidy",
-         "Move the legend below the chart"], 0,
-        "The problem is matching colours to names, not where the legend sits.",
-        "Past about 5 colours people can't reliably match a line to its legend swatch, and similar hues blur together. Direct labels put the name where the eye already is. "
-        "Small multiples give each run its own panel with a shared scale, and you can draw the other runs in light grey behind each one for context.",
+        ["Label each line at its right-hand end",
+         "Move the legend below the chart",
+         "Use nine shades of a single colour",
+         "Sort the legend entries by name"], 0,
+        "Can the reader learn a line's name without leaving the line?",
+        "Past about 5 colours people can't reliably match a line to its legend swatch, and similar hues blur together. Direct labels (ax.text at the last point) put the name where the eye already is. Small multiples, a grid of subplots with sharey, are the other good fix: each run gets its own panel, and you can draw the other runs in light grey behind it for context.",
         topic="labels-legends", level=3),
     tf("For an Axes legend the default location is 'best', which tries candidate spots to find the one covering the least data, and that search can be slow on plots with very many points.", True,
         "Check what rcParams['legend.loc'] is out of the box.",
@@ -1974,10 +2315,10 @@ loss                        loss
         topic="labels-legends", level=4),
     # heatmaps
     mcq("Which data is a natural fit for a heatmap?",
-        ["The correlation between every pair of 12 features (a 12 x 12 table of numbers)",
-         "Monthly revenue over 3 years",
-         "The share of each of 3 classes in a dataset",
-         "Height vs weight for 500 people"], 0,
+        ["The correlation between every pair of 12 features",
+         "The total revenue in each of the last 12 months",
+         "The share of each of 3 classes in one dataset",
+         "The height and the weight of each of 500 people"], 0,
         "A heatmap colours the cells of a grid.",
         "A heatmap turns a 2-D table into coloured cells, so it suits a matrix where both rows and columns are categories: feature correlations, a confusion matrix, attention weights. "
         "Revenue over time is a line; shares are a bar; height vs weight is a scatter.",
@@ -1994,18 +2335,17 @@ loss                        loss
         "which can invent values that aren't in the data. For matrices (confusion, attention, correlation), crisp blocks are what you want.",
         topic="heatmaps", level=3),
     mcq("You grid-search learning rates [1e-5, 1e-4, 3e-4, 1e-3, 1e-1] and weight decays, then show validation accuracy with imshow and an extent running from 1e-5 to 1e-1 on a log x axis. Why are the cells misplaced, and what is a correct approach?",
-        ["imshow assumes equally spaced cells, but these values are not evenly spaced (even in log space); use categorical ticks (set_xticks(range(5), labels=...)) or pcolormesh with real cell edges",
-         "imshow cannot draw log-spaced data at all and raises an error",
-         "The colormap is the problem; switch to a diverging one",
-         "Only the colorbar is wrong; add vmin and vmax"], 0,
-        "How wide does imshow make each column?",
-        "imshow spreads the columns evenly across the extent, so 3e-4 is drawn halfway between 1e-4 and 1e-3, and 1e-1 sits right after 1e-3, and the tick values no longer line up with the cells. "
-        "The honest fixes are to treat the values as categories (cell i labelled with its lr), or use pcolormesh(x_edges, y_edges, Z), which draws each cell between its own edges and works with a log axis.",
+        ["imshow spaces the cells evenly in value; use categorical ticks",
+         "imshow can't draw on a log axis; use a linear x axis instead",
+         "imshow sorts the columns by value; pass them in random order",
+         "imshow draws the rows upside down; pass origin='lower' to it"], 0,
+        "Compare the gaps between neighbouring learning rates with the cells drawn.",
+        "imshow cuts the extent into five columns that are equally wide in value (about 0.02 each). On the log axis the first column then runs from 1e-5 to 0.02 and covers four of the five learning rates. A linear axis doesn't help, as the values aren't evenly spaced there either. The honest fixes are to treat the values as categories, set_xticks(range(5), labels=...) without the extent, so cell i is labelled with its lr, or to use pcolormesh(x_edges, y_edges, Z), which draws each cell between its own edges and works with a log axis.",
         diagram="""
-values:  1e-5 1e-4 3e-4 1e-3        1e-1
-imshow:  |  0 |  1 |  2 |  3 |  4 |   equal widths
-log x:   1e-5   1e-4    1e-3    1e-2    1e-1
-           ^ tick positions don't match cells""",
+log x:   1e-5      1e-4      1e-3      1e-2      1e-1
+runs:    ^         ^    ^    ^                   ^
+imshow:  |------------ cell 0 ------------|--|-|||
+                             ends at 0.02 ^""",
         topic="heatmaps", level=4),
     # reading-charts
     tf("Drawing a bar chart or pie chart in 3D makes the values easier to compare than the same chart in 2D.", False,
@@ -2014,23 +2354,21 @@ log x:   1e-5   1e-4    1e-3    1e-2    1e-1
         "In a report or interview slide, a flat 2D bar chart is always the stronger choice.",
         topic="reading-charts", level=2),
     mcq("A product dashboard shows signups (left axis) and revenue (right axis) on twin y axes, and someone argues the two 'move together'. What is a more honest way to show both series?",
-        ["Two stacked subplots with sharex=True, or index both series to 100 at the start date and plot them on one axis",
-         "Keep the twin axes but make the lines thicker",
-         "Put both on one axis in their raw units",
-         "Show only the series with the larger numbers"], 0,
+        ["Two stacked subplots with sharex=True",
+         "Two y axes, with the right one inverted",
+         "One y axis, with both in their raw units",
+         "Two y axes, each fitted to its own range"], 0,
         "On twin axes, whoever picks the two ranges decides how the lines line up.",
-        "Each twin axis has its own scale, so stretching or shifting one range can make any two lines look correlated, or cross wherever you like. Stacked panels with a shared x keep the timing aligned without pretending the scales match. "
-        "Indexing to 100 (value / first value x 100) puts both on one honest scale of relative change.",
+        "Each twin axis has its own scale, so stretching or shifting one range can make any two lines look correlated, or cross wherever you like. Stacked panels with a shared x keep the timing aligned without pretending the scales match. Another honest option is indexing both to 100 (value / first value x 100), which puts them on one scale of relative change. Raw units on one axis flatten the smaller series.",
         analogy="Like comparing two services' latencies on graphs whose y axes were each zoomed differently: the shapes match, the meaning doesn't.",
         topic="reading-charts", level=3),
     mcq("A slide shows 'total registered users' climbing steadily for 12 months, captioned 'growth is accelerating'. Why can't this chart support that claim?",
-        ["A cumulative total rises whenever there are any new users at all; to judge acceleration, plot new users per month",
-         "The y axis must be logarithmic for user counts",
-         "Line charts can't show growth; a bar chart is needed",
-         "12 months is too few points for any chart"], 0,
-        "What would this line look like if new signups were SHRINKING each month?",
-        "A running total can only go up, so it hides slowdowns: even falling monthly signups make the curve rise, just less steeply. Plot the per-period numbers (the differences) to see whether growth is speeding up or slowing. "
-        "The same trap shows up with 'total tokens trained' or 'cumulative reward' curves.",
+        ["A running total rises even when monthly sign-ups fall",
+         "A running total needs a log y axis to show its growth",
+         "A running total should be drawn as bars, not as a line",
+         "A running total needs more than 12 months to be valid"], 0,
+        "What would you plot to see the sign-ups of each month?",
+        "A running total can only go up, so it hides slowdowns: falling monthly signups still make the curve rise, just less steeply. Plot the per-period numbers (the differences) to see whether growth is speeding up or slowing. The same trap shows up with 'total tokens trained' or 'cumulative reward' curves.",
         diagram="""
 new users / month          cumulative total
  |#                         |          ___.
@@ -2041,21 +2379,20 @@ new users / month          cumulative total
  shrinking!                 still 'growing'""",
         topic="reading-charts", level=3),
     mcq("Two bars show mean accuracy for model A and model B, each with an error bar, and the error bars overlap. What can you conclude?",
-        ["Nothing yet: first check what the bars are (standard deviation, standard error or a 95% confidence interval) and how many runs they come from",
-         "The difference is definitely not statistically significant",
-         "The difference is definitely significant",
-         "Model A is better because its bar is drawn first"], 0,
-        "Error bars come in several kinds, and they mean very different things.",
-        "A standard-deviation bar shows the spread of single runs; a standard-error or CI bar shows uncertainty about the mean, and it shrinks with more runs. Even with 95% CIs, overlapping bars don't prove 'no difference' (only non-overlap is a quick sign of one). "
-        "A good chart says in its caption what the bars are and n; in an interview, asking that question is the right answer.",
+        ["Little yet: it depends on what the bars show and how many runs",
+         "No real difference: overlapping bars mean the means are equal",
+         "A real difference: the means differ, whatever the bars show",
+         "Only the spread: an error bar is the range of the single runs"], 0,
+        "Name two different things an error bar can stand for.",
+        "A standard-deviation bar shows the spread of single runs; a standard-error or 95% CI bar shows uncertainty about the mean, and it shrinks with more runs. Even with 95% CIs, overlapping bars don't prove 'no difference' (only non-overlap is a quick sign of one). A good chart says in its caption what the bars are and n; in an interview, asking that question is the right answer.",
         topic="reading-charts", level=4),
     # scales-ticks
     mcq("Requests per day double every week. Plotted on a log y axis, what does that growth look like?",
-        ["A straight rising line, because each doubling adds the same vertical distance",
-         "A curve that bends up more and more steeply",
-         "A flat horizontal line",
-         "A curve that flattens out over time"], 0,
-        "On a log axis, equal RATIOS take equal space.",
+        ["A straight line that rises",
+         "A curve that gets steeper",
+         "A flat, horizontal line",
+         "A curve that levels off"], 0,
+        "On a log axis, how far apart are 100 and 200, and then 200 and 400?",
         "Exponential growth multiplies by the same factor each step. A log axis turns 'multiply by 2' into 'move up by a fixed amount', so the curve becomes a straight line and its slope shows the growth rate. "
         "If the line on a log axis starts to bend down, growth is slowing even though the raw numbers still climb.",
         diagram="""
@@ -2101,10 +2438,10 @@ linear y                    log y
         "ROC's x axis divides false positives by 99,000 negatives, so thousands of false alarms still look small. The PR curve (baseline = 0.01) exposes the cost, which is why it's the chart to show for rare-event models.",
         topic="ml-plots", level=4),
     mcq("A learning curve (score vs training-set size) shows train and validation accuracy converging to about 0.70 and staying flat as you add more data, while your target is 0.90. What does it tell you?",
-        ["The model is underfitting (high bias): more data won't help, so try a more expressive model or better features",
-         "The model is overfitting: get more data",
-         "The validation set is leaking into training",
-         "Training is broken because the two curves meet"], 0,
+        ["High bias: try a more flexible model or better features",
+         "High variance: collect more data or simplify the model",
+         "Data leakage: remove rows that appear in both sets",
+         "Good fit: the curves meet, so the target is within reach"], 0,
         "When the two curves have already met, what can more data still close?",
         "More data mainly shrinks the GAP between train and validation (variance). Here there's no gap left, and both sit too low, so the model can't represent the pattern. "
         "Add capacity or features, or reduce regularisation. Collecting more data here is the classic expensive mistake this chart prevents.",
@@ -2119,50 +2456,46 @@ score
         topic="ml-plots", level=3),
     # choosing
     mcq("Which of these is a COMPOSITION question (parts of a whole)?",
-        ["What share of support tickets comes from each of 4 channels?",
-         "How did daily active users change over the last year?",
-         "Is there a relationship between ad spend and signups?",
-         "How are response times spread across all requests?"], 0,
-        "Composition = how a total splits into pieces.",
+        ["What share of tickets comes from each channel?",
+         "How did daily active users change last year?",
+         "Do weeks with more ad spend bring more signups?",
+         "How are response times spread over all requests?"], 0,
+        "Which question has parts that add up to one total?",
         "Composition asks how one total breaks into parts: a single bar split into segments, a sorted bar chart of shares, or a pie with very few slices. "
         "The others are a trend (line), a relationship (scatter) and a distribution (histogram or box plot). Naming the question type first is the quickest way to choose a chart.",
         topic="choosing", level=1),
     mcq("You want to show how the mix of traffic sources (search, ads, social, direct) changed month by month over two years. Which chart fits best?",
-        ["A 100% stacked area or stacked bar chart per month, or one small line per source if exact comparisons matter",
-         "24 pie charts, one per month",
-         "A single pie chart of the two-year total",
-         "A scatter plot of month vs total traffic"], 0,
-        "You need composition AND change over time.",
-        "Stacking to 100% shows each source's share at every month in one picture. 24 pies force the reader to compare slice angles across separate charts, which people do badly. "
-        "One total pie throws the time dimension away. If readers must compare middle layers precisely, small multiples of lines are clearer, because stacked layers have no flat baseline.",
+        ["A 100% stacked area chart, with months on the x axis",
+         "A row of 24 pie charts, with one pie for each month",
+         "A single pie chart of the total traffic in two years",
+         "A line chart of the total traffic, with months on x"], 0,
+        "You need shares AND change over time in one picture.",
+        "Stacking to 100% shows each source's share at every month in one picture (stacked bars per month work too). 24 pies force the reader to compare slice angles across separate charts, which people do badly. One total pie throws the time dimension away, and a line of the total hides the mix. If readers must compare middle layers precisely, small multiples of lines are clearer, because stacked layers have no flat baseline.",
         topic="choosing", level=3),
     # color-images
     mcq("You make a heatmap of word counts per document per topic (values from 0 to 5,000, no negatives). Which kind of colormap should you use?",
-        ["Sequential (e.g. 'viridis' or 'Blues'): light to dark for low to high",
-         "Diverging (e.g. 'RdBu'): two colours meeting at a midpoint",
-         "Qualitative (e.g. 'tab10'): distinct unrelated colours",
-         "Any rainbow map, because it has the most colours"], 0,
+        ["Sequential, such as 'viridis'",
+         "Diverging, such as 'coolwarm'",
+         "Qualitative, such as 'tab10'",
+         "Cyclic, such as 'twilight'"], 0,
         "Is there a meaningful middle value, or just 'more'?",
-        "Three families: sequential for magnitudes that only go up (counts, probabilities), diverging for signed data around a meaningful centre (correlation, change vs baseline), qualitative for categories with no order. "
-        "Counts have no natural midpoint, so a diverging map would invent one, and a qualitative map would imply categories.",
+        "The main families: sequential for magnitudes that only go up (counts, probabilities), diverging for signed data around a meaningful centre (correlation, change vs baseline), qualitative for categories with no order. Cyclic maps suit values that wrap round, such as angles or hours. Counts have no natural midpoint, so a diverging map would invent one, and a qualitative map would imply categories.",
         topic="color-images", level=2),
     mcq("A chart in a team report compares 4 models as 4 lines coloured red, green, orange and brown. About 1 in 12 men has red-green colour blindness. What is the most robust fix?",
-        ["Use a colour-blind-safe palette (e.g. 'tab10' order or Okabe-Ito) AND vary line style or markers, or label lines directly, so colour isn't the only cue",
-         "Make the lines thicker",
-         "Switch to a rainbow colormap so the colours are more different",
-         "Add a background grid"], 0,
+        ["Use a safe palette and a different line style per model",
+         "Use a rainbow palette and the same line style per model",
+         "Use lighter tints of the same four colours for the lines",
+         "Use thicker lines in the same four colours for the models"], 0,
         "What if the reader could see no colour at all, e.g. a greyscale printout?",
-        "Red, green, orange and brown collapse into similar olive tones for deuteranopes. A safe palette helps, but the robust rule is redundancy: different dashes or markers, or the model name at the end of each line, still work in greyscale. "
-        "Rainbow maps make it worse, because their red-green steps are exactly the confusing ones.",
+        "Red, green, orange and brown collapse into similar olive tones for many colour-blind readers. A safe palette (e.g. Okabe-Ito) helps, but the robust rule is redundancy: different dashes or markers, or the model name at the end of each line, still work in greyscale. Rainbow maps make it worse, because their red-green steps are exactly the confusing ones.",
         analogy="Like accessible web forms: an error shown only by a red border fails some users; add an icon and text too.",
         topic="color-images", level=3),
     mcq("You show a segmentation mask (integer class ids 0 = road, 1 = car, 2 = person, 3 = tree, 4 = sky) with `ax.imshow(mask, cmap='viridis')`. What's wrong, and what's better?",
-        ["viridis implies an order ('sky' looks like 'more' than 'road'); use a qualitative ListedColormap with one colour per class and a BoundaryNorm so each id maps to exactly one colour",
-         "Nothing: viridis is perceptually uniform, so it's always the right choice",
-         "imshow can't display integer arrays; convert to float first",
-         "Use a diverging map centred on class 2"], 0,
-        "Class ids are names that happen to be numbers.",
-        "A sequential map tells the reader that 4 > 3 > 2, but 'sky' isn't more than 'tree'. Neighbouring ids also get near-identical shades, so 'car' and 'person' blur together. "
-        "ListedColormap(['grey', 'red', 'yellow', 'green', 'skyblue']) with BoundaryNorm([-0.5, 0.5, ..., 4.5], 5) gives each id its own distinct colour, and a colorbar or legend can then show class names.",
+        ["viridis implies an order; use one distinct colour per class",
+         "viridis has too few colours; use 'jet', which has many more",
+         "viridis needs float input; convert the class ids to float",
+         "viridis has no midpoint; use a diverging map centred on 2"], 0,
+        "Is class 4 'more' than class 3?",
+        "A sequential map tells the reader that 4 > 3 > 2, but 'sky' isn't more than 'tree'. Neighbouring ids also get neighbouring shades, so 'car' and 'person' look related. ListedColormap(['grey', 'red', 'yellow', 'green', 'skyblue']) with BoundaryNorm([-0.5, 0.5, ..., 4.5], 5) gives each id its own distinct colour, and a colorbar or legend can then show class names.",
         topic="color-images", level=4),
 ]

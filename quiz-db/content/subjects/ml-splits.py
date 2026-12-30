@@ -1,4 +1,4 @@
-from helpers import mcq, tf, out, fill
+from helpers import mcq, tf, out, fill, lesson
 
 SUBJECT = "ml-splits"
 
@@ -17,6 +17,341 @@ TOPICS = [
     ("compare", "Comparing models fairly (same folds, baselines, repeated CV)"),
 ]
 
+LESSONS = {
+    "purpose": lesson(
+        "A model can score 100% on rows it has memorised and still fail on new ones. Splitting the data "
+        "three ways lets you train, make choices and then report a number you can trust.",
+        ["The training set is the only data the model learns its weights from.",
+         "A hyperparameter is a setting you choose before training, such as tree depth or learning rate; "
+         "the validation set is where you compare such choices and pick a model.",
+         "The test set is used once, at the end, for the score you report as performance on new data.",
+         "Every decision made by looking at a set leaks a little of it, so the validation score of the "
+         "winner is slightly optimistic. Early stopping counts: it picks the epoch using validation.",
+         "Once the choices are frozen, it is normal to refit the chosen setup on train + validation and "
+         "ship that; the test score measured earlier stays the estimate."],
+        example="""
+train       -> fit the weights
+validation  -> choose depth, learning rate, model
+test        -> one final score, at the very end
+
+depth=3: val 0.84
+depth=5: val 0.88   <- chosen
+depth=9: val 0.85
+test (depth=5), checked once: 0.86   <- report this
+""",
+        lang="text",
+        trap="\"I only looked at the test score to choose between two settings.\" That look is a decision. "
+             "The test set has now done validation's job and its score is biased upward."),
+
+    "ratios": lesson(
+        "How much data to hold back depends on how many rows you have. What makes a score steady is the "
+        "count of test rows, not the percentage.",
+        ["For a medium dataset, 70/15/15 or 80/10/10 (train/validation/test) are common defaults: most rows "
+         "train the model, enough are kept to measure it.",
+         "In `train_test_split`, a float `test_size` is a fraction and an int is a row count. A fractional "
+         "result is rounded up on the test side and train gets the rest.",
+         "The noise in a measured accuracy `p` on `n` test rows is about `sqrt(p * (1 - p) / n)`, called "
+         "the standard error. Four times the rows halves it.",
+         "With millions of rows, 98/1/1 is fine because 1% is still tens of thousands of rows.",
+         "With a few hundred rows, one split leaves a tiny test set whose score swings with the seed; "
+         "use k-fold cross-validation instead."],
+        example="""
+import math
+from sklearn.model_selection import train_test_split
+X = list(range(50))
+tr, te = train_test_split(X, test_size=0.15, random_state=0)
+print(len(tr), len(te))     # 42 8   (7.5 rounds up to 8)
+
+def se(p, n):               # standard error of an accuracy
+    return round(math.sqrt(p * (1 - p) / n), 3)
+print(se(0.8, 400))         # 0.02   -> about +/- 2 points
+print(se(0.8, 1600))        # 0.01   -> 4x rows, half noise
+""",
+        trap="Calling a 2-point gain real on a small test set. On 100 test rows at about 90% accuracy the "
+             "standard error is about 3 points, so two models 2 points apart are not reliably different."),
+
+    "tts": lesson(
+        "`train_test_split` is the one-line way to hold rows back in scikit-learn. Three arguments decide "
+        "whether the split is repeatable, fair to rare classes and in what order.",
+        ["`random_state` seeds the shuffle: the same seed on the same data gives the same split every run.",
+         "`stratify=y` samples each class separately, so every split keeps the class proportions of `y`. "
+         "It copies the original ratio; it does not balance the classes.",
+         "`shuffle=False` keeps the row order and takes the last rows as the test set.",
+         "It only ever makes two pieces. For train/validation/test, call it twice: split off test first, "
+         "then split the rest. The second `test_size` is a fraction of what is left.",
+         "Stratifying needs at least 2 rows in every class and cannot be combined with `shuffle=False`; "
+         "both cases raise `ValueError`."],
+        example="""
+import numpy as np
+from sklearn.model_selection import train_test_split
+y = np.array([0] * 30 + [1] * 10)       # 25% are class 1
+X = np.arange(40).reshape(-1, 1)
+Xa, Xb, ya, yb = train_test_split(
+    X, y, test_size=0.2, stratify=y, random_state=7)
+print(len(yb), int(yb.sum()))           # 8 2   (25%)
+print(len(ya), int(ya.sum()))           # 32 8  (25%)
+""",
+        trap="Expecting `stratify=y` to fix class imbalance. A 90/10 dataset stays 90/10 in both train and "
+             "test. Rebalancing is a separate step (class weights or resampling) done on training data only."),
+
+    "kfold": lesson(
+        "One split gives one score, and on small data that score depends on luck. Cross-validation tests "
+        "on every row in turn and averages, so the estimate is steadier.",
+        ["K-fold cuts the data into k parts (folds). It trains on k-1 of them, tests on the one left out, "
+         "and repeats k times, so each row is tested exactly once.",
+         "Report the mean of the k scores together with their spread; one fold far from the others is "
+         "worth a look.",
+         "`KFold` does not shuffle by default: folds are consecutive blocks, and the first `n % k` folds "
+         "get one extra row.",
+         "`StratifiedKFold` keeps the class ratio in every fold. `cross_val_score(model, X, y, cv=5)` uses "
+         "it for classifiers and plain `KFold` for regressors, both without shuffling.",
+         "Leave-one-out is k-fold with k equal to the number of rows: n model fits, each tested on a "
+         "single row. It is costly on large data."],
+        example="""
+from sklearn.model_selection import KFold
+X = list(range(7))
+for tr, te in KFold(n_splits=3).split(X):
+    print(tr.tolist(), te.tolist())
+# [3, 4, 5, 6] [0, 1, 2]
+# [0, 1, 2, 5, 6] [3, 4]
+# [0, 1, 2, 3, 4] [5, 6]
+# 7 rows, 3 folds: sizes 3, 2, 2, in row order
+""",
+        trap="Assuming `KFold` shuffles. If the rows are sorted by label, a test fold can hold a single "
+             "class the model saw little or nothing of. Use `StratifiedKFold` or `shuffle=True`. "
+             "Setting `random_state` without `shuffle=True` raises `ValueError`."),
+
+    "group": lesson(
+        "Rows that come from the same person, video or device look alike. If they sit on both sides of a "
+        "split, the model is partly tested on things it has already seen.",
+        ["A group is the unit whose rows belong together: a patient with many scans, a user with many "
+         "orders, a video with many frames.",
+         "A random row split puts the same patient in train and test, so the model can recognise the "
+         "person instead of the disease, and the test score comes out too high.",
+         "`GroupKFold` takes `groups=` and never places one group in both train and test. "
+         "`GroupShuffleSplit` and `LeaveOneGroupOut` follow the same rule.",
+         "`StratifiedGroupKFold` keeps groups whole and also tries to keep the class ratio similar across "
+         "folds.",
+         "Choose the split that copies deployment: hold out whole users if the model will meet new users, "
+         "split by time if it will score known users in a later period."],
+        example="""
+import numpy as np
+from sklearn.model_selection import GroupKFold
+who = np.array(["asha", "asha", "kabir",
+                "kabir", "kabir", "zoya"])
+X = np.zeros((6, 1))
+for tr, te in GroupKFold(n_splits=3).split(X, groups=who):
+    print(sorted(set(who[te].tolist())), len(te))
+# ['kabir'] 3
+# ['asha'] 2
+# ['zoya'] 1
+""",
+        trap="Treating rows as independent because each row is a different photo or order. If one user "
+             "has rows in both train and test, the score partly measures memory of that user. Check the "
+             "overlap of IDs between the two sides."),
+
+    "time-series": lesson(
+        "When rows are ordered in time, the model will only ever have the past when it predicts. The "
+        "split has to respect that, or the score includes knowledge of the future.",
+        ["Do not shuffle time-ordered data: a random split puts later days in training and earlier days "
+         "in test, so the model peeks at the future.",
+         "Train on earlier rows and test on later ones. Walk-forward validation repeats this: train up to "
+         "time t, test on the next period, move t forward.",
+         "`TimeSeriesSplit` does this by row position: each test block comes right after its training "
+         "rows, and the training window grows with every split.",
+         "By default each test block has `n // (n_splits + 1)` rows; `max_train_size` turns the growing "
+         "window into a sliding one that keeps only the most recent rows.",
+         "When a label looks ahead (say, churn in the next 30 days), `gap=` drops rows between train and "
+         "test so training labels cannot overlap the test period."],
+        example="""
+from sklearn.model_selection import TimeSeriesSplit
+days = list(range(8))            # already in date order
+for tr, te in TimeSeriesSplit(n_splits=3).split(days):
+    print(tr.tolist(), te.tolist())
+# [0, 1] [2, 3]
+# [0, 1, 2, 3] [4, 5]
+# [0, 1, 2, 3, 4, 5] [6, 7]
+""",
+        trap="Thinking `TimeSeriesSplit` sorts by date. It uses row order only, so sort by timestamp first. "
+             "On a table sorted by store and then date, its \"future\" is just later stores; split by a "
+             "date cutoff across all stores instead."),
+
+    "nested-cv": lesson(
+        "Trying many settings and keeping the best one is tuning. It helps to know what the search costs "
+        "and why the winning score flatters the model.",
+        ["`GridSearchCV` cross-validates every combination of the values you list, keeps the best one and "
+         "refits it on all the data it was given.",
+         "The number of fits is combinations times folds, plus one for the final refit. "
+         "`RandomizedSearchCV` samples `n_iter` settings instead of trying them all.",
+         "`best_params_` holds the winning setting as a dict and `best_estimator_` is the refitted model; "
+         "`predict` and `score` on the search object use that model.",
+         "`best_score_` is the highest of several noisy scores, so it is biased upward. Confirm on a test "
+         "set the search never saw.",
+         "Nested CV wraps the search in an outer CV loop: the inner loop picks settings, the outer loop "
+         "scores the whole tune-then-fit procedure. It gives an estimate, not a model to ship."],
+        example="""
+from sklearn.datasets import load_wine
+from sklearn.model_selection import GridSearchCV
+from sklearn.neighbors import KNeighborsClassifier
+X, y = load_wine(return_X_y=True)
+grid = {"n_neighbors": [1, 5, 9],
+        "weights": ["uniform", "distance"]}
+gs = GridSearchCV(KNeighborsClassifier(), grid, cv=4)
+gs.fit(X, y)
+print(len(gs.cv_results_["params"]))  # 6 -> 6 x 4 = 24 fits
+print(gs.best_params_)
+# {'n_neighbors': 1, 'weights': 'uniform'}
+""",
+        trap="Reporting `best_score_` as the accuracy to expect. It is the maximum of many noisy scores, and "
+             "the more settings you try, the more luck it contains. Score the chosen model once on held-out "
+             "test data, or use nested CV."),
+
+    "leakage": lesson(
+        "Leakage is when training uses information the model will not have at prediction time. It gives "
+        "great offline scores and a model that disappoints in production.",
+        ["Target leakage is a feature that exists only because of the outcome, such as a refund amount "
+         "when predicting whether an order will be cancelled.",
+         "For every feature ask: would I know this value at the moment of prediction? Anything recorded "
+         "later must go.",
+         "Preprocessing leaks too: a scaler fitted on all rows has used the test rows' mean and spread. "
+         "Fit it on training data only, then transform both sides.",
+         "A row that appears in both train and test turns the test into a memory check. Remove duplicates "
+         "before splitting, and oversample only inside the training data.",
+         "Aggregates such as a customer's average spend must use only rows from before the prediction "
+         "time; an average over the full history contains the future."],
+        example="""
+Task: at booking time, predict if a train ticket
+      will be cancelled.
+
+feature               known at booking?   use it?
+days to journey       yes                 yes
+number of passengers  yes                 yes
+refund amount         no, set on cancel   NO (leak)
+final ticket status   no, set later       NO (leak)
+""",
+        lang="text",
+        trap="Trusting a score that looks too good. Near-perfect accuracy on a hard problem usually means a "
+             "feature is the label in disguise or the same rows sit on both sides. Look for leakage before "
+             "you celebrate."),
+
+    "pipelines": lesson(
+        "A `Pipeline` glues preprocessing and the model into one estimator. Cross-validation then refits "
+        "everything on each training fold, which removes the commonest leak without extra effort.",
+        ["A pipeline is a list of steps: transformers such as a scaler first, the model last. Calling "
+         "`fit` fits every step on the rows you pass and on nothing else.",
+         "`cross_val_score` and `GridSearchCV` clone and refit the whole pipeline for each fold, so the "
+         "scaler never sees that fold's test rows.",
+         "`make_pipeline` names each step after its class in lower case, for example `standardscaler`.",
+         "A parameter inside a pipeline is addressed as step name, two underscores, parameter name; grid "
+         "keys must use that form or the search raises `ValueError`.",
+         "Steps that use the labels (feature selection, target encoding, oversampling) leak far more than "
+         "scaling when done outside the pipeline, because they can make pure noise look predictive."],
+        example="""
+import numpy as np
+from sklearn.linear_model import LogisticRegression
+from sklearn.model_selection import cross_val_score
+from sklearn.pipeline import make_pipeline
+from sklearn.preprocessing import MinMaxScaler
+X = np.arange(20.0).reshape(-1, 1)
+y = np.array([0, 1] * 10)
+pipe = make_pipeline(MinMaxScaler(), LogisticRegression())
+print(list(pipe.named_steps))
+# ['minmaxscaler', 'logisticregression']
+print(pipe.get_params()["logisticregression__C"])   # 1.0
+print(len(cross_val_score(pipe, X, y, cv=4)))       # 4
+""",
+        trap="Scaling first and cross-validating after: `X_s = scaler.fit_transform(X)` then "
+             "`cross_val_score(model, X_s, y)`. The scaler has already seen every test fold. Pass the "
+             "pipeline with raw `X` instead."),
+
+    "test-reuse": lesson(
+        "A test set stays honest only while it has no say in your decisions and still looks like the data "
+        "you will meet. Both conditions wear out over time.",
+        ["Each time you keep a change because the test score went up, a little of the test set leaks into "
+         "your choices. After many rounds its score is optimistic.",
+         "Public leaderboards show this: entries tuned through many submissions to the public split often "
+         "drop on the private split, which was never used for decisions.",
+         "Use a validation set for everyday decisions, keep count of how often the test set is used, and "
+         "refresh it with newly labelled data when you can.",
+         "Distribution shift means the data you predict on differs from the data you trained on, for "
+         "example a later year or a new hospital. A frozen test set stops matching current traffic.",
+         "Build validation and test from the kind of data you will deploy on; otherwise you tune for the "
+         "wrong target."],
+        example="""
+import numpy as np
+rng = np.random.default_rng(0)
+y_test = rng.integers(0, 2, 100)      # 100 test labels
+best = 0.0
+for trial in range(200):              # 200 useless "ideas"
+    guess = rng.integers(0, 2, 100)   # each is a coin flip
+    acc = float((guess == y_test).mean())
+    best = max(best, acc)
+print(best)   # 0.62: pure luck, kept because we peeked
+""",
+        trap="\"Looking at the test score does not change the model.\" It changes which model you keep. "
+             "Checking test after every experiment for months turns it into a validation set, and you no "
+             "longer have an unseen number to report."),
+
+    "llm-evals": lesson(
+        "LLM scores need the same care as any test score. The model may have read the questions during "
+        "training, and tuning a prompt against a fixed set of questions fits that set.",
+        ["Contamination means test questions or their answers were in the model's training data, so a "
+         "high score may be memory and not ability.",
+         "Few-shot examples are the worked examples you paste into a prompt. Never reuse eval items for "
+         "them: the model would see the answer inside its input.",
+         "Editing a prompt and re-checking the same questions is tuning. Keep a dev set for iteration and "
+         "a separate held-out set for the final number.",
+         "An n-gram is a run of n words in a row. Overlap checks find copied text but miss paraphrased or "
+         "translated versions of a test item.",
+         "Small eval sets are noisy: on 50 items at about 80% correct the standard error is nearly 6 "
+         "points, so compare prompt versions on the same items and see which ones flipped."],
+        example="""
+def grams(text, n=3):
+    w = text.lower().split()
+    k = len(w) - n + 1
+    return {tuple(w[i:i + n]) for i in range(k)}
+test = "how do i reset my upi pin"
+copy = "faq: how do i reset my upi pin today"
+para = "steps to change the pin for upi"
+print(len(grams(test)))                 # 5
+print(len(grams(test) & grams(copy)))   # 5  copy caught
+print(len(grams(test) & grams(para)))   # 0  reword missed
+""",
+        trap="\"Prompts are not trained, so prompt tweaking cannot overfit.\" Thirty edits judged on the "
+             "same 50 questions pick the wording that suits those 50. The gain often shrinks on fresh "
+             "questions."),
+
+    "compare": lesson(
+        "\"A scored higher than B\" is not yet \"A is better\". A fair comparison needs a floor to beat, "
+        "the same data for both models and a gap larger than the noise.",
+        ["`DummyClassifier` ignores the features and, by default, always predicts the most frequent "
+         "class. Its score is the floor every real model must beat.",
+         "Run the baseline through the same cross-validation as the model: on data that is 90% one class, "
+         "90% accuracy needs no learning at all.",
+         "Give both models identical folds (the same splitter with a fixed `random_state`), so a "
+         "difference comes from the models and not from one of them getting easier folds.",
+         "Compare fold by fold: if A beats B on every fold by a steady margin, that says more than two "
+         "means whose gap is smaller than the fold-to-fold spread.",
+         "`RepeatedStratifiedKFold` reruns k-fold with fresh shuffles, giving `n_splits * n_repeats` "
+         "scores. It averages out split luck but adds no new data."],
+        example="""
+import numpy as np
+from sklearn.dummy import DummyClassifier
+from sklearn.model_selection import cross_val_score
+from sklearn.tree import DecisionTreeClassifier
+rng = np.random.default_rng(0)
+X = rng.normal(size=(200, 3))         # features: pure noise
+y = np.array([0] * 180 + [1] * 20)    # 90% are class 0
+tree = DecisionTreeClassifier(random_state=0)
+for m in (DummyClassifier(), tree):   # cv=5: same folds
+    s = cross_val_score(m, X, y, cv=5)
+    print(round(float(s.mean()), 2))  # 0.9 then 0.78
+""",
+        trap="Picking A because its mean CV score is a little higher. If the gap is smaller than the "
+             "spread across folds it may be noise. Check paired per-fold differences, and weigh the gain "
+             "against training and serving cost."),
+}
+
 QUESTIONS = [
     # ------------------------------------------------------------------ purpose
     mcq("Which part of the data does the model actually learn its weights from?",
@@ -25,7 +360,10 @@ QUESTIONS = [
         "Only the training set is used to fit weights. Validation is for choosing settings, test is for the final score.",
         topic="purpose", level=1),
     mcq("You report one final number to your manager: 'the model is 91% accurate on new data'. Which set should that number come from?",
-        ["The test set, used once at the end", "The training set", "The validation set you tuned on", "Whichever set gives the best number"], 0,
+        ["The test set, used once at the end",
+         "The training set, since it has most rows",
+         "The validation set you tuned on",
+         "The set with the highest of the three scores"], 0,
         "Which set has had no influence on any decision?",
         "The test set is the untouched final exam. Validation scores are slightly optimistic because you picked the model that did best on them.",
         analogy="Like a release check on a staging box nobody has been tweaking: it tells you how prod will behave.",
@@ -35,7 +373,10 @@ QUESTIONS = [
        "Hyperparameters are knobs you pick (depth, learning rate, regularisation strength). The validation set helps you pick them.",
        topic="purpose", level=1),
     mcq("A model gets 100% on the training set. What does that tell you about how it will do on new data?",
-        ["Almost nothing on its own: it may have memorised", "It will also get about 100%", "It will get about 50%", "The test set is now unnecessary"], 0,
+        ["Almost nothing: it may have memorised the rows",
+         "It will also score close to 100% on new data",
+         "It will score about 50%, since it has overfitted",
+         "It has learned the real pattern behind the rows"], 0,
         "Can a lookup table also score 100% on data it has seen?",
         "Training accuracy only says the model fits what it saw. A held-out set is needed to measure generalisation (doing well on unseen data).",
         analogy="A unit test that checks a hard-coded return value passes, but proves nothing about real inputs.",
@@ -46,26 +387,29 @@ QUESTIONS = [
          "Train fits weights, validation picks settings, test gives the final unbiased score.",
          topic="purpose", level=1),
     mcq("Why is it a problem to choose hyperparameters using the test set?",
-        ["The test score is then biased upward: it no longer measures unseen data",
-         "It makes training slower",
-         "sklearn raises an error",
-         "The test set becomes smaller"], 0,
-        "Each time you pick based on a score, that score stops being 'unseen'.",
-        "Every decision made by looking at a set leaks a little information from it. Keep the test set for one final check.",
+        ["The test score becomes too optimistic",
+         "The test score becomes too pessimistic",
+         "The test set gets smaller at each trial",
+         "The model's weights are fitted to test rows"], 0,
+        "If you pick the best of 20 scores, which way does your pick lean?",
+        "Every decision made by looking at a set leaks a little information from it, so the score no longer measures performance on unseen data. The weights never see the test rows, but the choice of settings does. Keep the test set for one final check.",
         topic="purpose", level=2),
     mcq("After tuning on validation and checking the test set once, what is a common and acceptable final step before deploying?",
-        ["Retrain the chosen configuration on train + validation (or all data) and ship that",
-         "Keep tuning until the test score improves",
-         "Throw away the test set and report the validation score",
-         "Train a new model on the test set only"], 0,
-        "Once decisions are frozen, more data usually helps.",
-        "With the configuration fixed, refitting on more data typically gives a slightly better model. The test score you already measured is the estimate you report.",
+        ["Refit the chosen settings on all the data, then ship",
+         "Tune a little more, until the test score improves too",
+         "Refit the chosen settings on the test set, then ship",
+         "Report the validation score and drop the test score"], 0,
+        "Which rows has the model not learned from yet?",
+        "With the configuration fixed, refitting on more data (train + validation, or everything) typically gives a slightly better model. The test score you already measured is the estimate you report.",
         topic="purpose", level=3),
 
     # ------------------------------------------------------------------ ratios
     mcq("Which split is a common default for a medium-sized dataset (say 10,000 rows)?",
-        ["70 / 15 / 15 (train / val / test)", "10 / 10 / 80", "50 / 0 / 50", "99 / 1 / 0"], 0,
-        "Most data goes to learning.",
+        ["70 / 15 / 15 (train / val / test)",
+         "15 / 15 / 70 (train / val / test)",
+         "50 / 0 / 50 (train / val / test)",
+         "99 / 1 / 0 (train / val / test)"], 0,
+        "Which of the three jobs needs the most rows?",
         "Most rows train the model; enough are held back for reliable validation and test scores. 70/15/15 or 80/10/10 are typical.",
         topic="ratios", level=1),
     out("from sklearn.model_selection import train_test_split\nX = list(range(100))\nX_train, X_test = train_test_split(X, test_size=0.2, random_state=0)\nprint(len(X_train), len(X_test))",
@@ -79,17 +423,20 @@ QUESTIONS = [
         "sklearn rounds the test size UP (ceil(2.5) = 3) and gives the rest to train.",
         topic="ratios", level=2),
     mcq("You have 10 million labelled rows. Why might a 98 / 1 / 1 split be perfectly sensible?",
-        ["1% is still 100,000 rows, plenty for a stable score",
-         "Big datasets must always use 98/1/1",
-         "Test sets above 1% cause overfitting",
-         "Validation is not needed for large data"], 0,
+        ["1% is still 100,000 rows, enough for a stable score",
+         "1% is the largest share that avoids overfitting the test set",
+         "A model trained on this much data needs no real validation",
+         "A test score gets noisier as the test set gets larger"], 0,
         "What matters for a reliable score: the percentage or the count?",
         "The noise in a measured accuracy depends on the number of test examples, not the percentage. With huge data, a small fraction is already a large count.",
         topic="ratios", level=2),
     mcq("A test set has 100 examples and the model scores 90% accuracy. Roughly how uncertain is that number (one standard error)?",
-        ["About +/- 3 percentage points", "About +/- 0.1 points", "About +/- 30 points", "Zero: accuracy is exact"], 0,
+        ["About +/- 3 percentage points",
+         "About +/- 0.3 percentage points",
+         "About +/- 9 percentage points",
+         "About +/- 30 percentage points"], 0,
         "Standard error of a proportion is sqrt(p(1-p)/n).",
-        "sqrt(0.9 x 0.1 / 100) = 0.03. Two models 2 points apart on 100 test examples are not reliably different.",
+        "sqrt(0.9 x 0.1 / 100) = sqrt(0.0009) = 0.03. Forgetting to divide by n gives 30 points, and stopping before the square root gives 0.09 or 0.0009. Two models 2 points apart on 100 test examples are not reliably different.",
         topic="ratios", level=3),
     out("import math\np, n = 0.9, 1000\nse = math.sqrt(p * (1 - p) / n)\nprint(round(se * 100, 1))",
         ["0.9", "3.0", "0.3", "9.0"], 0,
@@ -103,7 +450,10 @@ QUESTIONS = [
 
     # ------------------------------------------------------------------ tts
     mcq("What does random_state=42 do in train_test_split?",
-        ["Fixes the shuffle so you get the same split every run", "Puts 42% of rows in test", "Uses 42 rows for test", "Sets the number of folds"], 0,
+        ["Fixes the shuffle, so every run gives the same split",
+         "Puts 42% of the rows in the test set and 58% in train",
+         "Puts exactly 42 rows in the test set, picked at random",
+         "Turns the shuffle off, so the rows keep their order"], 0,
         "Think of it as a seed.",
         "random_state seeds the shuffle. Same seed, same data, same split: results are reproducible.",
         analogy="Like pinning a dependency version so every build is the same.",
@@ -119,10 +469,10 @@ QUESTIONS = [
         "With shuffle=False the last 30% of rows (in original order) become the test set.",
         topic="tts", level=2),
     mcq("What does stratify=y do in train_test_split?",
-        ["Keeps the class proportions of y the same in train and test",
-         "Sorts the rows by y",
-         "Removes rare classes",
-         "Balances the classes to 50/50"], 0,
+        ["Keeps the class proportions of y equal in train and test",
+         "Balances the classes to 50/50 in both train and test",
+         "Sorts the rows by y before cutting them into two parts",
+         "Drops classes of y that are too rare to be split"], 0,
         "Strata = layers. Each class is a layer.",
         "Stratifying samples each class separately, so a 10% minority class is about 10% of both train and test. It does not rebalance.",
         topic="tts", level=1),
@@ -146,12 +496,12 @@ QUESTIONS = [
         "The least populated class has only 1 member, so it cannot appear in both splits. sklearn raises ValueError.",
         topic="tts", level=3),
     mcq("You need train/val/test from one array with train_test_split. What is the usual way?",
-        ["Call it twice: first split off test, then split the remainder into train and val",
-         "Pass test_size=0.15, val_size=0.15",
-         "Pass three arrays and get three back automatically",
-         "Use stratify='3way'"], 0,
+        ["Call it twice: split off test, then split the rest",
+         "Call it once with test_size=0.15 and val_size=0.15",
+         "Call it once with test_size=[0.15, 0.15] for two sets",
+         "Call it twice on the full array with different seeds"], 0,
         "train_test_split only ever makes two pieces per array.",
-        "There is no val_size argument. Split off test first, then split the rest. Remember the second test_size is a fraction of the remainder.",
+        "There is no val_size argument, and one call makes only two pieces per array. Split off test first, then split the rest into train and validation. Remember the second test_size is a fraction of the remainder. Two calls on the full array would give overlapping sets.",
         topic="tts", level=2),
     out("from sklearn.model_selection import train_test_split\nX = list(range(100))\nrest, test = train_test_split(X, test_size=0.2, random_state=0)\ntrain, val = train_test_split(rest, test_size=0.25, random_state=0)\nprint(len(train), len(val), len(test))",
         ["60 20 20", "55 25 20", "60 25 15", "75 5 20"], 0,
@@ -159,22 +509,22 @@ QUESTIONS = [
         "20 rows go to test; 25% of the remaining 80 is 20 for val; 60 are left for training.",
         topic="tts", level=2),
     mcq("Your regression target is house price and you want price levels balanced across train and test. stratify=y with float prices fails. What do you do?",
-        ["Bin the target into quantiles (e.g. pd.qcut) and stratify on the bins",
-         "Stratify on the raw floats after rounding to 2 decimals",
-         "Regression cannot be split fairly",
-         "Sort by price and use shuffle=False"], 0,
-        "Stratify needs a small number of categories.",
-        "Stratification needs discrete classes. Quantile bins give a handful of groups with enough members each. Rounded floats still leave most values unique.",
+        ["Bin the prices into quantiles and stratify on the bins",
+         "Round the prices to 2 decimals and stratify on those",
+         "Sort the rows by price and split with shuffle=False",
+         "Scale the prices to 0-1 and stratify on the result"], 0,
+        "How many rows share each exact price?",
+        "Stratification needs discrete classes. Quantile bins (e.g. pd.qcut) give a handful of groups with enough members each. Rounded or rescaled floats still leave most values unique.",
         topic="tts", level=3),
 
     # ------------------------------------------------------------------ kfold
     mcq("What is k-fold cross-validation?",
-        ["Split data into k parts; train on k-1 and test on the remaining one, k times; average the scores",
-         "Train k different models on the same data",
-         "Repeat the train/test split with k different test sizes",
-         "Train for k epochs"], 0,
-        "Every row gets to be in the test part exactly once.",
-        "Each fold is the held-out piece once. Averaging k scores is more reliable than one split.",
+        ["Each of k parts is held out once; the k scores are averaged",
+         "Each of k models trains on all rows; the best one is kept",
+         "One model trains for k epochs; the k losses are averaged",
+         "One split is made with k test sizes; the best size is kept"], 0,
+        "How many times is each row used for testing?",
+        "The data is cut into k parts. Each round trains on k-1 of them and scores on the remaining one, so each fold is the held-out piece once. Averaging k scores is more reliable than one split.",
         diagram="""
  fold 1: [TEST][train][train][train][train]
  fold 2: [train][TEST][train][train][train]
@@ -202,7 +552,10 @@ QUESTIONS = [
         "Each of the 5 test folds gets one row of each class, even though y is sorted.",
         topic="kfold", level=2),
     mcq("For a classifier, what does cross_val_score(model, X, y, cv=5) use as the splitter by default?",
-        ["StratifiedKFold(5) without shuffling", "KFold(5) with shuffling", "ShuffleSplit(5)", "LeaveOneOut"], 0,
+        ["StratifiedKFold(5) without shuffling",
+         "StratifiedKFold(5) with shuffling",
+         "KFold(5) without shuffling",
+         "StratifiedShuffleSplit(5) with a random seed"], 0,
         "For classification, sklearn tries to keep class ratios.",
         "An integer cv with a classifier and a binary/multiclass y means StratifiedKFold(n_splits=5, shuffle=False). For a regressor it is plain KFold.",
         topic="kfold", level=3),
@@ -212,12 +565,12 @@ QUESTIONS = [
         "Leave-one-out = k-fold with k = n. 7 rows give 7 splits, each with a test set of one row.",
         topic="kfold", level=1),
     mcq("Why is leave-one-out (LOO) rarely used on a dataset of 100,000 rows?",
-        ["It trains 100,000 models and its estimate is often high-variance anyway",
-         "It is not implemented in sklearn",
-         "It leaks the test row into training",
-         "It only works for regression"], 0,
-        "Count the model fits.",
-        "LOO needs n fits. Its estimate is nearly unbiased but can have high variance because the n training sets are almost identical. 5 or 10 folds are the usual trade-off.",
+        ["It must train the model 100,000 times",
+         "It leaks each test row into its training set",
+         "It tests on too few of the rows overall",
+         "It trains on too few rows in each round"], 0,
+        "What happens to the cost as the number of rows grows?",
+        "LOO needs one fit per row. Every row is tested once and each fit uses 99,999 rows, so its estimate is nearly unbiased, but it can have high variance because the training sets are almost identical. 5 or 10 folds are the usual trade-off.",
         topic="kfold", level=3),
     out("from sklearn.model_selection import KFold\nKFold(n_splits=5, random_state=0)\nprint('ok')",
         ["ValueError", "ok", "TypeError", "UserWarning"], 0,
@@ -225,12 +578,12 @@ QUESTIONS = [
         "Since sklearn 0.24, setting random_state with shuffle=False raises ValueError: the seed would have no effect.",
         topic="kfold", level=3),
     mcq("You run 5-fold CV and get fold accuracies 0.81, 0.79, 0.95, 0.80, 0.82. What is the most useful thing to report?",
-        ["The mean and the spread (e.g. 0.83 +/- 0.06), and look into why fold 3 differs",
-         "Only 0.95, the best fold",
-         "Only the last fold, 0.82",
-         "Only the mean; the spread is noise"], 0,
+        ["The mean and the spread, plus a look at why fold 3 differs",
+         "The mean without fold 3, since one odd fold is just noise",
+         "The best fold, 0.95, since it shows what the model can do",
+         "The last fold, 0.82, since it was trained after the others"], 0,
         "One fold is out of line.",
-        "The mean is your estimate; the spread tells you how stable it is. An outlier fold often means an odd slice of data (a duplicate cluster, a different time period).",
+        "The mean (0.83) is your estimate; the spread (about +/- 0.06) tells you how stable it is. An outlier fold often means an odd slice of data (a duplicate cluster, a different time period), so look into it before dropping it.",
         topic="kfold", level=2),
     tf("In k-fold CV, every row is used for testing exactly once and for training k-1 times.", True,
        "Count how many folds each row sits in as the test part.",
@@ -239,12 +592,12 @@ QUESTIONS = [
 
     # ------------------------------------------------------------------ group
     mcq("A dataset has 50 photos per patient. You split photos randomly into train and test. What goes wrong?",
-        ["Photos of the same patient land on both sides, so the model can recognise the patient instead of the disease",
-         "Nothing; random splits are always fine",
-         "The test set becomes too small",
-         "Stratification breaks"], 0,
+        ["The model can recognise patients instead of the disease",
+         "The model sees too few patients to learn the disease",
+         "The classes can't be stratified when patients repeat",
+         "The test score is too low, as the photos are correlated"], 0,
         "Would a real new patient have any photos in the training set?",
-        "Rows from the same patient are correlated. Random splitting lets the model 'remember' a person, so test scores are too high. Split by patient.",
+        "Photos of one patient land on both sides and are correlated. The model can 'remember' a person, so test scores are too high. Split by patient.",
         topic="group", level=2),
     out("import numpy as np\nfrom sklearn.model_selection import GroupKFold\nX = np.zeros((6, 1))\ngroups = np.array(['a', 'a', 'b', 'b', 'c', 'c'])\nfor tr, te in GroupKFold(n_splits=3).split(X, groups=groups):\n    print(sorted(set(groups[tr]) & set(groups[te])), end=' ')",
         ["[] [] [] ", "['a'] ['b'] ['c'] ", "['a', 'b'] [] [] ", "ValueError"], 0,
@@ -258,7 +611,7 @@ QUESTIONS = [
          topic="group", level=1),
     mcq("You need folds that keep users separate AND keep the class ratio similar in each fold. Which splitter fits?",
         ["StratifiedGroupKFold", "StratifiedKFold", "GroupShuffleSplit with stratify=y", "TimeSeriesSplit"], 0,
-        "Combine the two names.",
+        "There are two needs at once: whole users, and similar class ratios.",
         "StratifiedGroupKFold keeps groups intact while trying to balance class proportions across folds.",
         topic="group", level=3),
     out("import numpy as np\nfrom sklearn.model_selection import GroupKFold\nX = np.zeros((6, 1))\ngroups = np.array([1, 1, 1, 1, 2, 3])\nprint(GroupKFold(n_splits=4).get_n_splits(X, groups=groups))\nlist(GroupKFold(n_splits=4).split(X, groups=groups))",
@@ -267,23 +620,23 @@ QUESTIONS = [
         "get_n_splits returns n_splits (4). Splitting needs at least 4 distinct groups but there are only 3, so split raises ValueError.",
         topic="group", level=3),
     mcq("A recommender model is evaluated with a random row split of (user, item, rating). The team ships it for brand-new users. Why is the offline score misleading?",
-        ["Every test user also had ratings in training, so it never measured the cold-start case",
-         "Ratings are not numbers",
-         "Random splits remove popular items",
-         "It is not misleading; rows are independent"], 0,
+        ["Test users also had ratings in training, unlike new users",
+         "Test items also had ratings in training, unlike new items",
+         "A random split removes the popular items from the test set",
+         "A random split gives the test set too few ratings to score"], 0,
         "Match the split to the deployment situation.",
-        "The split should copy how the model is used. For new users, hold out whole users (group split). For existing users predicting the future, split by time.",
+        "The offline score never measured the cold-start case: a user with no history. The split should copy how the model is used. For new users, hold out whole users (group split). For existing users predicting the future, split by time.",
         analogy="Like load-testing only with warm caches and then launching to traffic that always misses the cache.",
         topic="group", level=4),
 
     # ------------------------------------------------------------------ time-series
     mcq("You predict tomorrow's sales. Why is a random shuffled split a bad idea?",
-        ["Training would contain days after the test days: the model peeks at the future",
-         "Shuffling deletes rows",
-         "Dates cannot be shuffled",
-         "It makes the test set too large"], 0,
+        ["Training would include days that come after the test days",
+         "Training would include fewer days than the test set does",
+         "Testing would use only days that come after training ends",
+         "Testing would use the same days that were used in training"], 0,
         "In production, what data will you have when you predict?",
-        "In real use you only have the past. Train on earlier dates, test on later ones.",
+        "The model would peek at the future. In real use you only have the past, so train on earlier dates and test on later ones.",
         diagram="""
  time --->
  random:  T t T T t T t T   (future rows in training)
@@ -305,20 +658,20 @@ QUESTIONS = [
         "Test blocks are 10 // 3 = 3 rows: [4,5,6] and [7,8,9]. With max_train_size=3 only the 3 rows just before each test block are used.",
         topic="time-series", level=3),
     mcq("What is 'walk-forward' validation?",
-        ["Repeatedly train on data up to time t, test on the next period, then move t forward",
-         "Shuffling the rows before each epoch",
-         "Testing on the oldest data first",
-         "Training once and testing on every future day"], 0,
+        ["Train up to time t, test on the next period, move t on",
+         "Train after time t, test on the period before, move t back",
+         "Train once up to time t, then test on every later period",
+         "Train on random periods, test on the rest, then repeat"], 0,
         "It walks along the timeline.",
         "Walk-forward (rolling-origin) evaluation copies how a forecasting model is retrained and used in production over time.",
         topic="time-series", level=2),
     mcq("Your label is 'did the customer churn in the next 30 days', and features use the last 7 days. Why add a gap (TimeSeriesSplit(gap=...)) between train and test?",
-        ["Training rows near the boundary have labels that overlap the test period, which leaks future information",
-         "Gaps make training faster",
-         "sklearn requires gap > 0 for daily data",
-         "To make the test set larger"], 0,
+        ["Late training labels depend on days inside the test period",
+         "Late training features depend on days inside the test period",
+         "Early training rows are too old to describe the test period",
+         "Early training labels are missing until the test period ends"], 0,
         "A training row's label looks 30 days ahead. Where does that window end?",
-        "A row just before the test period has a label computed from days inside the test period. Dropping a buffer (a gap, also called purging or an embargo) removes that overlap.",
+        "A row just before the test period has a label computed from the next 30 days, which lie inside the test period. That leaks future information. Its features only look back 7 days, so they are safe. Dropping a buffer (a gap, also called purging or an embargo) removes the overlap.",
         topic="time-series", level=4),
     out("from sklearn.model_selection import TimeSeriesSplit\nX = list(range(10))\ntr, te = list(TimeSeriesSplit(n_splits=2, gap=2).split(X))[-1]\nprint(tr.tolist(), te.tolist())",
         ["[0, 1, 2, 3, 4] [7, 8, 9]", "[0, 1, 2, 3, 4, 5, 6] [7, 8, 9]", "[0, 1, 2, 3, 4] [5, 6, 7]", "[2, 3, 4, 5, 6] [7, 8, 9]"], 0,
@@ -326,21 +679,21 @@ QUESTIONS = [
         "The last test block is still [7, 8, 9]; gap=2 drops rows 5 and 6 from training, leaving [0..4].",
         topic="time-series", level=4),
     mcq("Your fraud model has 0.97 AUC in shuffled 5-fold CV but 0.81 in a time-based backtest. Which explanation is most likely?",
-        ["Fraud patterns drift over time, and shuffled CV let the model learn from future patterns",
-         "Time-based splits are always pessimistic, so ignore them",
-         "AUC is broken on time data",
-         "The time-based test set had too many rows"], 0,
-        "Fraudsters change tactics. Which split copies production?",
+        ["Fraud patterns drift, and shuffled CV trained on later ones",
+         "Fraud is rare, and shuffled CV leaves folds without any fraud",
+         "The backtest is too strict, as it trains on the past alone",
+         "The backtest ranks by date, which AUC is not able to handle"], 0,
+        "What could the model see in shuffled folds that it can't see in real use?",
         "Shuffled CV mixes future fraud patterns into training. The backtest is the honest number; the gap measures how much the world shifts.",
         topic="time-series", level=3),
 
     # ------------------------------------------------------------------ nested-cv
     mcq("What does GridSearchCV do?",
-        ["Tries every combination of the given hyperparameters with cross-validation and keeps the best",
-         "Draws a grid plot of the data",
-         "Splits the data into a grid of folds by row and column",
-         "Trains one model on a grid of GPUs"], 0,
-        "Grid = all combinations.",
+        ["Cross-validates every listed combination and keeps the best",
+         "Cross-validates a random sample of combinations and averages them",
+         "Fits every listed combination once and keeps the best train score",
+         "Tunes one setting at a time while the others stay at default"], 0,
+        "Picture two short lists of values as the sides of a table.",
         "It cross-validates each setting (e.g. every max_depth in a list) and refits the best one on all the data you gave it.",
         topic="nested-cv", level=1),
     out("from sklearn.model_selection import GridSearchCV\nfrom sklearn.tree import DecisionTreeClassifier\nfrom sklearn.datasets import load_iris\nX, y = load_iris(return_X_y=True)\ng = GridSearchCV(DecisionTreeClassifier(random_state=0), {'max_depth': [1, 2, 3, 4], 'min_samples_leaf': [1, 5]}, cv=5)\ng.fit(X, y)\nprint(len(g.cv_results_['params']), 8 * 5)",
@@ -353,12 +706,12 @@ QUESTIONS = [
        "best_score_ is the best of many CV scores, so it is optimistically biased (the 'winner's curse'). Score on a held-out test set or use nested CV.",
        topic="nested-cv", level=3),
     mcq("What is nested cross-validation?",
-        ["An inner CV loop picks hyperparameters; an outer CV loop scores the whole 'tune-then-fit' procedure on folds the tuning never saw",
-         "Running k-fold twice with different seeds and averaging",
-         "Cross-validating inside each tree of a random forest",
-         "Using CV on the test set"], 0,
-        "Two loops: one chooses, one judges.",
-        "The outer loop treats 'run GridSearchCV' as the model. Its score is an honest estimate of the tuning process, not of one fixed setting.",
+        ["An inner loop tunes; an outer loop scores the tuned model",
+         "An inner loop scores; an outer loop tunes on the test set",
+         "Two k-fold runs with different seeds have scores averaged",
+         "Two k-fold runs tune one setting each, one after another"], 0,
+        "Which rows should the tuning never see?",
+        "The inner CV loop picks hyperparameters. The outer CV loop treats 'run GridSearchCV' as the model and scores it on folds the tuning never saw. Its score is an honest estimate of the whole tune-then-fit procedure, not of one fixed setting.",
         diagram="""
  outer fold k:  [ outer-train            ][outer-test]
    inner CV on outer-train -> best params
@@ -372,20 +725,20 @@ QUESTIONS = [
         "4 outer scores. Inside each outer fold: 3 values of C x 3 inner folds = 9 fits (plus a refit), so 36 inner fits in total.",
         topic="nested-cv", level=3),
     mcq("With nested CV, different outer folds pick different best hyperparameters. What does that tell you?",
-        ["The choice is unstable; the outer score estimates the tuning procedure, not one specific setting",
-         "Nested CV is broken",
-         "You must report the hyperparameters from the best outer fold",
-         "The data has leakage"], 0,
+        ["The choice of settings is unstable on this data",
+         "The outer folds have leaked into the inner search",
+         "The best outer fold holds the settings to ship",
+         "The outer score is invalid and can't be reported"], 0,
         "What exactly is the outer loop evaluating?",
-        "Nested CV evaluates 'tune then fit'. Unstable picks suggest the scores are close or the data is small. To ship, rerun the inner search on all data.",
+        "Nested CV evaluates 'tune then fit', so its outer score is still valid, but it describes the procedure and not one specific setting. Unstable picks suggest the scores are close or the data is small. To ship, rerun the inner search on all data.",
         topic="nested-cv", level=4),
     mcq("You try 500 random hyperparameter settings and pick the best by 5-fold CV on 300 rows. The best CV accuracy is 0.88. Which statement is most accurate?",
-        ["The true accuracy is probably lower; with many tries, some settings score high just by luck",
-         "0.88 is exact because CV averages 5 folds",
-         "More settings always make the estimate more accurate",
-         "The estimate is pessimistic because each fold trains on less data"], 0,
-        "The max of 500 noisy numbers is biased upward.",
-        "Searching hard over noisy scores overfits the validation procedure itself. The more configurations tried, the bigger the optimism. Nested CV or a fresh test set corrects it.",
+        ["The true accuracy is probably lower than 0.88",
+         "The true accuracy is probably higher than 0.88",
+         "The true accuracy is 0.88, as 5 folds were averaged",
+         "The true accuracy is 0.88, as 500 settings were tried"], 0,
+        "What tends to happen when you take the maximum of 500 noisy numbers?",
+        "With many tries, some settings score high just by luck, so the best score is biased upward. Training on 4/5 of the rows pulls the other way, but with 500 tries on 300 rows the selection effect usually wins. Nested CV or a fresh test set corrects it.",
         topic="nested-cv", level=4),
     fill("In GridSearchCV the attribute that holds the winning setting is gs.________.",
          "best_params_",
@@ -395,12 +748,12 @@ QUESTIONS = [
 
     # ------------------------------------------------------------------ leakage
     mcq("Which feature is an example of target leakage when predicting 'will this loan default?'",
-        ["'number of collection calls made', which only happens after a default",
-         "'applicant income at application time'",
-         "'loan amount requested'",
-         "'applicant age'"], 0,
+        ["Number of collection calls made on the loan",
+         "Applicant's income when they applied",
+         "Loan amount written on the application form",
+         "Number of loans repaid before this application"], 0,
         "Would you know the value at the moment you make the prediction?",
-        "Target leakage = a feature that is only available because of (or after) the outcome. It gives great offline scores and fails in production.",
+        "Collection calls only start after a payment is missed, so the value isn't known when you predict. Target leakage = a feature that is only available because of (or after) the outcome. It gives great offline scores and fails in production.",
         topic="leakage", level=1),
     out("import numpy as np\nfrom sklearn.linear_model import LogisticRegression\nfrom sklearn.model_selection import cross_val_score\nrng = np.random.default_rng(0)\ny = rng.integers(0, 2, 200)\nX = np.c_[rng.normal(size=200), y + rng.normal(0, 0.1, 200)]\nprint(round(cross_val_score(LogisticRegression(), X, y, cv=5).mean(), 2))",
         ["1.0", "0.5", "0.75", "0.0"], 0,
@@ -408,10 +761,10 @@ QUESTIONS = [
         "A feature that is the label in disguise gives near-perfect scores. When a score looks too good to be true, look for leakage first.",
         topic="leakage", level=2),
     mcq("Which of these is preprocessing leakage?",
-        ["Fitting a StandardScaler on the full dataset, then splitting into train and test",
-         "Fitting the scaler on train, then transforming train and test with it",
-         "Using a Pipeline with cross_val_score",
-         "Dropping an ID column before training"], 0,
+        ["Fitting a scaler on all rows, then splitting them",
+         "Fitting a scaler on train, then transforming test",
+         "Fitting a scaler inside a cross-validated Pipeline",
+         "Dropping an ID column from all rows, then splitting"], 0,
         "Where did the mean and standard deviation come from?",
         "If the scaler is fit on all data, the training data has been shaped by test-set statistics. Fit any preprocessing on train only.",
         analogy="Like seeding your unit tests with fixtures copied from the production database you're about to test against.",
@@ -431,20 +784,20 @@ QUESTIONS = [
         "Every test row also appears in training, so the 'test' measures memory, not generalisation.",
         topic="leakage", level=3),
     mcq("You oversample the minority class (copying rows, or SMOTE) BEFORE splitting into train and test. What happens?",
-        ["Copies or near-copies of the same rows land in both sets, so test scores are inflated",
-         "Nothing; resampling before or after the split is the same",
-         "The test set ends up with no minority rows",
-         "sklearn refuses to split resampled data"], 0,
+        ["Copies of the same rows land in both sets, raising the score",
+         "Copies of the same rows land in both sets, lowering the score",
+         "The test set keeps the real class mix, so the score is honest",
+         "The test set loses its minority rows, so recall is undefined"], 0,
         "Where do the copies of one row end up?",
-        "Resample only inside the training data (inside each CV fold). The test set must look like the real class distribution and contain no copies of training rows.",
+        "Copies (or SMOTE's near-copies) of training rows end up in test, so test scores are inflated. Resample only inside the training data (inside each CV fold). The test set must look like the real class distribution and contain no copies of training rows.",
         topic="leakage", level=3),
     mcq("You compute 'customer's average purchase over ALL their orders' and use it to predict whether a given order is returned. Why is that leaky in a time-based setting?",
-        ["The average includes orders placed after the one being predicted",
-         "Averages are not allowed as features",
-         "It is a categorical feature",
-         "It makes the model underfit"], 0,
+        ["It includes orders placed after the one being scored",
+         "It includes orders placed by other customers as well",
+         "It is the same number for every order of a customer",
+         "It is computed from amounts rather than from returns"], 0,
         "At prediction time, which orders exist yet?",
-        "Aggregates must be computed 'as of' the prediction time, only from earlier rows. Using the whole history pulls future information into each row.",
+        "Aggregates must be computed 'as of' the prediction time, only from earlier rows. Using the whole history pulls future information into each row. That the average is the same on every order of a customer, or is built from amounts, is not a leak by itself.",
         topic="leakage", level=3),
     out("import numpy as np\nfrom sklearn.feature_selection import SelectKBest, f_classif\nfrom sklearn.linear_model import LogisticRegression\nfrom sklearn.model_selection import cross_val_score\nfrom sklearn.pipeline import make_pipeline\nrng = np.random.default_rng(0)\nX = rng.normal(size=(60, 2000)); y = rng.integers(0, 2, 60)\nXs = SelectKBest(f_classif, k=10).fit_transform(X, y)\nleaky = cross_val_score(LogisticRegression(), Xs, y, cv=5).mean()\nhonest = cross_val_score(make_pipeline(SelectKBest(f_classif, k=10), LogisticRegression()), X, y, cv=5).mean()\nprint(leaky > 0.8, honest < 0.65)",
         ["True True", "False True", "True False", "False False"], 0,
@@ -452,12 +805,12 @@ QUESTIONS = [
         "Picking the 10 'best' noise features using all labels bakes the labels into X, so CV looks great. Inside a pipeline the selection is redone per fold and the score drops to chance.",
         topic="leakage", level=4),
     mcq("sklearn's TargetEncoder (replace a category by the mean target for that category) behaves differently in fit_transform(X, y) and fit(X, y).transform(X). Why?",
-        ["fit_transform uses internal cross-fitting so each row's encoding is computed without its own label",
-         "fit_transform ignores y",
-         "transform adds random noise",
-         "They are identical; it is a documentation error"], 0,
-        "Encoding a row with a mean that includes its own label is leakage.",
-        "Training rows get out-of-fold encodings from fit_transform, which stops the model learning from its own labels. Use fit_transform on train, transform on test.",
+        ["fit_transform encodes each row without using its own label",
+         "fit_transform encodes each row with the overall mean only",
+         "transform encodes each row after adding some random noise",
+         "transform encodes each row with the labels of the new data"], 0,
+        "What would a category with a single row be encoded as?",
+        "fit_transform uses internal cross-fitting: each training row gets an encoding learned from the other folds, which stops the model learning from its own labels. fit then transform uses the full-data means. Use fit_transform on train, transform on test.",
         topic="leakage", level=4),
     fill("A feature that is only known because of the outcome (e.g. 'refund issued' when predicting fraud) is called ________ leakage.",
          "target",
@@ -467,12 +820,12 @@ QUESTIONS = [
 
     # ------------------------------------------------------------------ pipelines
     mcq("How does an sklearn Pipeline help prevent leakage during cross-validation?",
-        ["It refits every step (scaler, encoder, selector) on the training folds only, each round",
-         "It encrypts the test set",
-         "It removes duplicate rows",
-         "It shuffles the data before each fold"], 0,
+        ["It refits every step on the training folds in each round",
+         "It fits every step once on all rows before the first round",
+         "It removes rows that appear in both train and test folds",
+         "It shuffles the rows again before each round of training"], 0,
         "What gets fit inside each fold?",
-        "cross_val_score clones and fits the whole pipeline per fold, so preprocessing never sees that fold's test rows.",
+        "cross_val_score clones and fits the whole pipeline per fold, so the scaler, encoder or selector never sees that fold's test rows.",
         analogy="Like building each CI run from a clean container instead of reusing a dirty workspace.",
         topic="pipelines", level=1),
     out("from sklearn.pipeline import make_pipeline\nfrom sklearn.preprocessing import StandardScaler\nfrom sklearn.linear_model import LogisticRegression\npipe = make_pipeline(StandardScaler(), LogisticRegression())\nprint(list(pipe.named_steps))",
@@ -493,9 +846,9 @@ QUESTIONS = [
         ["X_s = StandardScaler().fit_transform(X); cross_val_score(SVC(), X_s, y, cv=5)",
          "cross_val_score(make_pipeline(StandardScaler(), SVC()), X, y, cv=5)",
          "sc = StandardScaler().fit(X_tr); SVC().fit(sc.transform(X_tr), y_tr)",
-         "X_tr2 = StandardScaler().fit_transform(X_tr) (training data only)"], 0,
+         "X_tr2 = StandardScaler().fit_transform(X_tr); SVC().fit(X_tr2, y_tr)"], 0,
         "Look for a fit that sees all rows before CV starts.",
-        "The first one fits the scaler on all of X, including every future test fold. The others only fit on training data.",
+        "Calling StandardScaler().fit_transform(X) before cross_val_score fits the scaler on all of X, including every future test fold. The other snippets fit only on training data.",
         topic="pipelines", level=2),
     mcq("You use ColumnTransformer with SimpleImputer(strategy='mean') and OneHotEncoder, wrapped in a Pipeline with a model. At predict time a new category appears. What setting keeps prediction from crashing?",
         ["OneHotEncoder(handle_unknown='ignore')", "SimpleImputer(strategy='most_frequent')", "Pipeline(memory=True)", "OneHotEncoder(sparse_output=False)"], 0,
@@ -503,21 +856,21 @@ QUESTIONS = [
         "handle_unknown='ignore' encodes an unseen category as all zeros. Learning categories from the training data only is correct; the setting just handles surprises safely.",
         topic="pipelines", level=3),
     mcq("Why is the scaling leak in 'fit StandardScaler on all data' usually small, while feature selection on all data is often a huge leak?",
-        ["The scaler uses only X (no labels); selection uses y, so it directly picks features that match the test labels",
-         "Scaling never leaks anything",
-         "Feature selection is not allowed in sklearn",
-         "Scalers are refit automatically by sklearn"], 0,
-        "Which step looks at the labels?",
-        "Unsupervised steps leak only a little distribution information. Steps that use y (selection, target encoding, resampling) leak label information and can make noise look predictive.",
+        ["Selection looks at the labels, but scaling does not",
+         "Scaling looks at the labels, but selection does not",
+         "Selection drops rows, but scaling keeps all of them",
+         "Scaling is undone by the model, but selection is not"], 0,
+        "Which inputs does each step take when you call fit?",
+        "The scaler uses only X, so it leaks only a little distribution information. Selection uses y, so on all data it picks features that happen to match the test labels. Steps that use y (selection, target encoding) can make pure noise look predictive.",
         topic="pipelines", level=4),
 
     # ------------------------------------------------------------------ test-reuse
     mcq("A team checks test accuracy after every experiment for three months and keeps the changes that raise it. What has happened?",
-        ["They have slowly fit the test set; its score is now optimistic",
-         "Nothing; looking at a score doesn't change the model",
-         "The test set became a training set, so accuracy is now exact",
-         "The model underfits"], 0,
-        "Each decision based on the test score leaks a bit of it.",
+        ["They have slowly fitted the test set, so its score is optimistic",
+         "They have checked the test set often, so its score is more precise",
+         "They have only looked at scores, so the test set is still unseen",
+         "They have worn down the test set, so its score is pessimistic"], 0,
+        "How does this test set now differ from a validation set?",
         "Repeated peeking turns the test set into a validation set. Use a separate validation set for decisions and a fresh test set for the final number.",
         analogy="Like tweaking code until one flaky integration test passes, then calling the build green.",
         topic="test-reuse", level=2),
@@ -526,44 +879,44 @@ QUESTIONS = [
        "Repeated submissions overfit the public split. The private split is the true held-out test, which is why rankings 'shake up'.",
        topic="test-reuse", level=2),
     mcq("Your training data is from 2023 and the test set is from 2025. Validation accuracy is 0.92 but test is 0.78. What is the most likely cause?",
-        ["Distribution shift: the 2025 data differs from what the model learned on",
-         "The model underfits the training data",
-         "The test set is too large",
-         "random_state was not set"], 0,
-        "Did the world change between the two years?",
+        ["Distribution shift between 2023 and 2025",
+         "Underfitting on the 2023 training data",
+         "Too many rows in the 2025 test set",
+         "Too few epochs on the 2023 training data"], 0,
+        "What differs between the two sets besides their size?",
         "When validation is drawn like training but test comes from a different period or source, the drop measures shift. Build validation to look like the target data.",
         topic="test-reuse", level=3),
     mcq("What is 'adversarial validation'?",
-        ["Train a classifier to tell training rows from test rows; if it succeeds (AUC well above 0.5) the splits differ",
-         "Attack the model with adversarial examples",
-         "Use the test set as validation",
-         "Train two models and keep the one that disagrees most"], 0,
-        "If you can tell them apart, they are not from the same distribution.",
-        "Label train rows 0 and test rows 1 and fit a model. An AUC near 0.5 means similar distributions; a high AUC shows which features drifted.",
+        ["Training a classifier to tell train rows from test rows",
+         "Training a classifier on examples built to fool the model",
+         "Validating a model on the test rows it gets most wrong",
+         "Validating two models on the rows where they disagree"], 0,
+        "The question it answers is about the data, not about the final model.",
+        "Label train rows 0 and test rows 1 and fit a model. An AUC near 0.5 means similar distributions; an AUC well above 0.5 means the two sets differ, and the model's top features show which ones drifted.",
         topic="test-reuse", level=4),
     mcq("You must build a validation set when the test data comes from a different source (e.g. new hospital) than most training data. Best approach?",
-        ["Make validation look like the target: hold out data from the new source (or the most similar source)",
-         "Sample validation randomly from the training data",
-         "Skip validation and use the test set",
-         "Use the oldest data for validation"], 0,
+        ["Hold out rows from the new source as validation",
+         "Hold out random rows from all the training data",
+         "Hold out the oldest rows in the training data",
+         "Skip validation and tune on the test set itself"], 0,
         "Validation should predict test performance.",
-        "Validation and test should come from the same distribution you care about. Otherwise you tune for the wrong target.",
+        "Validation should resemble the target: use rows from the new source, or from the most similar one if you have none. Otherwise you tune for the wrong distribution.",
         topic="test-reuse", level=3),
     mcq("A research field has used the same benchmark test set for 10 years. Why might published gains overstate real progress?",
-        ["Many papers made design choices that suit that specific test set (adaptive overfitting to the benchmark)",
-         "Benchmarks get easier over time",
-         "Old test sets lose labels",
-         "Accuracy can't be compared across years"], 0,
+        ["Many design choices were picked because they suit that test set",
+         "Each new score is noisier, as the same rows were scored before",
+         "Most models now score near the top, so real gains no longer show",
+         "Each larger model needs more test rows before accuracy is valid"], 0,
         "Thousands of researchers, one shared test set.",
-        "The community as a whole has selected methods that do well on that set. Fresh test sets built the same way often show lower scores, though rankings are usually stable.",
+        "The community as a whole has selected methods that do well on that set: adaptive overfitting to the benchmark. Fresh test sets built the same way often show lower scores, though rankings are usually stable. A benchmark where every model scores near the top would hide progress, not overstate it.",
         topic="test-reuse", level=4),
 
     # ------------------------------------------------------------------ llm-evals
     mcq("What does 'benchmark contamination' mean for an LLM?",
-        ["Test questions (or their answers) appeared in the model's training data",
-         "The benchmark has wrong labels",
-         "The model is run on a dirty GPU",
-         "The benchmark is too hard"], 0,
+        ["Test questions or answers were in its training data",
+         "Test questions have wrong or missing answer labels",
+         "Test questions are mixed in from another benchmark",
+         "Test questions are too hard for a model of its size"], 0,
         "LLMs are trained on huge web crawls. What else is on the web?",
         "If the questions were in the pre-training data, a high score can be memorisation rather than ability.",
         analogy="Like a candidate who has already seen the exact interview questions online.",
@@ -573,52 +926,52 @@ QUESTIONS = [
        "If an eval item is also a few-shot example, the model sees the answer in the prompt. Keep prompt examples, tuning examples and eval examples separate.",
        topic="llm-evals", level=1),
     mcq("You tweak a RAG prompt 30 times, each time checking the same 50 eval questions. What is the risk?",
-        ["The prompt is tuned to those 50 questions; keep a held-out eval set for the final check",
-         "No risk; prompts are not trained",
-         "The model's weights change",
-         "The vector database gets contaminated"], 0,
+        ["The prompt gets tuned to those 50 questions",
+         "The model's weights drift with every prompt edit",
+         "The retriever learns to return those 50 answers",
+         "The questions get less noisy with every check"], 0,
         "Prompt edits are hyperparameter choices too.",
-        "Prompt engineering against one eval set overfits it like any tuning. Use a dev set for iteration and a separate test set you rarely look at.",
+        "Prompt engineering against one eval set overfits it like any tuning, even though no weights change. Use a dev set for iteration and a separate held-out test set you rarely look at.",
         topic="llm-evals", level=2),
     mcq("A common way labs check for contamination is n-gram overlap (e.g. 13-gram matches between test items and training text). What does it miss?",
         ["Paraphrased or translated copies of test items",
-         "Exact copies of test items",
-         "Test items with numbers",
-         "It misses nothing"], 0,
-        "Exact string matching only finds exact strings.",
+         "Exact copies of test items inside longer pages",
+         "Exact copies of test items on several websites",
+         "Test items copied together with their answers"], 0,
+        "What must two texts share for a 13-gram to match?",
         "Rewritten, reformatted or translated versions slip past n-gram filters but can still teach the answers. That's why fresh, dated or private benchmarks matter.",
         topic="llm-evals", level=3),
     mcq("A model scores much higher on a benchmark's original questions than on newly written questions of the same type and difficulty. What does this suggest?",
-        ["Likely contamination or overfitting to the original benchmark",
-         "The new questions have wrong labels",
-         "The model has improved",
-         "Benchmarks always get harder over time"], 0,
+        ["Contamination by, or overfitting to, the original questions",
+         "Wrong labels in the new questions, which lower the score",
+         "Real progress on the skill that the benchmark measures",
+         "Random noise, since any two question sets give such gaps"], 0,
         "Same skill, different questions, big gap.",
         "If ability were the only factor, scores would be similar. A gap like this is evidence of memorisation or benchmark-specific tuning.",
         topic="llm-evals", level=3),
     mcq("You fine-tune an LLM on support tickets and evaluate on a random 10% of tickets. Many tickets are near-identical templates ('reset my password'). What split is more honest?",
-        ["Deduplicate near-duplicates and split by time or by customer, so templates don't sit on both sides",
-         "Random 10% is fine because tickets are text",
-         "Use a bigger random test set",
-         "Evaluate on the training set to check memorisation"], 0,
-        "Near-duplicates across splits = memory test.",
-        "Near-duplicate templates in both sets inflate scores. Deduplicate (e.g. MinHash), and split by time or group to match deployment.",
+        ["Deduplicate the tickets, then split by customer or time",
+         "Keep the random 10%, but stratify it by ticket category",
+         "Keep the random split, but test on 30% of the tickets",
+         "Deduplicate the test tickets, then split them at random"], 0,
+        "Where does the second copy of a template end up?",
+        "Near-duplicate templates in both sets inflate scores, and neither stratifying nor a bigger random test set removes them. Deduplicate the whole dataset (e.g. MinHash), and split by time or group to match deployment.",
         topic="llm-evals", level=3),
     mcq("Some benchmarks embed a unique 'canary string' (a random GUID) in their files. What is it for?",
-        ["If a model can complete the canary string, the benchmark was in its training data",
-         "It encrypts the answers",
-         "It speeds up evaluation",
-         "It marks which questions are hard"], 0,
-        "A random string has no other way into the model's memory.",
-        "Data builders are asked to filter documents with the canary. If a model can reproduce it, the benchmark leaked into training.",
+        ["To show whether the benchmark was in a model's training data",
+         "To encrypt the answers so that models can't read them",
+         "To check that the benchmark file was not edited by anyone",
+         "To mark which version of the benchmark a score came from"], 0,
+        "How likely is a model to produce that exact string by chance?",
+        "A model that can complete the random string must have seen the file in training. Data builders are also asked to filter out documents that contain the canary.",
         topic="llm-evals", level=4),
     mcq("Your team uses an LLM-as-judge to grade outputs, and you tuned the judge prompt on the same 200 items you use to report final quality. What is wrong?",
-        ["The judge was fit to those items, so the reported quality is optimistic; calibrate the judge on a separate labelled set",
-         "Nothing; the judge isn't the model being evaluated",
-         "LLM judges cannot be tuned",
-         "200 items is too many"], 0,
+        ["The judge was fitted to those items, so quality looks too good",
+         "The judge saw those items twice, so its grades become random",
+         "The judge is a separate model, so its prompt can't be tuned",
+         "The judge needs only a few items, so 200 make it too strict"], 0,
         "The judge is part of the measuring instrument.",
-        "Tuning the grader on your test items fits the measurement to that set. Keep a judge-calibration set separate from the final eval set.",
+        "Tuning the grader on your test items fits the measurement to that set, so the reported quality is optimistic. Calibrate the judge on a separate labelled set and keep the final eval set for reporting.",
         topic="llm-evals", level=4),
 
     # ================================================================== added set 2
@@ -628,12 +981,12 @@ QUESTIONS = [
        "Train+CV for choices, test once for the final number. CV uses data more efficiently than a single fixed validation split, at the cost of k times more training.",
        topic="purpose", level=2),
     mcq("You use early stopping: training halts when validation loss stops improving, at epoch 37. You then report that validation loss as the model's expected loss. What is the issue?",
-        ["The validation set chose the stopping epoch, so it's now a tuning set and its score is optimistic; report a separate test score",
-         "Early stopping can't use a validation set",
-         "Nothing, validation loss is unbiased",
-         "Epoch 37 is too early"], 0,
-        "The epoch count is a hyperparameter. Who picked it?",
-        "Early stopping is tuning: it selects the epoch with the best validation loss, which includes some luck. Like any selection, that score is biased upward. The test set gives the honest number.",
+        ["The loss is optimistic: validation picked the epoch",
+         "The loss is pessimistic: training stopped too early",
+         "The loss is unbiased: no weights were fitted on it",
+         "The loss is meaningless: it needs the training rows"], 0,
+        "How was epoch 37 chosen?",
+        "Early stopping is tuning: it selects the epoch with the best validation loss, which includes some luck. Like any selection, that score is biased upward in quality (the loss is too low), even though no weights were fitted on validation. A separate test score gives the honest number.",
         diagram="""
  loss
   |  train  `-._____________
@@ -644,20 +997,20 @@ QUESTIONS = [
         analogy='Like running a benchmark 50 times and quoting the fastest run as the typical latency.',
         topic="purpose", level=3),
     mcq("After early stopping picked 37 epochs on 'train', you want to refit on train + validation (25% more data) for production. What is a sensible way to choose the epoch count, given there is no validation set left to stop on?",
-        ["Reuse the chosen budget, often scaled for the extra data (e.g. about 37 epochs or the same number of update steps), and fix it before training",
-         "Train until the training loss reaches zero",
-         "Use the test set for early stopping",
-         "Pick a random number of epochs"], 0,
-        "Freeze the decision first, then refit.",
-        "When refitting on more data, hyperparameters (including the epoch budget) are frozen from the tuning phase. Some teams scale by steps rather than epochs. Never peek at test to stop. The test score you measured earlier remains the estimate.",
+        ["Fix it in advance from the 37 epochs already found",
+         "Train on until the training loss gets close to zero",
+         "Stop when the loss on the test set stops improving",
+         "Stop when the loss on the added rows stops improving"], 0,
+        "Which rows are still unseen once validation is merged into training?",
+        "When refitting on more data, hyperparameters (including the epoch budget) are frozen from the tuning phase: 37 epochs, or the same number of update steps. The added rows are now training rows, so their loss can't tell you when to stop, and test must not be used for it. The test score you measured earlier remains the estimate.",
         topic="purpose", level=4),
     mcq("Which statement best describes the three sets in SDE terms?",
-        ["Train = writing code, validation = your local test runs while iterating, test = the release gate you run once",
-         "Train = prod, validation = dev, test = staging",
-         "All three are the same test suite run three times",
-         "Test = the code; train = the tests"], 0,
+        ["Validation = tests while iterating; test = one release gate",
+         "Validation = one release gate; test = tests while iterating",
+         "Train = the release gate; validation = the shipped product",
+         "Train = tests while iterating; test = the code being written"], 0,
         "Which one do you run over and over while iterating?",
-        "You iterate against validation as often as you like; the test set is a gate you pass once. If you keep fixing things until the gate passes, it stops being a gate.",
+        "Training is writing the code. You iterate against validation as often as you like; the test set is a gate you pass once. If you keep fixing things until the gate passes, it stops being a gate.",
         analogy="Unit tests you rerun all day vs a final acceptance run before release.",
         topic="purpose", level=1),
 
@@ -671,12 +1024,12 @@ print(round(n))""",
         "n = p(1-p) / SE^2 = 0.09 / 0.0001 = 900 test examples for +/- 1 point at 90% accuracy. Halving the error needs 4x the rows.",
         topic="ratios", level=3),
     mcq("Your fraud test set has 10,000 transactions at 0.5% fraud. You report fraud recall = 0.80. Why is that number shakier than it looks?",
-        ["Recall is computed over only the ~50 fraud cases, so its standard error is about +/- 6 points",
-         "10,000 rows is a huge test set, so recall is exact",
-         "Recall doesn't depend on the number of positives",
-         "Fraud recall should be computed on the training set"], 0,
+        ["Recall is computed over only about 50 fraud cases",
+         "Recall is computed over all 10,000 transactions",
+         "Recall is computed over only the flagged transactions",
+         "Recall is computed over the 9,950 normal transactions"], 0,
         "Which rows does recall actually divide by?",
-        "A metric's noise depends on the rows it's computed from: sqrt(0.8 x 0.2 / 50) = 0.057. For rare classes, plan the test set by the count of positives, not total rows.",
+        "10,000 x 0.5% = 50 fraud cases, and a metric's noise depends on the rows it's computed from: sqrt(0.8 x 0.2 / 50) = 0.057, about +/- 6 points. For rare classes, plan the test set by the count of positives, not total rows.",
         topic="ratios", level=3),
     out("""import numpy as np
 from sklearn.datasets import load_breast_cancer
@@ -738,12 +1091,12 @@ print("done")""",
         "A stratified test set must hold at least one row per class. With 3 classes and test_size=2, sklearn raises ValueError (test_size should be >= the number of classes).",
         topic="tts", level=3),
     mcq("You need splits that keep BOTH the class ratio and the region ratio (north/south) balanced. A simple way with train_test_split?",
-        ["Stratify on a combined key such as y.astype(str) + '_' + region",
-         "Pass stratify=[y, region]",
-         "Call train_test_split twice with different stratify columns",
-         "It's impossible"], 0,
-        "stratify takes ONE label per row; make that label carry both facts.",
-        "Concatenating the columns creates joint strata (0_north, 1_south...). Watch out: every combination needs at least 2 rows, so rare combinations may need merging.",
+        ["Stratify on one key that joins class and region",
+         "Stratify on the class, then sort each part by region",
+         "Split twice, stratifying on a different column each time",
+         "Split at random, since large samples need no strata"], 0,
+        "How many distinct strata do two classes and two regions make?",
+        "Joining the columns, e.g. y.astype(str) + '_' + region, creates joint strata (0_north, 1_south...). Splitting twice keeps only one ratio each time. Watch out: every combination needs at least 2 rows, so rare combinations may need merging.",
         diagram="""
  y  region   key
  0  north -> 0_north
@@ -855,29 +1208,29 @@ print(len(shared), len(set(te.tolist())))""",
         "Every user who appears in test also appears in train: a random row split leaks users. Always run this overlap check on your ID columns; with GroupShuffleSplit the first number would be 0.",
         topic="group", level=3),
     mcq("A video-frame classifier gets 99% on a random frame split and 70% on new videos. Why?",
-        ["Neighbouring frames of the same video are near-duplicates, so a random split puts copies of test frames in training; split by video",
-         "Videos have too many frames",
-         "Frames must be shuffled more",
-         "The model needs a bigger image size"], 0,
+        ["Near-copies of the test frames were in the training set",
+         "Frames in the test set were too few to give a fair score",
+         "Frames were not shuffled enough before they were split",
+         "New videos have more frames than the model was built for"], 0,
         "How different is frame 101 from frame 100?",
-        "Hidden groups (video, recording session, device, household) create near-duplicate rows. The group id is whatever unit you will see NEW at deployment: here, the video.",
+        "Neighbouring frames of one video are near-duplicates, so split by video. Hidden groups (video, recording session, device, household) create near-duplicate rows. The group id is whatever unit you will see NEW at deployment: here, the video.",
         analogy="Like testing a cache with the same requests you warmed it with.",
         topic="group", level=4),
     mcq("A churn model will score users who already exist, for the next month. The team insists on a GroupKFold by user. Is that the right split?",
-        ["Not necessarily: deployment is 'known users, future period', so a time-based split (train on past months, test on a later month) matches better",
-         "Yes, user-grouping is always the safest split",
-         "Use a random row split instead",
-         "Use LeaveOneOut"], 0,
+        ["No: a time split fits better, as the users are already known",
+         "No: a random row split fits better, as the users are known",
+         "Yes: keeping users apart is the safest split for any model",
+         "Yes: scoring the next month means scoring users it hasn't met"], 0,
         "Copy the deployment situation, not a rule of thumb.",
-        "Group splits answer 'how well on NEW users?'. If the model will only score existing users going forward, the honest question is 'how well next month?', which is a time split. Sometimes you need both (new users AND future period).",
+        "Group splits answer 'how well on NEW users?'. If the model will only score existing users going forward, the honest question is 'how well next month?': train on past months, test on a later one. Sometimes you need both (new users AND future period).",
         topic="group", level=4),
     mcq("Your dataset has users AND time. The model will score new sign-ups next quarter. Which evaluation best matches?",
-        ["Train on users who signed up before a cutoff date; test on users who signed up after it, using only their data after the cutoff",
-         "GroupKFold by user ignoring time",
-         "TimeSeriesSplit on rows ignoring users",
-         "A random 80/20 row split"], 0,
-        "Two kinds of 'new' at once: new people and a new period.",
-        "A cutoff on sign-up date gives test users that are both unseen and in the future, just like production. Either split alone leaks one dimension.",
+        ["Test on users who signed up after the training cutoff date",
+         "Test on users held out at random, whatever their sign-up date",
+         "Test on the latest rows, whether or not the user is in training",
+         "Test on a random 20% of rows, taken from every user and date"], 0,
+        "What will be new about the rows you score next quarter?",
+        "A cutoff on sign-up date gives test users that are both unseen and in the future, just like production. Holding out users at random ignores time; holding out the latest rows ignores users. Each one alone leaks one dimension.",
         diagram="""
           users who joined before | after cutoff
  past   [======= train ======] |
@@ -899,12 +1252,12 @@ for tr, te in TimeSeriesSplit(n_splits=3, test_size=2).split(list(range(10))):
         "With test_size=2 the three test blocks are the last 6 rows, two at a time, and training is everything before each block (4, 6, 8 rows).",
         topic="time-series", level=3),
     mcq("You forecast sales for 50 stores. The data is one table sorted by store, then date. What goes wrong with TimeSeriesSplit on this table as-is?",
-        ["Its 'future' blocks are just later stores, not later dates; split by a date cutoff applied to all stores instead",
-         "Nothing, TimeSeriesSplit handles multiple series",
-         "It raises an error for more than one store",
-         "It only uses the first store"], 0,
+        ["Its later folds are other stores, not later dates",
+         "Its later folds are later dates, but in fewer stores",
+         "Its folds put the same rows in both train and test",
+         "Its folds raise an error, since the dates repeat"], 0,
         "TimeSeriesSplit cuts by row position. What does row position mean here?",
-        "For many series (panel data), define folds by date: train on all stores before date d, test on all stores in the next window. Otherwise the 'test' contains earlier dates than training.",
+        "TimeSeriesSplit cuts by row position, and here position means store first. For many series (panel data), define folds by date: train on all stores before date d, test on all stores in the next window. Otherwise the 'test' contains earlier dates than training.",
         diagram="""
  rows: store1 Jan..Dec | store2 Jan..Dec | store3 Jan..Dec
  TSS:  [ train ...................... ][ test = store3 ]
@@ -912,32 +1265,32 @@ for tr, te in TimeSeriesSplit(n_splits=3, test_size=2).split(list(range(10))):
 """,
         topic="time-series", level=4),
     mcq("A forecasting pipeline standardises each feature with the mean and std of the whole series, then runs walk-forward validation. What is the leak?",
-        ["Early training windows are scaled with statistics that include future values; fit the scaler inside each window",
-         "There is none; scaling is harmless",
-         "Walk-forward forbids scaling",
-         "The std should use ddof=1"], 0,
+        ["Early windows are scaled with statistics from the future",
+         "Late windows are scaled with statistics from the past",
+         "Every window is scaled with statistics of its own rows",
+         "Every feature is scaled with statistics of the target"], 0,
         "When was the full-series mean known?",
         "A mean computed over all time carries information about the future level and trend. Put the scaler in a Pipeline so each walk-forward step fits it on past data only.",
         topic="time-series", level=3),
     mcq("You evaluate a model that forecasts 7 days ahead. Features are computed up to day t. Which test setup is honest?",
-        ["For each origin t, use features as of t and score the prediction for day t+7, leaving a 7-day gap between the last label used in training and the origin",
-         "Score the prediction for day t+1 because it's easier",
-         "Use features up to day t+7",
-         "Shuffle days and use 5-fold CV"], 0,
+        ["Use features up to day t and score the forecast for day t+7",
+         "Use features up to day t and score the forecast for day t+1",
+         "Use features up to day t+7 and score the forecast for day t+7",
+         "Use features from shuffled days and score them with 5-fold CV"], 0,
         "Copy what you will know on the day you make the forecast.",
-        "The horizon defines both the target and the gap. Training labels that end inside the test horizon leak future information; testing on t+1 overstates a t+7 model.",
+        "The horizon defines both the target and the gap: also leave 7 days between the last training origin and the test origin, because training labels that end inside the test horizon leak future information. Testing on t+1 overstates a t+7 model.",
         diagram="""
  [ train: labels end by t ] t ----- 7 days -----> t+7
                             ^ features as of t    ^ score
 """,
         topic="time-series", level=4),
     mcq("Your new demand model's backtest MAE is 120 units. Before celebrating, what should you compare it with?",
-        ["A naive baseline, such as 'same as last week' (seasonal naive), on the same backtest windows",
-         "Its training MAE",
-         "A model trained on shuffled folds",
-         "Nothing; 120 is a good number"], 0,
+        ["A naive forecast, such as 'same as last week'",
+         "Its own error on the days it was trained on",
+         "The same model scored with shuffled folds",
+         "The average sales per day in units, over all years"], 0,
         "Is 120 good? Compared with what?",
-        "Many forecasting models barely beat 'repeat last week'. A naive baseline on identical windows tells you whether the model adds value at all.",
+        "Many forecasting models barely beat 'repeat last week' (the seasonal naive forecast). A naive baseline on the same backtest windows tells you whether the model adds value at all.",
         analogy="Like benchmarking a new cache against no cache: a speed-up means nothing without the baseline.",
         topic="time-series", level=3),
 
@@ -987,20 +1340,20 @@ print("ok")""",
        "Nested CV produces an honest performance ESTIMATE of the tuning procedure. To deploy, run the inner search (e.g. GridSearchCV) once on all the data and ship its best_estimator_.",
        topic="nested-cv", level=3),
     mcq("After GridSearchCV(refit=True).fit(X_train, y_train), what does gs.score(X_test, y_test) use?",
-        ["best_estimator_: the best setting refit on all of X_train",
-         "The model from the best CV fold only",
-         "An average of all candidate models",
-         "The last setting in the grid"], 0,
-        "refit=True does one more fit at the end.",
-        "With refit=True the winning parameters are retrained on the whole training set, and predict/score delegate to that best_estimator_. That's the model you evaluate once on test.",
+        ["The best setting, refitted on all of X_train",
+         "The best setting, as fitted on its best CV fold",
+         "The average of the best setting's 5 fold models",
+         "The best setting, refitted on X_train and X_test"], 0,
+        "What does the refit argument add after the search?",
+        "With refit=True the winning parameters are retrained on the whole training set, and predict/score delegate to that best_estimator_. The models fitted on the CV folds are not kept. That's the model you evaluate once on test.",
         topic="nested-cv", level=3),
     mcq("You tune 3 hyperparameters with 5-fold CV on 5,000 rows, then score once on a held-out test set of 2,000 rows. Is nested CV still necessary?",
-        ["Usually not: the untouched test set already gives an unbiased estimate; nested CV matters most when data is too small to spare a test set",
-         "Yes, always use nested CV",
-         "Yes, the test score is biased by the tuning",
-         "No, and the test set isn't needed either"], 0,
+        ["Usually not: the untouched test set is already unbiased",
+         "Usually not: tuning 3 settings can't bias a CV score",
+         "Yes: tuning on the training rows biases the test score",
+         "Yes: a single test score can't be trusted at any size"], 0,
         "What problem does nested CV solve?",
-        "Nested CV replaces the held-out test set when you can't afford one. With enough data, tune with CV on train and confirm once on test: simpler and cheaper.",
+        "Nested CV replaces the held-out test set when the data is too small to spare one. With enough data, tune with CV on train and confirm once on test: simpler and cheaper. The best CV score itself is still a little optimistic, which is why you report the test score.",
         topic="nested-cv", level=3),
 
     # ------------------------------------------------------------------ leakage
@@ -1017,20 +1370,20 @@ print(round(cross_val_score(DecisionTreeClassifier(random_state=0), X, y, cv=cv)
         analogy='Like a test suite where all the failing cases sit at the bottom of the file: the line number alone predicts pass or fail.',
         topic="leakage", level=3),
     mcq("A model predicts a support ticket's priority at creation time. The top feature is 'time_to_resolution'. What is the verdict?",
-        ["Target leakage: resolution time is only known after the ticket is closed, long after the prediction is needed",
-         "A great feature: keep it",
-         "It just needs log-scaling",
-         "It is a group-split problem"], 0,
+        ["Target leakage: the value is known only after closing",
+         "Good feature: the value is strongly linked to priority",
+         "Scaling problem: the value has a long tail, so take logs",
+         "Group leakage: the value repeats for the same customer"], 0,
         "At the moment the ticket is created, what is its time to resolution?",
         "Check every feature's timestamp against the prediction moment. Anything produced later (resolution time, final status, agent notes) must go.",
         topic="leakage", level=2),
     mcq("A pneumonia model trained on X-rays from two hospitals scores 0.95 AUC, but on a third hospital 0.70. Investigation shows sick patients mostly came from hospital A, whose scanner prints a text marker in the corner. What happened?",
-        ["Shortcut learning: the model learned the hospital marker (a proxy for the label) instead of the disease",
-         "The third hospital has wrong labels",
-         "The model needs more epochs",
-         "AUC is the wrong metric"], 0,
+        ["Shortcut learning: it used the marker, not the disease",
+         "Underfitting: it needed more epochs on both hospitals",
+         "Label noise: the third hospital's diagnoses were wrong",
+         "Class imbalance: hospital A had too many sick patients"], 0,
         "What is the easiest pixel pattern that separates sick from healthy in that training set?",
-        "When collection source correlates with the label, any source artefact becomes a leaky feature. Test with leave-one-site-out splits and inspect what the model looks at.",
+        "The marker is a proxy for the label, because most sick patients came from hospital A. When collection source correlates with the label, any source artefact becomes a leaky feature. Test with leave-one-site-out splits and inspect what the model looks at.",
         diagram="""
  hospital A: 90% sick  [marker 'A' in the corner]
  hospital B: 10% sick  [no marker]
@@ -1038,20 +1391,20 @@ print(round(cross_val_score(DecisionTreeClassifier(random_state=0), X, y, cv=cv)
 """,
         topic="leakage", level=4),
     mcq("A colleague uses the test set for early stopping ('just to pick the epoch') and then reports test accuracy. What is the problem?",
-        ["The test set chose a hyperparameter (the epoch), so its score is optimistic; use a validation split for stopping",
-         "Early stopping always overfits",
-         "There's none: the epoch isn't a weight",
-         "Test sets can't measure accuracy"], 0,
-        "Any choice made by looking at a set uses that set.",
-        "Choosing the best epoch by test loss picks the luckiest point on the test curve. It looks harmless because no weights were trained on test, but the decision was.",
+        ["The score is optimistic, as the test set picked the epoch",
+         "The score is pessimistic, as training was stopped too early",
+         "The score is fair, as no weights were trained on test rows",
+         "The score is noisy, as the test set was read once per epoch"], 0,
+        "Did the test set influence anything about the final model?",
+        "Choosing the best epoch by test loss picks the luckiest point on the test curve. It looks harmless because no weights were trained on test, but the decision was. Use a validation split for stopping.",
         topic="leakage", level=3),
     mcq("A fraud model uses the feature 'was the previous transaction on this card fraud?'. Offline it's the top feature. In production, fraud labels arrive 30-60 days later via chargebacks. What is the problem?",
-        ["Label latency: at prediction time the previous transaction's label usually isn't known yet, so the feature is filled with information production won't have",
-         "Nothing, the previous transaction happened in the past",
-         "The feature needs one-hot encoding",
-         "It should be computed over the whole card history"], 0,
-        "The event is in the past. Is its LABEL already known?",
-        "'As of' rules apply to labels too: a past event's outcome counts only once it is recorded. Build features from labels available by the prediction time (e.g. chargebacks received so far), or offline scores will be far too optimistic.",
+        ["The previous transaction's label is often not known yet",
+         "The previous transaction happened too long ago to matter",
+         "The previous transaction's label is a category, not a number",
+         "The previous transaction may be on a card that is now closed"], 0,
+        "What does production know about that transaction a few minutes later?",
+        "This is label latency: offline, the feature is filled with labels that production won't have for 30-60 days. A past event's outcome counts only once it is recorded. Build features from labels available by the prediction time (e.g. chargebacks received so far), or offline scores will be far too optimistic.",
         diagram="""
  txn 1 (fraud) --- txn 2 (predict now) --- chargeback for txn 1
      day 0             day 3                    day 45
@@ -1059,10 +1412,10 @@ print(round(cross_val_score(DecisionTreeClassifier(random_state=0), X, y, cv=cv)
 """,
         topic="leakage", level=4),
     mcq("You build a churn dataset by joining today's 'customer_tier' table (updated whenever a customer upgrades or cancels) to labels from last year. What leaks?",
-        ["Tier changes caused by last year's churn or upgrades are now in the features; you need the tier as of each label's date",
-         "Nothing, tier is a stable attribute",
-         "Only the customer ID",
-         "The join adds duplicates, nothing else"], 0,
+        ["Tier changes that happened after the label's date",
+         "Tier changes that happened before the label's date",
+         "Customer IDs, which reveal who cancelled last year",
+         "Labels of customers who joined after last year ended"], 0,
         "When was today's tier value written?",
         "Mutable tables overwrite history. Joining their current values onto past events smuggles outcomes into features. Use snapshot/history tables or a feature store with point-in-time joins.",
         diagram="""
@@ -1111,69 +1464,69 @@ print(pipe.named_steps["standardscaler"].mean_[0])""",
         "The pipeline's scaler learned its mean from exactly the rows passed to fit (1, 2, 3). Inspecting fitted steps like this is a quick way to prove no test data reached preprocessing.",
         topic="pipelines", level=2),
     mcq("You need random oversampling of the minority class inside cross-validation. Why can't you simply put it as a step in a standard sklearn Pipeline?",
-        ["sklearn Pipeline steps can only transform X, not change the number of rows or y; use imblearn's Pipeline, which resamples only during fit",
-         "sklearn forbids oversampling",
-         "Oversampling must happen before the pipeline",
-         "Pipelines don't support classifiers"], 0,
-        "Oversampling adds rows AND labels.",
-        "imblearn.pipeline.Pipeline applies samplers only in fit (on each training fold) and skips them in predict, so validation folds keep their real distribution. Oversampling outside the pipeline leaks copies across folds.",
+        ["Its transform steps can't change the number of rows or y",
+         "Its transform steps can't run inside cross-validation folds",
+         "Its transform steps can't be fitted on the training folds",
+         "Its transform steps can't handle more than two classes in y"], 0,
+        "What does an oversampler return, compared with a scaler?",
+        "Oversampling adds rows and labels, but a sklearn transformer returns only a new X of the same length. imblearn.pipeline.Pipeline applies samplers only in fit (on each training fold) and skips them in predict, so validation folds keep their real distribution. Oversampling outside the pipeline leaks copies across folds.",
         diagram="""
  fit:     X_train -> sampler (adds rows) -> model.fit
  predict: X_val   -> sampler skipped     -> model.predict
 """,
         topic="pipelines", level=4),
     mcq("Why is it fine to fit a TfidfVectorizer inside a Pipeline but questionable to fit it once on train + test documents before splitting?",
-        ["Fitting on all documents puts test-set vocabulary and IDF counts into the features; inside a pipeline it only learns from training folds",
-         "TfidfVectorizer can't be used in pipelines",
-         "IDF is identical regardless of which documents are used",
-         "It's questionable in both cases"], 0,
-        "IDF = how rare a word is across the documents it was fit on.",
-        "It's an unsupervised leak (no labels), usually small, but test-only words get columns and IDF weights shaped by the test set. Pipelines remove the question entirely.",
+        ["Fitted on all documents, its vocabulary and IDF use test text",
+         "Fitted on all documents, its features use the test labels",
+         "Fitted on training folds, its vocabulary is the same anyway",
+         "Fitted on training folds, its IDF weights are more precise"], 0,
+        "What does a vectorizer learn when you call fit?",
+        "It's an unsupervised leak (no labels), usually small, but test-only words get columns and IDF weights shaped by the test set. Inside a pipeline the vectorizer learns from the training folds only, which removes the question entirely.",
         topic="pipelines", level=3),
 
     # ------------------------------------------------------------------ test-reuse
     mcq("Your team must report test accuracy to leadership every sprint. What practice keeps that number honest over months?",
-        ["Log every test-set evaluation, limit how often it's used, and periodically refresh the test set with new labelled data",
-         "Evaluate on test after every commit",
-         "Use the test set as extra training data each sprint",
-         "Report validation accuracy instead and call it test"], 0,
+        ["Log and limit each use, and add fresh labelled data at times",
+         "Evaluate after each commit, and report the average of the runs",
+         "Move the test rows into training, and reuse them next sprint",
+         "Report validation accuracy, and keep the test set for tuning"], 0,
         "Each look at the test set spends a little of its credibility.",
         "Treat the test set as a budget. A log of evaluations shows how much has been 'spent'; fresh data restores an unseen set. Keep the old set too for regression checks.",
         analogy="Like a production canary you only consult at release time; if you route every experiment through it, it no longer tells you anything new.",
         topic="test-reuse", level=3),
-    mcq("A model's offline test score has been stable for a year, but production complaints are rising. Your test set was frozen in 2025. What is the likely gap?",
-        ["The frozen test set no longer looks like current traffic; refresh it from recent production data",
-         "The model weights decayed",
-         "Test sets must be frozen forever",
-         "The complaints are noise"], 0,
-        "A test set is a snapshot of the world at one time.",
+    mcq("A model's offline test score has been stable for a year, but production complaints are rising. Your test set was frozen two years ago. What is the likely gap?",
+        ["The frozen test set no longer looks like current traffic",
+         "The frozen test set has been scored too often to be stable",
+         "The model's weights have slowly decayed since they were saved",
+         "The model has overfitted to the production data it now sees"], 0,
+        "What has changed in those two years, and what hasn't?",
         "A static test set measures yesterday's distribution. Sample new labelled examples from recent traffic for a current test set, and keep the old one to catch regressions.",
         topic="test-reuse", level=3),
     mcq("Adversarial validation shows test rows differ from training rows mainly in 'account_age'. You can't get more test-like data. One way to make validation more test-like?",
-        ["Use the adversarial classifier's p(test) to pick or weight the training rows that look most like test as the validation set",
-         "Drop the test set",
-         "Shuffle account_age",
-         "Use a larger random validation split"], 0,
-        "The adversarial model already scores how 'test-like' each training row is.",
-        "Selecting (or importance-weighting) the most test-like training rows for validation makes your tuning target resemble the real target. Also consider dropping or fixing the drifting feature if it isn't causal.",
+        ["Validate on the training rows that look most like test",
+         "Validate on the training rows that look least like test",
+         "Validate on a larger random sample of the training rows",
+         "Validate on training rows with their account_age shuffled"], 0,
+        "What else can you do with the classifier's output for each row?",
+        "The adversarial classifier's p(test) says how test-like each training row is. Selecting (or importance-weighting) the highest-scoring rows for validation makes your tuning target resemble the real target. Also consider dropping or fixing the drifting feature if it isn't causal.",
         topic="test-reuse", level=4),
     mcq("Two teams evaluate on the same public benchmark. Team A picked its architecture after 200 runs scored on the benchmark's test split; team B tuned on a separate dev split and ran the test once. Both report 85%. Whose number do you trust more, and why?",
-        ["Team B: team A's 85% includes selection on the test set (adaptive overfitting), so it is optimistic",
-         "Team A, because they ran more experiments",
-         "Both equally, the number is the same",
-         "Neither, benchmarks are meaningless"], 0,
+        ["Team B: its test score took no part in choosing the model",
+         "Team A: its test score was confirmed by many more runs",
+         "Both equally: the same score on the same set means the same",
+         "Neither: a score on a public test set can't be compared"], 0,
         "Same number, different amount of peeking.",
-        "A score's trustworthiness depends on how it was produced. 200 test-set looks turn the test into a validation set. Ask 'how many times was this set used to make decisions?'",
+        "Team A's 85% includes selection on the test set (adaptive overfitting), so it is optimistic: 200 looks turn the test into a validation set. A score's trustworthiness depends on how it was produced. Ask 'how many times was this set used to make decisions?'",
         topic="test-reuse", level=4),
 
     # ------------------------------------------------------------------ llm-evals
     mcq("You are building an eval set for a production LLM support bot. Which source and split is most honest?",
-        ["Sample real user queries from logs, label the answers, and keep the most recent period as the test set",
-         "Have the team write 20 questions they think are typical",
-         "Use the few-shot examples from the prompt",
-         "Use a public benchmark only"], 0,
+        ["Real user queries from the logs, with the latest weeks as test",
+         "Typical questions written by the team, with a random test part",
+         "The few-shot examples in the prompt, with new wording as test",
+         "A public question benchmark, with its own test part as test"], 0,
         "Your eval should look like the traffic the bot will see next.",
-        "Real queries capture phrasing, typos and topics the team wouldn't invent. A time-based holdout (latest weeks) checks the bot on what's coming, not what it was tuned on.",
+        "Real queries, labelled by hand, capture phrasing, typos and topics the team wouldn't invent. A time-based holdout (latest weeks) checks the bot on what's coming, not what it was tuned on.",
         topic="llm-evals", level=2),
     out("""def ngrams(text, n=3):
     w = text.lower().split()
@@ -1187,29 +1540,29 @@ print(len(t & ngrams(train)), len(t))""",
         "Test has 5 trigrams; 4 (what is the / is the capital / the capital city / capital city of) also appear in the train text. Overlap checks flag such items, but a paraphrase ('which city is France's capital') would score 0.",
         topic="llm-evals", level=3),
     mcq("Your prompt eval set has 50 items; prompt v2 scores 82% vs v1's 78%. Is v2 clearly better?",
-        ["No: with 50 items the standard error is about 5.5 points, so a 4-point gap is within noise; use a bigger set or paired comparison on the same items",
-         "Yes, 4 points is a big gain",
-         "Yes, because LLM outputs are deterministic",
-         "No, prompts can't be compared"], 0,
+        ["No: 4 points is within the noise of 50 items",
+         "No: scores of two prompts can't be compared",
+         "Yes: 4 points is more than one standard error",
+         "Yes: LLM outputs don't vary between two runs"], 0,
         "sqrt(0.8 x 0.2 / 50) = ?",
-        "Small eval sets are noisy, just like small test sets in classic ML. Compare versions on the same items and look at which items flipped (a paired view), and grow the set for decisions that matter.",
+        "With 50 items the standard error is sqrt(0.8 x 0.2 / 50), about 5.7 points, so a 4-point gap (2 items) proves little. Compare versions on the same items and look at which items flipped (a paired view), and grow the set for decisions that matter.",
         topic="llm-evals", level=3),
     mcq("You fine-tune a model on 30,000 Q&A pairs generated by a teacher LLM, which you prompted with examples from your eval set to 'match the style'. What is wrong?",
-        ["The teacher may paraphrase eval items into training data, contaminating the eval through the back door",
-         "Teacher models can't write Q&A",
-         "Style matching never helps",
-         "Nothing, since no eval item was copied verbatim"], 0,
+        ["Paraphrased eval items may end up in the training data",
+         "Generated pairs are too similar to teach anything useful",
+         "Copied style makes the answers wrong on new questions",
+         "Teacher errors may end up in the eval set as wrong labels"], 0,
         "Where did the teacher's inspiration come from?",
-        "Anything derived from the eval set (paraphrases, style seeds, generated variants) leaks it. Seed generators with dev or training data only, and run near-duplicate checks against the eval set.",
+        "This contaminates the eval through the back door, even if no item was copied word for word. Anything derived from the eval set (paraphrases, style seeds, generated variants) leaks it. Seed generators with dev or training data only, and run near-duplicate checks against the eval set.",
         analogy='Like a candidate coached by someone who has seen the interview questions: nothing is copied word for word, but the questions are no longer unseen.',
         topic="llm-evals", level=4),
     mcq("Why do some LLM benchmarks only use questions created after a model's training cutoff date?",
-        ["Questions published after the cutoff can't have been in pre-training data, so the score can't be memorisation",
-         "Newer questions are easier",
-         "Old questions have wrong answers",
-         "Cutoff dates make evaluation faster"], 0,
+        ["So the questions can't have been in its training data",
+         "So the questions match the topics that users ask now",
+         "So the questions are harder than those in its training data",
+         "So the questions can be graded without any answer labels"], 0,
         "It's a time-based split applied to the whole internet.",
-        "A dated, rolling benchmark is the LLM version of 'train on the past, test on the future'. It defeats contamination without needing to inspect secret training data.",
+        "A score on questions published after the cutoff can't be memorisation of them. A dated, rolling benchmark is the LLM version of 'train on the past, test on the future'. It defeats contamination without needing to inspect secret training data.",
         diagram="""
  internet text ------------------| cutoff |------------->
  pre-training data  [===========]
@@ -1217,12 +1570,12 @@ print(len(t & ngrams(train)), len(t))""",
 """,
         topic="llm-evals", level=4),
     mcq("You build a RAG eval by generating questions from document chunks, then use the same questions to pick chunk size and prompt. What should the final report use?",
-        ["A separate set of questions (ideally real user queries) not used for any tuning",
-         "The same generated questions; they were never trained on",
-         "Only the retrieval recall on the tuning set",
-         "No eval: RAG doesn't overfit"], 0,
+        ["A separate question set that was not used for tuning",
+         "The same question set, as no model was trained on it",
+         "The same question set, but with the chunks shuffled",
+         "A subset of the questions where retrieval worked well"], 0,
         "Chunk size and prompt are hyperparameters.",
-        "Every design choice tuned against a question set fits that set. Keep a dev set for chunking/prompt/retriever tuning and a held-out test set for the final number.",
+        "Every design choice tuned against a question set fits that set, even if no weights were trained. Keep a dev set for chunking/prompt/retriever tuning and a held-out test set, ideally real user queries, for the final number.",
         topic="llm-evals", level=4),
 
     # ------------------------------------------------------------------ compare
@@ -1238,11 +1591,11 @@ print(cross_val_score(DummyClassifier(), X, y, cv=5).mean())""",
         analogy="Like comparing a new endpoint's latency with a stub that just returns 200: the floor every real implementation must beat.",
         topic="compare", level=2),
     mcq("You compare model A and model B with 5-fold CV. Why should both use the exact same folds (same splitter with a fixed random_state)?",
-        ["So differences come from the models, not from one model getting easier folds; it also allows a paired, fold-by-fold comparison",
-         "sklearn requires it",
-         "It makes training faster",
-         "So the models can share weights"], 0,
-        "If A's folds were easier, what would you be measuring?",
+        ["So a gap comes from the models, not from easier folds",
+         "So the folds of A and B add up to 10 independent scores",
+         "So both models end up with the same mean score by design",
+         "So the second model can reuse what the first one learned"], 0,
+        "How much can one model's score vary from fold to fold?",
         "Fold-to-fold variation is often bigger than the difference between models. Same folds turn the comparison into paired differences, which cancels out fold difficulty.",
         analogy="Like A/B testing two builds on the same benchmark machine and input set, not on different machines.",
         topic="compare", level=2),
@@ -1269,19 +1622,19 @@ print(cv.get_n_splits())""",
         "5 folds x 3 repeats = 15 fits. Repeating with different shuffles averages out the luck of one particular fold assignment, giving a steadier estimate.",
         topic="compare", level=2),
     mcq("You run 10-fold CV, get the mean and std of fold scores, and compute a t-test assuming the 10 scores are independent. Why is that test overconfident?",
-        ["The 10 training sets overlap by about 89%, so fold scores are correlated; corrected tests (e.g. Nadeau-Bengio) inflate the variance to account for it",
-         "10 folds is too few for any test",
-         "The t-test requires accuracy above 0.5",
-         "Fold scores are perfectly independent, so it's fine"], 0,
+        ["The training sets overlap, so the scores are correlated",
+         "The test folds overlap, so the scores are correlated",
+         "The scores are averages, so they have no variance left",
+         "The scores are below 1, so a t-test can't be used on them"], 0,
         "How different are the training sets of fold 1 and fold 2?",
-        "Fold scores share most of their training data, so they move together and the naive standard error is too small. Use a corrected resampled t-test, or McNemar's test on a single held-out set.",
+        "Any two of the 10 training sets share about 89% of their rows (8 of 9 parts), so fold scores move together and the naive standard error is too small. The test folds don't overlap. Use a corrected resampled t-test (Nadeau-Bengio), or McNemar's test on a single held-out set.",
         topic="compare", level=4),
     mcq("You have one fixed test set and two classifiers. Which test compares them using the items where they disagree?",
-        ["McNemar's test: it looks at the counts of items only A got right vs only B got right",
-         "A two-sample t-test on their accuracies",
-         "The KS test on their predicted labels",
-         "Chi-squared on the class balance"], 0,
-        "Items both get right (or both get wrong) tell you nothing about which is better.",
+        ["McNemar's test on the items that only one model got right",
+         "A two-sample t-test on the accuracies of the two models",
+         "A Kolmogorov-Smirnov test on the scores of the two models",
+         "A chi-squared test on the class balance of the test set"], 0,
+        "Both models are scored on the same rows, so the results come in pairs.",
         "McNemar's test uses the paired 2x2 table of correct/incorrect. If only-A-right = 30 and only-B-right = 12, that imbalance is evidence A is better on this data.",
         diagram="""
              B right   B wrong
@@ -1291,12 +1644,12 @@ print(cv.get_n_splits())""",
 """,
         topic="compare", level=4),
     mcq("Model A beats model B by 0.4 points of CV accuracy, but A takes 10x longer to train, 5x longer to serve and its fold scores swing by +/- 2 points. What is the sensible engineering call?",
-        ["Prefer B unless the 0.4 points matter for the business: the gain is inside the noise and A costs far more to run",
-         "Always ship the model with the higher mean",
-         "Ship both and average them",
-         "Retune A until it wins by more"], 0,
-        "Is the gap bigger than the noise? And what does it cost?",
-        "Model selection is a trade-off: a difference smaller than the CV spread isn't evidence of improvement, and latency, cost and maintainability count too. Interviewers like candidates who say this out loud.",
+        ["Ship B: the gain is within the noise and A costs far more",
+         "Ship A: the higher mean is the best evidence there is",
+         "Ship both: averaging them removes the noise in the scores",
+         "Ship neither: retune A until it wins by a larger margin"], 0,
+        "What would you gain, and what would you pay for it?",
+        "Model selection is a trade-off: a difference smaller than the CV spread isn't evidence of improvement, and latency, cost and maintainability count too. If 0.4 points were worth a lot to the business, you would first measure the gap more precisely.",
         topic="compare", level=4),
     tf("Repeated k-fold CV (several shuffles) fixes the problem of having too little data.", False,
        "Repeats reshuffle the same rows. Do they add information?",
@@ -1304,11 +1657,11 @@ print(cv.get_n_splits())""",
        analogy='Like rerunning the same 20 integration tests in random order: you learn about flakiness, not about code paths no test covers.',
        topic="compare", level=4),
     mcq("A Kaggle-style leaderboard shows your model 0.3 points above the next one on a 1,000-row test set. What is the most accurate statement?",
-        ["The gap is likely within noise; rankings this close can easily swap on a new sample",
-         "Your model is definitely better",
-         "The other model is overfitting",
-         "Leaderboards have no noise"], 0,
-        "SE at ~90% accuracy on 1,000 rows is about 1 point.",
+        ["The gap is within noise; a new sample could swap the two",
+         "The gap is real; both models were scored on the same rows",
+         "The gap is real; 1,000 rows make the noise close to zero",
+         "The gap is a sign that the model below has overfitted"], 0,
+        "What is the standard error at about 90% accuracy on 1,000 rows?",
         "With a standard error near 1 point, a 0.3-point lead is noise. Private leaderboards 'shake up' for exactly this reason, plus public-set overfitting.",
         topic="compare", level=3),
     fill("The sklearn baseline estimator that ignores the features and predicts the majority class (or the mean) is called ________.",

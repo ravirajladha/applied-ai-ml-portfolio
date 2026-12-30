@@ -1,4 +1,4 @@
-from helpers import mcq, tf, out, fill
+from helpers import mcq, tf, out, fill, lesson
 
 SUBJECT = "dl-neuron"
 
@@ -17,24 +17,322 @@ TOPICS = [
     ("gated-acts", "Modern activations: SiLU, softplus, ELU, GLU/SwiGLU"),
 ]
 
+LESSONS = {
+    "neuron": lesson(
+        "Every neural network, small or huge, is built from one tiny unit: the neuron. "
+        "Once you can compute one neuron by hand, the rest is the same step repeated.",
+        ["A neuron multiplies each input by its own weight, adds the results, adds a bias, and passes "
+         "the total through an activation function: `y = f(w . x + b)`.",
+         "A weight says how much one input matters: a large weight pushes the output a lot, a weight "
+         "near 0 nearly ignores that input, and a negative weight pushes the other way.",
+         "The bias is a constant that is added, not multiplied, so it shifts the total up or down "
+         "even when every input is 0.",
+         "The sum `w1*x1 + ... + wn*xn` is the dot product of the weight vector and the input vector, "
+         "which is why networks are mostly matrix maths.",
+         "A perceptron is a neuron with a step activation (1 if the total is above a threshold, else "
+         "0); it can only split classes with a straight line."],
+        example="""
+x = [1.0, 3.0]            # two inputs
+w = [2.0, -1.0]           # one weight per input
+b = 0.5                   # bias
+z = x[0]*w[0] + x[1]*w[1] + b
+print(z)                  # -0.5
+print(1 if z > 0 else 0)  # 0  (step activation)
+""",
+        trap="One perceptron cannot learn XOR (1 when exactly one of two inputs is 1). No single "
+             "straight line separates those points, so a hidden layer is needed."),
+    "activations": lesson(
+        "An activation function decides what a neuron sends on after its weighted sum. Knowing the "
+        "shape and range of the common ones tells you which to put where.",
+        ["Sigmoid squeezes any number into (0, 1) and gives 0.5 at input 0, so it suits a yes/no "
+         "probability at the output.",
+         "Tanh squeezes into (-1, 1) and gives 0 at input 0, so its outputs are centred on zero.",
+         "ReLU is `max(0, x)`: negatives become 0 and positives pass unchanged. It is cheap and is the "
+         "usual choice for hidden layers in MLPs and CNNs.",
+         "Leaky ReLU keeps a small slope for negatives (for example `0.1 * x`) instead of a flat 0.",
+         "GELU is a smooth curve close to ReLU that dips slightly below 0 for small negative inputs; "
+         "it is the usual choice inside transformer blocks such as BERT and GPT."],
+        example="""
+import torch
+import torch.nn.functional as F
+x = torch.tensor([-2.0, 0.0, 2.0])
+r = lambda t: [round(v, 3) for v in t.tolist()]
+print(r(torch.sigmoid(x)))    # [0.119, 0.5, 0.881]
+print(r(torch.tanh(x)))       # [-0.964, 0.0, 0.964]
+print(r(torch.relu(x)))       # [0.0, 0.0, 2.0]
+print(r(F.leaky_relu(x, 0.1)))  # [-0.2, 0.0, 2.0]
+""",
+        trap="Sigmoid is not centred on zero. Its outputs are always positive and sit around 0.5; "
+             "tanh is the zero-centred one."),
+    "softmax": lesson(
+        "A classifier ends with one raw score per class. Softmax turns those scores into "
+        "probabilities you can read and compare.",
+        ["The raw scores a model gives before softmax or sigmoid are called logits; they can be any "
+         "real number, including negative.",
+         "Softmax raises e to each score and divides by the total, so every output is positive and "
+         "all outputs add up to 1.",
+         "Softmax keeps the order of the scores: the class with the biggest logit gets the biggest "
+         "probability, so `argmax` is the same before and after.",
+         "Adding the same constant to every logit does not change the softmax; only the gaps between "
+         "scores matter.",
+         "For a batch of shape (batch, classes), apply it over the class axis, `dim=1` or `dim=-1`, "
+         "so each row sums to 1."],
+        example="""
+import torch
+z = torch.tensor([2.0, 0.0, 0.0])     # logits
+p = torch.softmax(z, dim=0)
+print([round(v, 3) for v in p.tolist()])
+# [0.787, 0.107, 0.107]
+print(round(p.sum().item(), 4))       # 1.0
+p2 = torch.softmax(z + 10, dim=0)     # shift all scores
+print(torch.allclose(p, p2))          # True
+""",
+        trap="Softmax outputs are not independent: they compete and must sum to 1. If one photo can "
+             "carry several tags at once, use one sigmoid per tag instead."),
+    "nonlinearity": lesson(
+        "Activations are what make depth worth having. Without them, a 100-layer network is no "
+        "more powerful than a single layer.",
+        ["A linear layer only multiplies and adds: `W x + b`. Feeding one into another gives "
+         "`W2 (W1 x + b1) + b2`, which is again of the form `W x + b`.",
+         "So any stack of linear layers with nothing between them equals one linear layer, and it can "
+         "only draw straight decision boundaries.",
+         "A non-linear activation between layers, such as ReLU, breaks this collapse and lets the "
+         "network bend its boundary to fit curved patterns.",
+         "The universal approximation theorem says one hidden layer with enough units can "
+         "approximate any continuous function on a bounded region.",
+         "That theorem only says such weights exist; it does not say how many units are needed or "
+         "that training will find them."],
+        example="""
+f = lambda x: 2 * x + 1      # "layer 1"
+g = lambda x: 3 * x - 4      # "layer 2"
+# g(f(x)) = 3*(2x + 1) - 4 = 6x - 1, still a line
+print(g(f(5)), 6 * 5 - 1)    # 29 29
+relu = lambda x: max(0, x)
+h = lambda x: g(relu(f(x)))  # now there is a bend
+print(h(-2), h(-1), h(0), h(1))  # -4 -4 -1 5
+""",
+        trap="Adding more `nn.Linear` layers without activations does not make a stronger model. "
+             "The whole stack is still one linear function."),
+    "act-gradients": lesson(
+        "A network learns from gradients that flow backwards through every activation. If an "
+        "activation passes back almost nothing, the layers before it stop learning.",
+        ["The gradient of an activation is the slope of its curve at the current input; a flat part "
+         "of the curve means a slope near 0.",
+         "Sigmoid is nearly flat for large positive or negative inputs (it saturates), so its gradient "
+         "there is tiny. Its largest slope is only 0.25, at input 0.",
+         "Backprop multiplies these slopes layer by layer, so many small numbers multiply to "
+         "almost nothing in the early layers: the vanishing gradient problem.",
+         "ReLU has slope 1 for positive inputs, which avoids this, but slope 0 for negative inputs.",
+         "A ReLU unit whose input is negative for every example outputs 0 and gets zero gradient, so "
+         "it cannot recover: a dead ReLU. Leaky ReLU and GELU keep a non-zero slope there."],
+        example="""
+import torch
+x = torch.tensor([0.0, 4.0, -4.0], requires_grad=True)
+torch.sigmoid(x).sum().backward()
+print([round(g, 3) for g in x.grad.tolist()])
+# [0.25, 0.018, 0.018]   flat tails, tiny slope
+print(0.25 ** 10)   # 9.5367431640625e-07 (10 layers)
+x = torch.tensor([-3.0, 2.0], requires_grad=True)
+torch.relu(x).sum().backward()
+print(x.grad.tolist())   # [0.0, 1.0]
+""",
+        trap="A ReLU unit that outputs 0 for some inputs is working normally. It is dead only if it "
+             "outputs 0 for every example, because then no gradient ever reaches its weights."),
+    "layers-mlp": lesson(
+        "Neurons are used in groups called layers. Reading the shapes that go in and come out of "
+        "`nn.Linear` is the skill that fixes most beginner errors.",
+        ["A layer is many neurons side by side that all read the same inputs; `nn.Linear(6, 2)` holds "
+         "2 neurons that each read 6 inputs.",
+         "It is called fully connected because every input feeds every neuron in the layer.",
+         "An MLP (multi-layer perceptron) is a stack of such layers with a non-linear activation "
+         "between them; the layers between input and output are called hidden layers.",
+         "`nn.Linear(in, out)` changes only the last dimension: a batch of shape (5, 6) comes out as "
+         "(5, 2), and a single vector of shape (6,) comes out as (2,).",
+         "In a stack, each layer's `in` must equal the previous layer's `out`; the final shape is "
+         "(batch, last `out`)."],
+        example="""
+import torch
+import torch.nn as nn
+layer = nn.Linear(6, 2)     # 6 inputs -> 2 neurons
+x = torch.zeros(5, 6)       # batch of 5 examples
+print(tuple(layer(x).shape))       # (5, 2)
+print(tuple(layer.weight.shape))   # (2, 6)
+print(tuple(layer.bias.shape))     # (2,)
+""",
+        trap="`nn.Linear(in, out).weight` has shape (out, in), not (in, out): one row of weights per "
+             "neuron. The layer computes `x @ W.T + b`."),
+    "param-count": lesson(
+        "The parameter count tells you how big a model is and how much memory it needs. You can "
+        "work it out by hand for any stack of linear layers.",
+        ["Parameters are the numbers a model learns during training: its weights and its biases.",
+         "A linear layer has one weight for every input-neuron pair and one bias per neuron, so "
+         "`nn.Linear(in, out)` has `in * out + out` parameters.",
+         "With `bias=False` the biases are dropped and only `in * out` remain.",
+         "For a whole network, add up the layers; activations such as ReLU have no parameters.",
+         "In PyTorch, `sum(p.numel() for p in model.parameters())` gives the total, where `numel()` "
+         "is the number of elements in one tensor."],
+        example="""
+import torch.nn as nn
+net = nn.Sequential(nn.Linear(6, 4), nn.ReLU(),
+                    nn.Linear(4, 2))
+for name, p in net.named_parameters():
+    print(name, p.numel())
+# 0.weight 24
+# 0.bias 4
+# 2.weight 8
+# 2.bias 2
+print(sum(p.numel() for p in net.parameters()))  # 38
+""",
+        trap="Counting only `in * out` forgets the biases. Each neuron has one, so a layer with "
+             "bias adds `out` more parameters."),
+    "output-layer": lesson(
+        "The hidden layers can look the same for many tasks. The output layer and the loss are "
+        "what you change to match the kind of answer you want.",
+        ["Regression (predicting a number, such as a price in rupees) uses one output unit with no "
+         "activation, trained with mean squared error (MSE).",
+         "Binary classification (yes or no) uses one output, a logit; sigmoid turns it into a "
+         "probability and the loss is binary cross-entropy (BCE).",
+         "Multi-class classification (exactly one of K classes) uses K logits with softmax and "
+         "cross-entropy.",
+         "Multi-label classification (any subset of K tags may be true) uses K logits with one "
+         "sigmoid per tag, because the tags do not compete.",
+         "PyTorch's `nn.CrossEntropyLoss` and `nn.BCEWithLogitsLoss` apply the softmax or sigmoid "
+         "themselves, so the model should hand them raw logits."],
+        example="""
+Task                    Output layer         Loss
+price of a flat         1 unit, no activation  MSE
+fraud / not fraud       1 logit + sigmoid      BCE
+which of 10 digits      10 logits + softmax    CE
+tags on a photo (any)   K logits + K sigmoids  BCE
+""",
+        lang="text",
+        trap="A ReLU on a regression output is not harmless: the model can then never predict a "
+             "negative value, and a unit stuck at 0 gets no gradient."),
+    "init": lesson(
+        "Training has to start from some set of weights. A poor starting point can stop a network "
+        "from learning at all, so the starting values are chosen with care.",
+        ["Weights start as small random numbers; training then adjusts them step by step.",
+         "If every weight in a layer starts with the same value, such as 0, every neuron in that layer "
+         "computes the same output and receives the same gradient, so they stay copies of each other.",
+         "Random starting values break this symmetry, so each neuron can learn a different feature.",
+         "The scale matters too: weights that are too large make signals blow up through the layers, "
+         "and weights that are too small make them fade away.",
+         "Xavier (Glorot) initialisation suits tanh and sigmoid; He (Kaiming) initialisation, with "
+         "variance `2 / fan_in`, suits ReLU. Biases can safely start at 0."],
+        example="""
+import torch
+import torch.nn as nn
+net = nn.Sequential(nn.Linear(2, 3), nn.Tanh(),
+                    nn.Linear(3, 1))
+for p in net.parameters():
+    nn.init.constant_(p, 0.5)   # same value everywhere
+net(torch.tensor([[1.0, 2.0]])).sum().backward()
+g = net[0].weight.grad.tolist()
+print([[round(v, 3) for v in row] for row in g])
+# [[0.035, 0.071], [0.035, 0.071], [0.035, 0.071]]
+# three neurons, identical gradients: really one neuron
+""",
+        trap="Starting all weights at zero is not a safe default. The neurons in a layer stay "
+             "identical, so a layer of 128 units behaves like one unit."),
+    "backprop-neuron": lesson(
+        "Backpropagation is how a network finds out which way to nudge each weight. For a single "
+        "neuron you can do it by hand in three lines.",
+        ["Backprop computes the gradient of the loss for every weight and bias: how much the loss "
+         "would change if that one number changed a little.",
+         "It works backwards from the loss using the chain rule: multiply the local slopes of each "
+         "step along the path.",
+         "For `z = w*x + b`, the gradient for the weight is `dL/dz * x` and the gradient for the bias "
+         "is `dL/dz`.",
+         "Gradient descent then updates `w = w - lr * dL/dw`, so a positive gradient makes the weight "
+         "smaller and a negative one makes it larger.",
+         "Training changes only weights and biases; the number of layers, their sizes and the "
+         "activations are fixed by you."],
+        example="""
+import torch
+x = torch.tensor(3.0)
+w = torch.tensor(2.0, requires_grad=True)
+b = torch.tensor(0.0, requires_grad=True)
+z = w * x + b            # 6.0
+loss = (z - 4.0) ** 2    # 4.0
+loss.backward()
+# dL/dz = 2*(6 - 4) = 4, dL/dw = 4*x, dL/db = 4
+print(w.grad.item(), b.grad.item())   # 12.0 4.0
+""",
+        trap="The weight's gradient includes the input `x`, the bias's does not. Forgetting the "
+             "`* x` makes `dL/dw` look equal to `dL/db`, which is only true when x is 1."),
+    "nn-module": lesson(
+        "`nn.Module` is the base class for every PyTorch model. Its small set of rules is how "
+        "PyTorch finds your layers, trains them and saves them.",
+        ["Create the layers in `__init__` and write the computation from input to output in "
+         "`forward`.",
+         "Call `super().__init__()` first in `__init__`; without it, assigning a layer raises an "
+         "error.",
+         "Run the model by calling it, `model(x)`, which calls `forward` for you (and any hooks).",
+         "A layer assigned to `self` is registered: its weights show up in `model.parameters()` under "
+         "names like `fc1.weight`. In `nn.Sequential` the names are positions, such as `0.weight`.",
+         "`nn.ReLU()` and `F.relu` compute the same thing: the first is a module you can place in "
+         "`nn.Sequential`, the second is a plain function you call inside `forward`."],
+        example="""
+import torch, torch.nn as nn
+class Net(nn.Module):
+    def __init__(self):
+        super().__init__()
+        self.fc1 = nn.Linear(4, 8)
+        self.fc2 = nn.Linear(8, 1)
+    def forward(self, x):
+        return self.fc2(torch.relu(self.fc1(x)))
+model = Net()
+print(tuple(model(torch.zeros(5, 4)).shape))  # (5, 1)
+print([n for n, _ in model.named_parameters()])
+# ['fc1.weight', 'fc1.bias', 'fc2.weight', 'fc2.bias']
+""",
+        trap="Layers kept in a plain Python list, `self.layers = [...]`, are not registered: they do "
+             "not train and do not move to the GPU. Use `nn.ModuleList`."),
+    "gated-acts": lesson(
+        "Newer models often replace ReLU with smoother relatives. Knowing a few names and shapes "
+        "lets you read the code of a modern language model.",
+        ["Softplus, `log(1 + e^x)`, is a smooth version of ReLU: close to 0 for large negatives, "
+         "close to x for large positives, and always above 0.",
+         "SiLU, also called swish, is `x * sigmoid(x)`. It is 0 at 0, close to x for large positives "
+         "and slightly negative for negative inputs.",
+         "SiLU is not monotonic: it dips to about -0.28 near x = -1.28 and then climbs back towards 0 "
+         "as x gets more negative.",
+         "ELU equals x for positives and `alpha * (e^x - 1)` for negatives, so it levels off at "
+         "`-alpha` instead of 0.",
+         "A gated unit multiplies one branch by a squashed second branch: GLU gives "
+         "`a * sigmoid(b)`, and SwiGLU, used in LLaMA-style models, gives `W2(SiLU(W1 x) * W3 x)`."],
+        example="""
+import torch
+import torch.nn.functional as F
+x = torch.tensor([-5.0, -1.0, 0.0, 2.0])
+r = lambda t: [round(v, 3) for v in t.tolist()]
+print(r(F.relu(x)))      # [0.0, 0.0, 0.0, 2.0]
+print(r(F.softplus(x)))  # [0.007, 0.313, 0.693, 2.127]
+print(r(F.silu(x)))      # [-0.033, -0.269, 0.0, 1.762]
+print(r(F.elu(x)))       # [-0.993, -0.632, 0.0, 2.0]
+""",
+        trap="Softplus is not exactly ReLU. At x = 0 it gives log(2), about 0.693, not 0, and it "
+             "has no sharp corner there."),
+}
+
 QUESTIONS = [
     # ------------------------------------------------------------------ neuron
     mcq("In a neuron, what is a 'weight'?",
-        ["A number that says how much one input matters to the output",
-         "The size of the input file",
-         "The number of layers in the network",
-         "The final prediction of the model"], 0,
-        "Each input gets its own multiplier.",
+        ["How much one input counts towards the output",
+         "How many inputs the neuron is connected to",
+         "How much the neuron adds when all inputs are 0",
+         "How far the prediction is from the target"], 0,
+        "Each input has one. What does the neuron do with the pair?",
         "Every input x_i is multiplied by its own weight w_i. A big weight means that input pushes the output a lot; a weight near 0 means it is mostly ignored.",
         analogy="Like the weighting of exams in a final grade: the final exam might count 3x, a quiz 1x.",
         topic="neuron", level=1),
     mcq("What does the bias b do in y = f(w1*x1 + w2*x2 + b)?",
-        ["Shifts the weighted sum up or down, so the neuron can fire even when inputs are 0",
-         "Multiplies every input by the same amount",
-         "Removes unfair data from the training set",
-         "Chooses which activation function to use"], 0,
-        "It's added, not multiplied.",
-        "The bias is a constant added to the weighted sum. It moves the point where the neuron 'switches on', independent of the inputs.",
+        ["Shifts the weighted sum up or down by a constant",
+         "Scales every input up or down by a constant",
+         "Limits the output to a fixed range, like 0 to 1",
+         "Removes the inputs that are unfair to one group"], 0,
+        "What is the neuron's sum when every input is 0?",
+        "The bias is a constant added to the weighted sum. It moves the point where the neuron 'switches on', independent of the inputs. It lets the neuron fire even when all inputs are 0.",
         topic="neuron", level=1),
     out("x = [1.0, 2.0]\nw = [0.5, -1.0]\nb = 2.0\nz = x[0]*w[0] + x[1]*w[1] + b\nprint(z)",
         ["0.5", "2.5", "-1.5", "4.5"], 0,
@@ -58,11 +356,11 @@ QUESTIONS = [
          "Sum of element-wise products = dot product. That is why neural nets are mostly matrix multiplications.",
          topic="neuron", level=1),
     mcq("A perceptron is a neuron with which activation?",
-        ["A step function: output 1 if the weighted sum is above a threshold, else 0",
-         "Softmax",
-         "GELU",
-         "No activation at all"], 0,
-        "It's the original 1950s yes/no neuron.",
+        ["A step function: 1 above a threshold, else 0",
+         "A sigmoid: a smooth value between 0 and 1",
+         "A ReLU: the sum itself if positive, else 0",
+         "An identity: the weighted sum, unchanged"], 0,
+        "Its output is a decision, not a score.",
         "Rosenblatt's perceptron outputs a hard 0/1 via a step function. It draws one straight line (hyperplane) between two classes.",
         topic="neuron", level=2),
     tf("A single perceptron can learn the XOR function (output 1 when exactly one of two inputs is 1).",
@@ -79,11 +377,11 @@ QUESTIONS = [
 """,
        topic="neuron", level=2),
     mcq("A 2-input neuron has NO bias (b = 0). What does this force about its decision boundary w1*x1 + w2*x2 = 0?",
-        ["The line must pass through the origin (0, 0)",
-         "The line must be horizontal",
-         "The line must be vertical",
-         "Nothing; the bias never changes the boundary"], 0,
-        "Plug in x1 = 0, x2 = 0.",
+        ["It must pass through the origin (0, 0)",
+         "It must run parallel to the x1 axis",
+         "It must run parallel to the x2 axis",
+         "It must have a slope of exactly 1"], 0,
+        "Which point satisfies the equation whatever the weights are?",
         "With b = 0, the point (0, 0) always gives a sum of 0, so it is always on the boundary. The bias is what lets the boundary shift away from the origin.",
         topic="neuron", level=3),
     out("import torch\nx = torch.tensor([2.0, -1.0])\nw = torch.tensor([1.0, 3.0])\nb = 0.5\nz = torch.dot(w, x) + b\nstep = (z > 0).int().item()\nprint(round(z.item(), 4), step)",
@@ -93,10 +391,10 @@ QUESTIONS = [
         question="A perceptron's sum and step output. What does it print?",
         topic="neuron", level=3),
     mcq("A perceptron with a step activation and logistic regression both compute w . x + b. What is the key practical difference for training?",
-        ["Logistic regression uses sigmoid, which is smooth, so gradient descent gets a useful gradient; the step function's gradient is 0 almost everywhere",
-         "The perceptron has more parameters",
-         "Logistic regression cannot use a bias",
-         "The perceptron can draw curved boundaries"], 0,
+        ["Sigmoid is smooth and gives a useful gradient; a step is flat almost everywhere",
+         "Sigmoid is steep and gives a huge gradient; a step gives a small, constant one",
+         "Sigmoid draws a curved boundary, which fits more data; a step draws a straight one",
+         "Sigmoid needs no bias, which saves a parameter; a step can't work without one"], 0,
         "What is the slope of a staircase step?",
         "Both draw a linear boundary. The step function is flat everywhere except at the jump, so backprop gets zero gradient; sigmoid is smooth and gives a probability plus a usable gradient.",
         topic="neuron", level=4),
@@ -123,9 +421,12 @@ QUESTIONS = [
        "Sigmoid is centred at 0.5 and its outputs are always positive. tanh is the zero-centred one, which is why it was preferred over sigmoid for hidden layers.",
        topic="activations", level=1),
     mcq("Which activation is the usual default for hidden layers in a plain MLP or CNN today?",
-        ["ReLU", "Step function", "Sigmoid", "Softmax"], 0,
+        ["ReLU",
+         "Tanh",
+         "Sigmoid",
+         "Softmax"], 0,
         "Cheap, simple, and does not saturate for positive inputs.",
-        "ReLU is fast (a max) and passes gradient 1 for positive inputs. Sigmoid is mostly kept for binary outputs; softmax for multi-class outputs.",
+        "ReLU is fast (a max) and passes gradient 1 for positive inputs. Tanh and sigmoid saturate on both sides; sigmoid is mostly kept for binary outputs, softmax for multi-class outputs.",
         topic="activations", level=1),
     out("import torch\nimport torch.nn as nn\nact = nn.LeakyReLU(negative_slope=0.1)\nprint(act(torch.tensor([-5.0, 2.0])).tolist())",
         ["[-0.5, 2.0]", "[0.0, 2.0]", "[-5.0, 2.0]", "[0.5, 2.0]"], 0,
@@ -138,12 +439,12 @@ QUESTIONS = [
         "tanh(1) = 0.7616, tanh(2) = 0.9640 (Python prints 0.964). [0.7311, 0.8808] would be sigmoid.",
         topic="activations", level=2),
     mcq("Match the activation to its typical place: GELU is mostly used...",
-        ["Inside transformer feed-forward blocks (BERT, GPT)",
-         "As the output layer for binary classification",
-         "As the output layer for regression",
-         "Only in 1980s perceptrons"], 0,
+        ["Inside transformer feed-forward blocks",
+         "On the output of binary classifiers",
+         "On the output of regression models",
+         "Inside the gates of LSTM cells"], 0,
         "Think of the models you'll fine-tune as an AI engineer.",
-        "GELU is the standard activation in transformer MLP blocks. Sigmoid is for binary outputs; regression outputs use no activation.",
+        "GELU is a standard activation in transformer MLP blocks (BERT, GPT). Sigmoid is for binary outputs and LSTM gates; regression outputs use no activation.",
         topic="activations", level=2),
     out("import torch\nx = torch.tensor(2.0, requires_grad=True)\ns = torch.sigmoid(x)\ns.backward()\nprint(round(s.item(), 4), round(x.grad.item(), 4))",
         ["0.8808 0.105", "0.8808 0.8808", "0.8808 0.25", "0.105 0.8808"], 0,
@@ -151,9 +452,12 @@ QUESTIONS = [
         "s = sigmoid(2) = 0.8808; derivative = 0.8808 * 0.1192 = 0.1050 (prints 0.105).",
         topic="activations", level=3),
     mcq("What is the largest value the derivative of sigmoid can ever take?",
-        ["0.25, at x = 0", "1, at x = 0", "0.5, at x = 0", "It grows without limit"], 0,
-        "s(1 - s) is largest when s = 0.5.",
-        "sigmoid'(x) = s(1 - s); with s = 0.5 that's 0.25. So every sigmoid layer shrinks the gradient by at least 4x.",
+        ["0.25",
+         "0.50",
+         "1.00",
+         "2.00"], 0,
+        "Write the derivative as s(1 - s).",
+        "sigmoid'(x) = s(1 - s), which is largest at x = 0, where s = 0.5: that's 0.25. So every sigmoid layer's activation shrinks the gradient by at least 4x.",
         diagram="""
  sigmoid'(x)
  0.25 |      _-^-_
@@ -185,11 +489,11 @@ QUESTIONS = [
 
     # ----------------------------------------------------------------- softmax
     mcq("What does softmax do to a vector of raw scores like [2.0, 1.0, 0.1]?",
-        ["Turns them into positive numbers that add up to 1, keeping the biggest score the biggest",
-         "Sorts them from largest to smallest",
-         "Sets the biggest to 1 and the rest to 0",
-         "Subtracts the mean so they add up to 0"], 0,
-        "It's how a classifier turns scores into probabilities.",
+        ["Turns them into positive numbers that add up to 1",
+         "Turns the biggest into 1 and all the others into 0",
+         "Turns them into numbers between -1 and 1",
+         "Turns them into numbers with mean 0 and spread 1"], 0,
+        "What does a classifier need its scores to become?",
         "softmax(z)_i = e^(z_i) / sum_j e^(z_j). All outputs are in (0, 1) and sum to 1; order is preserved. 'Biggest to 1, rest 0' is argmax / one-hot, not softmax.",
         topic="softmax", level=1),
     out("import torch\nz = torch.tensor([1.0, 2.0, 3.0])\np = torch.softmax(z, dim=0)\nprint([round(v, 4) for v in p.tolist()])",
@@ -213,11 +517,11 @@ QUESTIONS = [
         "T = 1: softmax([1, 2])[1] = 0.7311. T = 0.5 doubles the logits to [2, 4]: 0.8808. Lower temperature = sharper, more confident distribution (this is the LLM 'temperature' knob).",
         topic="softmax", level=3),
     mcq("A model must tag a photo with ALL labels that apply (cat, dog, outdoor, ...). Why is a single softmax over the labels a poor choice?",
-        ["Softmax forces the probabilities to compete and sum to 1, so 'cat AND dog' can't both be near 1",
-         "Softmax can't handle more than 2 classes",
-         "Softmax outputs can be negative",
-         "Softmax is too slow for images"], 0,
-        "Is 'cat 0.9, dog 0.9, outdoor 0.8' possible with softmax?",
+        ["The outputs must sum to 1, so two labels can't both be near 1",
+         "The outputs are computed separately, so labels ignore each other",
+         "The outputs are rounded to 0 or 1, so the confidence is lost",
+         "The outputs can be negative, so no threshold can be set on them"], 0,
+        "Try to write down good softmax outputs for a cat and a dog outdoors.",
         "Softmax outputs are one shared distribution. Multi-label needs an independent sigmoid per label (BCEWithLogitsLoss) so each label gets its own yes/no probability.",
         topic="softmax", level=3),
     out("import numpy as np\nz = np.array([1000.0, 1001.0])\nwith np.errstate(over='ignore', invalid='ignore'):\n    naive = np.exp(z) / np.exp(z).sum()\nstable = np.exp(z - z.max()) / np.exp(z - z.max()).sum()\nprint(naive, stable.round(4))",
@@ -239,11 +543,11 @@ QUESTIONS = [
        analogy="Like composing ten functions that each just do 'multiply then add': the result is still one 'multiply then add'.",
        topic="nonlinearity", level=1),
     mcq("What is the main job of a non-linear activation function in a hidden layer?",
-        ["Let the network bend its decision boundary and model curved patterns",
-         "Make the numbers smaller so they fit in memory",
-         "Speed up matrix multiplication",
-         "Shuffle the training data"], 0,
-        "Without it, only straight lines/planes.",
+        ["To let the network model curved patterns",
+         "To keep the weights small during training",
+         "To make matrix multiplication run faster",
+         "To pick the class with the highest score"], 0,
+        "What do you get if you stack purely linear layers?",
         "Non-linearities are what let stacked layers represent curves, XOR, images, language. Without them depth adds nothing.",
         topic="nonlinearity", level=1),
     out("import torch\nimport torch.nn as nn\ntorch.manual_seed(0)\nnet = nn.Sequential(nn.Linear(3, 5), nn.Linear(5, 2))\nW = net[1].weight @ net[0].weight\nb = net[1].weight @ net[0].bias + net[1].bias\nx = torch.randn(4, 3)\nprint(torch.allclose(net(x), x @ W.T + b, atol=1e-6))",
@@ -252,12 +556,12 @@ QUESTIONS = [
         "Two stacked Linear layers equal ONE Linear layer with W = W2 W1 and b = W2 b1 + b2. The code checks this numerically.",
         topic="nonlinearity", level=2),
     mcq("What does the universal approximation theorem say?",
-        ["A network with one hidden layer and enough units (and a non-linear activation) can approximate any continuous function on a bounded region as closely as you like",
-         "Any network trained with gradient descent reaches zero test error",
-         "Deeper networks are always better than wider ones",
-         "Linear models can approximate any function"], 0,
+        ["One wide enough hidden layer can approximate any continuous function",
+         "One wide enough hidden layer can be trained to zero error on new data",
+         "One hidden layer needs fewer units than a deep network on any function",
+         "One linear layer can approximate any function if it has enough weights"], 0,
         "It's an existence statement about what CAN be represented.",
-        "It guarantees weights exist that approximate the function. It is a statement about expressiveness, not about learning.",
+        "With a suitable non-linear activation and enough units, weights exist that approximate any continuous function on a bounded region as closely as you like. It is a statement about expressiveness: it doesn't say how many units you need or that training will find those weights.",
         topic="nonlinearity", level=3),
     tf("The universal approximation theorem guarantees that gradient descent will find a one-hidden-layer network that fits your data and generalises well.",
        False,
@@ -265,23 +569,23 @@ QUESTIONS = [
        "The theorem only proves suitable weights exist. It says nothing about how many units you need (could be astronomically many), whether training finds them, or whether the result generalises.",
        topic="nonlinearity", level=3),
     mcq("If one hidden layer is already a universal approximator, why do practitioners use deep networks?",
-        ["Depth can represent many functions with exponentially fewer units than a single wide layer, and it builds reusable features layer by layer",
-         "Deep networks need less data in every case",
-         "One hidden layer can't use non-linear activations",
-         "The theorem is false for ReLU"], 0,
-        "Think 'how many units does it take', not 'is it possible'.",
+        ["Many functions need far fewer units in a deep network than in a wide one",
+         "Many continuous functions can't be approximated by one layer of any width",
+         "Deep networks have a convex loss, so they reach the global minimum",
+         "Deep networks pass gradients through more layers, so they train more easily"], 0,
+        "What does the theorem leave open about the hidden layer?",
         "Some functions need exponentially many units in one wide layer but few in a deep one (composition is efficient). Deep nets also learn hierarchies: edges -> shapes -> objects.",
         analogy="Like writing code with functions that call functions, instead of one giant switch statement listing every case.",
         topic="nonlinearity", level=4),
 
     # ----------------------------------------------------------- act-gradients
     mcq("Why does sigmoid make learning slow when its input is very large (e.g. x = 10)?",
-        ["The curve is almost flat there, so its gradient is nearly 0 and weights barely change",
-         "Sigmoid returns an error for large inputs",
-         "The output becomes negative",
-         "Large inputs are automatically clipped to 0"], 0,
+        ["The curve is nearly flat there, so the gradient is close to 0",
+         "The curve is very steep there, so each update overshoots",
+         "The output is clipped to 0 there, so the input is ignored",
+         "The output is negative there, so the gradient changes sign"], 0,
         "Look at the slope of the S-curve far to the right.",
-        "sigmoid(10) is about 0.99995 and the slope there is about 0.00005. Saturated neurons pass back almost no gradient.",
+        "sigmoid(10) is about 0.99995 and the slope there is about 0.00005. Saturated neurons pass back almost no gradient. So the weights barely change.",
         topic="act-gradients", level=2),
     out("import torch\nx = torch.tensor([0.0, 5.0, 10.0], requires_grad=True)\ntorch.sigmoid(x).sum().backward()\nprint([round(g, 5) for g in x.grad.tolist()])",
         ["[0.25, 0.00665, 5e-05]", "[0.5, 0.99331, 0.99995]", "[1.0, 1.0, 1.0]", "[0.25, 0.25, 0.25]"], 0,
@@ -289,19 +593,19 @@ QUESTIONS = [
         "At 0 the slope is 0.25; at 5 it's 0.0066; at 10 it is about 0.000045 (rounds to 5e-05). [0.5, 0.993, ...] are the sigmoid values themselves, not slopes.",
         topic="act-gradients", level=2),
     mcq("A 20-layer network uses sigmoid everywhere. Roughly what happens to the gradient reaching layer 1?",
-        ["It is multiplied by at most 0.25 per layer, so it can shrink by a factor like 0.25^20 and the early layers barely learn",
-         "It grows by 4x per layer and explodes",
-         "It stays exactly the same",
-         "It becomes negative"], 0,
+        ["It shrinks about 4x or more per layer, so early layers barely learn",
+         "It grows about 4x or more per layer, so early layers become unstable",
+         "It keeps about the same size, so all the layers learn at one speed",
+         "It changes sign at each layer, so early layers move the wrong way"], 0,
         "Backprop multiplies the local derivatives together.",
-        "Chain rule: the gradient is a product of per-layer derivatives. With each <= 0.25, 0.25^20 is about 1e-12. This is the vanishing gradient problem.",
+        "Chain rule: the gradient is a product of per-layer factors. Each sigmoid contributes at most 0.25, and 0.25^20 is about 1e-12; with ordinary weights (not large ones) nothing makes up for that. This is the vanishing gradient problem.",
         topic="act-gradients", level=3),
     mcq("What is a 'dead' (dying) ReLU unit?",
-        ["A unit whose input is negative for every training example, so it always outputs 0, gets 0 gradient and never recovers",
-         "A unit that outputs very large values",
-         "A unit that was deleted by the optimizer",
-         "A unit whose weights are exactly 1"], 0,
-        "ReLU's slope is 0 on the negative side.",
+        ["A unit that outputs 0 for every example and gets no gradient",
+         "A unit that outputs the same large value for every example",
+         "A unit that was removed from the network to save memory",
+         "A unit that dropout has switched off for one training step"], 0,
+        "What is ReLU's slope on the negative side?",
         "If the pre-activation is <= 0 for all inputs, ReLU outputs 0 and its gradient is 0, so its weights never update. A large learning rate step that pushes the bias very negative is a common cause.",
         topic="act-gradients", level=3),
     tf("ReLU completely solves gradient problems: a ReLU network can never have units that stop learning.",
@@ -315,21 +619,21 @@ QUESTIONS = [
         "Every pre-activation is around -99, so ReLU outputs 0 for all three inputs and passes back a gradient of exactly 0. The unit is dead: no update will ever move it.",
         topic="act-gradients", level=4),
     mcq("You suspect many dead ReLUs in a hidden layer. Which check and fix pair is right?",
-        ["Measure the fraction of units that output 0 on a whole batch; fix with a lower learning rate, Leaky ReLU/GELU, or He initialisation",
-         "Check if the loss is negative; fix by switching the output to softmax",
-         "Count parameters; fix by removing the bias from every layer",
-         "Check GPU temperature; fix by using float64"], 0,
-        "A dead unit is zero for EVERY input.",
-        "Log (activations == 0).all(dim=0).float().mean() over a batch. Leaky ReLU and GELU keep a non-zero gradient for negative inputs; a smaller lr avoids the big jump that killed them.",
+        ["Count units that are 0 over a whole batch; lower the lr or use Leaky ReLU",
+         "Count units that are 0 for one example; raise the lr or remove the biases",
+         "Check whether the loss is negative; switch the hidden layers to softmax",
+         "Check whether the weights are negative; restart from all-zero weights"], 0,
+        "How would you tell a dead unit from one that is just off for this example?",
+        "Log (activations == 0).all(dim=0).float().mean() over a batch. Leaky ReLU and GELU keep a non-zero gradient for negative inputs; a smaller lr avoids the big jump that killed them. He initialisation also gives a healthier start.",
         topic="act-gradients", level=4),
 
     # -------------------------------------------------------------- layers-mlp
     mcq("In a neural network, what is a 'hidden layer'?",
-        ["A layer between the input and the output, whose values you don't directly see in the data",
-         "A layer that is turned off during training",
-         "A secret layer only the GPU can use",
-         "The last layer that produces the prediction"], 0,
-        "Input layer, ???, output layer.",
+        ["A layer between the input and the output",
+         "A layer that is switched off in training",
+         "A layer that gives the final prediction",
+         "A layer that holds the raw input values"], 0,
+        "Which layers' values can you find in the dataset, and which not?",
         "Hidden layers sit between input and output. Their values are learned intermediate features.",
         diagram="""
  input      hidden      output
@@ -339,10 +643,10 @@ QUESTIONS = [
 """,
         topic="layers-mlp", level=1),
     mcq("What is an MLP (multi-layer perceptron)?",
-        ["A stack of fully connected layers with non-linear activations between them",
-         "A single neuron with a step function",
-         "A network made only of convolutions",
-         "A database of machine-learning papers"], 0,
+        ["Fully connected layers with activations in between",
+         "Convolution layers with pooling layers in between",
+         "Fully connected layers with no activation between them",
+         "A single neuron with a step function at its output"], 0,
         "'Multi-layer' + 'perceptron'.",
         "An MLP is Linear -> activation -> Linear -> activation -> ... -> Linear. Every unit connects to every unit in the next layer.",
         topic="layers-mlp", level=1),
@@ -388,11 +692,11 @@ QUESTIONS = [
 
     # ------------------------------------------------------------ param-count
     mcq("In deep learning, the 'parameters' of a model are...",
-        ["The weights and biases the model learns during training",
-         "The settings you type on the command line",
-         "The number of training examples",
-         "The input features"], 0,
-        "They're what training changes.",
+        ["the weights and biases learned in training",
+         "the settings you choose before training",
+         "the examples used to train the model",
+         "the features given to the model as input"], 0,
+        "Which numbers are different after training?",
         "Parameters = learned numbers (weights and biases). Settings you choose yourself, like learning rate, are called hyperparameters.",
         analogy="Parameters are the compiled binary; hyperparameters are the compiler flags.",
         topic="param-count", level=1),
@@ -434,27 +738,27 @@ QUESTIONS = [
 
     # ----------------------------------------------------------- output-layer
     mcq("You are predicting house prices (any positive or negative number in principle). What should the output layer be?",
-        ["One unit with no activation (linear), trained with MSE",
-         "One unit with sigmoid",
-         "Softmax over all possible prices",
-         "One unit with a step function"], 0,
-        "The output must be able to take any real value.",
-        "Regression uses a plain linear output so the model can output any number. Sigmoid would cap it at (0, 1).",
+        ["One linear unit, with no activation",
+         "One unit with a sigmoid activation",
+         "One unit with a step activation",
+         "One softmax unit per possible price"], 0,
+        "What range of values must the output be able to reach?",
+        "Regression uses a plain linear output so the model can output any number, usually trained with MSE. Sigmoid would cap it at (0, 1).",
         topic="output-layer", level=1),
     mcq("Spam or not spam (two classes). What is the standard output setup?",
-        ["One unit giving a logit, sigmoid for the probability, binary cross-entropy loss",
-         "One unit with ReLU and MSE loss",
-         "Ten units with softmax",
-         "No output layer"], 0,
-        "One number in (0, 1): 'probability of spam'.",
-        "Binary classification: one logit -> sigmoid -> P(spam). In PyTorch you feed the raw logit to BCEWithLogitsLoss, which applies the sigmoid inside.",
+        ["One logit, with sigmoid and binary cross-entropy",
+         "One logit, with softmax and categorical cross-entropy",
+         "One logit, with ReLU and mean squared error loss",
+         "Two logits, with ReLU and mean absolute error loss"], 0,
+        "You want to read the output as a probability of spam.",
+        "Binary classification: one logit -> sigmoid -> P(spam). In PyTorch you feed the raw logit to BCEWithLogitsLoss, which applies the sigmoid inside. Softmax over a single logit is always 1, so it can't express a choice.",
         topic="output-layer", level=2),
     mcq("Classifying digits 0-9 (exactly one correct class). What is the standard output setup?",
-        ["10 units giving logits, softmax + cross-entropy",
-         "1 unit with sigmoid",
-         "10 units, each with ReLU and MSE",
-         "1 unit with linear output rounded to the nearest digit"], 0,
-        "One score per class; the classes compete.",
+        ["10 logits, with softmax and cross-entropy",
+         "10 logits, with ReLU and mean squared error",
+         "1 logit, with sigmoid and cross-entropy",
+         "1 linear unit, rounded to the nearest digit"], 0,
+        "As a class, is 7 any closer to 8 than to 1?",
         "Multi-class: K logits and softmax cross-entropy (nn.CrossEntropyLoss takes the raw logits). Predicting a digit as a number with regression would wrongly imply '7 is close to 8'.",
         topic="output-layer", level=2),
     tf("Putting a ReLU on the final output of a regression model is harmless.",
@@ -463,10 +767,10 @@ QUESTIONS = [
        "ReLU clips everything below 0, so the model can never predict a negative value, and units stuck at 0 give no gradient. Regression outputs should be linear (no activation).",
        topic="output-layer", level=2),
     mcq("A model tags news articles with any number of topics from 20 (sports, politics, tech, ...). What output setup fits?",
-        ["20 logits, an independent sigmoid on each, binary cross-entropy per topic",
-         "20 logits with one softmax",
-         "1 logit with sigmoid",
-         "1 linear unit predicting the topic number"], 0,
+        ["20 logits, with a separate sigmoid and BCE for each topic",
+         "20 logits, with one softmax and cross-entropy over them all",
+         "1 logit, with a sigmoid and BCE for the most likely topic",
+         "1 linear unit, with MSE on the number of the topic"], 0,
         "An article can be sports AND politics.",
         "Multi-label = 20 independent yes/no questions: per-class sigmoid + BCE (BCEWithLogitsLoss on a (N, 20) multi-hot target). Softmax would force the topics to compete.",
         topic="output-layer", level=3),
@@ -476,12 +780,12 @@ QUESTIONS = [
         "Softmax probabilities always sum to 1. Independent sigmoids don't: 0.8808 + 0.2689 + 0.6225 = 1.7722, because each label is its own yes/no.",
         topic="output-layer", level=3),
     mcq("Your regression target is always positive and spans several orders of magnitude (e.g. delivery time in seconds). Which output choice is most sensible?",
-        ["Predict log(target) with a linear output (or put exp/softplus on the output) so predictions stay positive and errors are relative",
-         "Sigmoid output",
-         "Softmax output",
-         "ReLU output with MSE on the raw values"], 0,
+        ["A linear output that predicts the log of the target",
+         "A linear output that predicts the raw target",
+         "A sigmoid output that predicts the raw target",
+         "A ReLU output that predicts the raw target"], 0,
         "Think about what range the output must cover and how errors should scale.",
-        "A linear head on log(y) (or exp/softplus on the output) guarantees positivity and treats 10s vs 20s like 1000s vs 2000s. ReLU can output a hard 0 and kill gradients; sigmoid caps at 1.",
+        "Predicting log(y) and taking exp guarantees positivity and makes errors relative: 10s vs 20s counts like 1000s vs 2000s. (exp or softplus on the output also keeps it positive.) A raw linear output can go negative and lets the largest targets dominate the loss; ReLU can output a hard 0 and kill gradients; sigmoid caps at 1.",
         topic="output-layer", level=4),
     tf("In PyTorch, a classifier's model should usually return raw logits, not probabilities, and the softmax/sigmoid is applied only inside the loss or at prediction time.",
        True,
@@ -491,8 +795,11 @@ QUESTIONS = [
 
     # -------------------------------------------------------------------- init
     mcq("Before training starts, the weights of a neural network are usually set to...",
-        ["Small random numbers", "All exactly zero", "All exactly one", "The input values"], 0,
-        "Each neuron should start a little different.",
+        ["Small random numbers",
+         "Small equal numbers",
+         "All exactly zero",
+         "All exactly one"], 0,
+        "What would happen if two neurons in a layer started out identical?",
         "Small random values break symmetry, so different neurons learn different things. PyTorch's nn.Linear does this for you automatically.",
         topic="init", level=1),
     tf("Initialising all weights of an MLP to zero is a safe default because training will move them to good values anyway.",
@@ -506,12 +813,12 @@ QUESTIONS = [
         "With W2 = 0, nothing flows back to layer 1, so its gradient is exactly 0. Only the output bias gets a gradient (1.0). The hidden layer can't start learning.",
         topic="init", level=3),
     mcq("Which pairing of initialisation and activation is standard?",
-        ["He (Kaiming) init with ReLU; Xavier (Glorot) init with tanh/sigmoid",
-         "Xavier with ReLU; He with sigmoid",
-         "Zeros with ReLU; ones with tanh",
-         "The activation never affects the choice of init"], 0,
-        "ReLU zeroes half its inputs, so it needs a bigger starting variance.",
-        "He uses Var(w) = 2/fan_in to make up for ReLU discarding about half the signal. Xavier uses 2/(fan_in + fan_out), derived for symmetric activations like tanh.",
+        ["He init with ReLU; Xavier init with tanh",
+         "Xavier init with ReLU; He init with tanh",
+         "Zero init with ReLU; He init with sigmoid",
+         "Xavier init with ReLU; zero init with tanh"], 0,
+        "ReLU zeroes about half its inputs. What does that do to the signal?",
+        "He (Kaiming) uses Var(w) = 2/fan_in to make up for ReLU discarding about half the signal. Xavier (Glorot) uses 2/(fan_in + fan_out), derived for symmetric activations like tanh and also used with sigmoid.",
         topic="init", level=3),
     out("import torch\nimport torch.nn as nn\ntorch.manual_seed(0)\nnet = nn.Sequential(nn.Linear(2, 3), nn.Tanh(), nn.Linear(3, 1))\nfor p in net.parameters():\n    nn.init.constant_(p, 0.5)\nopt = torch.optim.SGD(net.parameters(), lr=0.1)\nx, y = torch.randn(8, 2), torch.randn(8, 1)\nfor _ in range(20):\n    opt.zero_grad(); ((net(x) - y) ** 2).mean().backward(); opt.step()\nW = net[0].weight\nprint(torch.allclose(W[0], W[1]), torch.allclose(W[1], W[2]))",
         ["True True", "False False", "True False", "RuntimeError"], 0,
@@ -519,12 +826,12 @@ QUESTIONS = [
         "Every hidden unit starts identical and receives an identical gradient, so after 20 steps all three rows are still equal: you have 1 effective unit, not 3. This is the symmetry problem, even without zeros.",
         topic="init", level=4),
     mcq("What is the idea behind Xavier/He initialisation?",
-        ["Choose the weight variance so the variance of activations (and gradients) stays roughly constant from layer to layer",
-         "Make all weights equal so training is stable",
-         "Make the weights as large as possible to speed up learning",
-         "Copy the weights from a pretrained model"], 0,
+        ["Keep the spread of activations about the same from layer to layer",
+         "Keep the weights of all the units in a layer equal at the start",
+         "Keep the activations of later layers larger than the earlier ones",
+         "Keep the weights close to the ones of an already trained network"], 0,
         "If each layer multiplies the signal's spread by 2, what happens after 50 layers?",
-        "Each layer sums fan_in terms; scaling Var(w) by 1/fan_in (times 2 for ReLU) keeps the output variance close to the input variance, so signals neither explode nor vanish with depth.",
+        "Each layer sums fan_in terms; scaling Var(w) by 1/fan_in (times 2 for ReLU) keeps the output variance close to the input variance, so signals neither explode nor vanish with depth. The same reasoning applies to the gradients going backwards.",
         topic="init", level=4),
     out("import torch\nimport torch.nn as nn\ntorch.manual_seed(0)\nlayer = nn.Linear(400, 300)\nbound = 1 / 400 ** 0.5\nprint(layer.weight.abs().max().item() <= bound, round(bound, 4))",
         ["True 0.05", "False 0.05", "True 0.0025", "False 0.0577"], 0,
@@ -533,10 +840,10 @@ QUESTIONS = [
         topic="init", level=4),
     # ------------------------------------------------------- backprop-neuron
     mcq("What does backpropagation compute?",
-        ["The gradient of the loss with respect to every weight and bias, working backwards from the output",
-         "The prediction for a new input, working forwards",
-         "The best network architecture for a dataset",
-         "Which training examples are mislabelled"], 0,
+        ["The gradient of the loss for every weight and bias",
+         "The value of the loss for every training example",
+         "The new value of every weight after the update",
+         "The prediction of the network for a new input"], 0,
         "It's the 'backward' half of a training step.",
         "Backprop applies the chain rule from the loss back through each layer and fills every parameter's .grad. The optimizer then uses those gradients to update the weights. The forward pass makes predictions; backprop assigns blame.",
         analogy="Like a post-incident review that walks a failed request backwards through every service to see how much each one contributed to the error.",
@@ -575,12 +882,12 @@ QUESTIONS = [
         "dL/dx = dOut @ W = [1, 1] @ [[1, 2], [3, 4]] = column sums = [4, 6]. [3, 7] are the row sums (each neuron's own weights). The weight you multiply by in the forward pass is the weight you multiply by going backwards, transposed. That is how gradients reach earlier layers.",
         topic="backprop-neuron", level=3),
     mcq("One input feature is 'salary in rupees' (around 1,000,000) and another is 'age in decades' (around 3). You train a single neuron with plain SGD on the raw values. What goes wrong?",
-        ["The salary weight's gradient is about 300,000x larger, so any lr that is safe for it barely moves the age weight. Training zig-zags or crawls until you standardise the features",
-         "Nothing; the weights rescale themselves automatically",
-         "The age feature is ignored because it is smaller, but the model still converges fast",
-         "The neuron raises an overflow error"], 0,
-        "dL/dw_i is proportional to x_i.",
-        "Gradients scale with inputs, so one lr can't suit both weights: the loss surface becomes a long, narrow valley. Standardising (mean 0, std 1) makes the valley round. Adam partly hides this, which is why the bug often appears only when someone switches to SGD.",
+        ["The salary weight's gradient is about 300,000x larger, so no single lr suits both",
+         "The age weight's gradient is about 300,000x larger, so no single lr suits both",
+         "The salary weight learns about 300,000x too slowly, so only age is ever used",
+         "The two gradients have opposite signs, so the two weights cancel each other out"], 0,
+        "What is the error signal multiplied by to give each weight's gradient?",
+        "dL/dw_i is proportional to x_i, so an lr that is safe for the salary weight barely moves the age weight: the loss surface becomes a long, narrow valley, and training zig-zags or crawls. Standardising (mean 0, std 1) makes the valley rounder. Adam partly hides this, which is why the bug often appears only when someone switches to SGD.",
         topic="backprop-neuron", level=4),
     out("import torch\nimport torch.nn as nn\nlin = nn.Linear(1, 1, bias=False)\nwith torch.no_grad():\n    lin.weight.fill_(2.0)\nx = torch.tensor([[3.0]])\ny = lin(lin(x))\ny.backward()\nprint(y.item(), lin.weight.grad.item())",
         ["12.0 12.0", "12.0 6.0", "12.0 2.0", "6.0 3.0"], 0,
@@ -589,21 +896,21 @@ QUESTIONS = [
         topic="backprop-neuron", level=4),
     # ------------------------------------------------------------- nn-module
     mcq("In a custom PyTorch model (a subclass of nn.Module), where do you write the computation that turns an input into an output?",
-        ["In the forward method, and you run it by calling model(x)",
-         "In __init__, which runs on every batch",
-         "In a method called predict that PyTorch calls automatically",
-         "In the optimizer"], 0,
+        ["In forward, which you run by calling model(x)",
+         "In __init__, which PyTorch runs on every batch",
+         "In backward, which you run by calling loss.backward()",
+         "In step, which you run by calling optimizer.step()"], 0,
         "__init__ builds the layers once; another method uses them.",
         "__init__ creates the layers (and registers their parameters). forward(x) says how data flows through them. You call model(x), which runs forward plus any hooks.",
         analogy="__init__ is like wiring up dependencies in a constructor; forward is the request handler that runs on every call.",
         topic="nn-module", level=1),
     mcq("What is the difference between nn.ReLU() and torch.nn.functional.relu?",
-        ["They compute the same thing; nn.ReLU() is a module object you can put in nn.Sequential, F.relu is a plain function you call inside forward",
-         "nn.ReLU has learnable parameters, F.relu does not",
-         "F.relu only works on the GPU",
-         "nn.ReLU is a leaky version of F.relu"], 0,
+        ["nn.ReLU() is a module object; F.relu is a plain function",
+         "nn.ReLU() has learnable weights; F.relu has none to learn",
+         "nn.ReLU() works only on the CPU; F.relu works on the GPU",
+         "nn.ReLU() leaks for negative inputs; F.relu returns zero"], 0,
         "Neither one has weights.",
-        "ReLU has no parameters, so the module and the function are the same maths. You need the module form for nn.Sequential. Layers WITH weights (nn.Linear) must be modules so their parameters get registered.",
+        "Both compute max(0, x) and ReLU has no parameters, so the maths is the same. You need the module form for nn.Sequential; F.relu is handy inside forward. Layers WITH weights (nn.Linear) must be modules so their parameters get registered.",
         topic="nn-module", level=2),
     out("import torch.nn as nn\nnet = nn.Sequential(nn.Linear(2, 3), nn.ReLU(), nn.Linear(3, 1))\nprint([name for name, _ in net.named_parameters()])",
         ["['0.weight', '0.bias', '2.weight', '2.bias']",
@@ -635,17 +942,17 @@ QUESTIONS = [
        topic="nn-module", level=3),
     mcq("You want to fine-tune only the last layer of nn.Sequential(nn.Linear(10, 10), nn.Linear(10, 2)). You set requires_grad = False on every parameter of net[0]. How many trainable parameters are left?",
         ["22", "132", "110", "0"], 0,
-        "Count only the second Linear layer.",
+        "Which layer still learns? Remember its biases.",
         "net[1] has 10*2 + 2 = 22 parameters; net[0]'s 110 are frozen. Check it with sum(p.numel() for p in net.parameters() if p.requires_grad). It is good practice to pass only the trainable parameters to the optimizer as well.",
         code="import torch.nn as nn\nnet = nn.Sequential(nn.Linear(10, 10), nn.Linear(10, 2))\nfor p in net[0].parameters():\n    p.requires_grad = False",
         topic="nn-module", level=3),
     mcq("A teammate does torch.from_numpy(features) on a NumPy array and feeds it to an nn.Linear layer. It fails with a RuntimeError about dtypes. Why?",
-        ["NumPy arrays default to float64, while nn.Linear weights are float32; PyTorch does not mix them in a matmul. Use .float() or build the array as float32",
-         "nn.Linear cannot accept tensors made from NumPy",
-         "from_numpy creates an integer tensor",
-         "The tensor is on the GPU and the layer is on the CPU"], 0,
+        ["NumPy floats default to float64, but nn.Linear weights are float32",
+         "NumPy floats default to float32, but nn.Linear weights are float64",
+         "NumPy arrays become integer tensors, but nn.Linear needs floats",
+         "NumPy arrays stay on the CPU, but nn.Linear weights are on the GPU"], 0,
         "What dtype does np.array([1.5, 2.0]) have?",
-        "from_numpy keeps the float64 dtype, and nn.Linear has float32 weights. The message is along the lines of 'mat1 and mat2 must have the same dtype'. Converting once in the Dataset (x.astype(np.float32)) fixes it, and float32 uses half the memory.",
+        "from_numpy keeps the float64 dtype, nn.Linear has float32 weights, and PyTorch does not mix the two in a matmul. The message is along the lines of 'mat1 and mat2 must have the same dtype'. Call .float() on the tensor, or convert once in the Dataset (x.astype(np.float32)); float32 also uses half the memory.",
         topic="nn-module", level=3),
     out("import torch\nimport torch.nn as nn\nclass M(nn.Module):\n    def __init__(self):\n        super().__init__()\n        self.a = nn.Parameter(torch.ones(3))\n        self.b = torch.ones(3)\n        self.register_buffer('c', torch.ones(3))\nm = M()\nprint(len(list(m.parameters())), list(m.state_dict().keys()))",
         ["1 ['a', 'c']", "2 ['a', 'b', 'c']", "1 ['a']", "3 ['a', 'b', 'c']"], 0,
@@ -659,8 +966,11 @@ QUESTIONS = [
         topic="nn-module", level=4),
     # ------------------------------------------------------------- gated-acts
     mcq("Softplus, log(1 + e^x), is a smooth version of which activation?",
-        ["ReLU", "Sigmoid", "Softmax", "Step function"], 0,
-        "For large x it is about x; for very negative x it is about 0.",
+        ["ReLU",
+         "Tanh",
+         "Sigmoid",
+         "Softmax"], 0,
+        "What does it give for a large x, and for a very negative x?",
         "Softplus looks like ReLU with the sharp corner at 0 rounded off. It is always positive, so it is a common output activation when a value must be > 0 (a standard deviation or a rate). Its derivative is sigmoid(x).",
         topic="gated-acts", level=1),
     out("import torch\nimport torch.nn.functional as F\nx = torch.tensor([0.0, 1.0, -1.278])\nprint([round(v, 4) for v in F.silu(x).tolist()])",
@@ -692,10 +1002,10 @@ QUESTIONS = [
         "a = [1, 2], b = [0, 0]; a * sigmoid(b) = [1, 2] * 0.5 = [0.5, 1.0]. The output is HALF the width of the input, because one half is the value and the other half is the gate. Forgetting this halving is a common shape bug when you build gated MLPs.",
         topic="gated-acts", level=3),
     mcq("LLaMA-style models replace the transformer MLP with SwiGLU: out = W2(SiLU(W1 x) * (W3 x)). What changes compared with the classic Linear -> GELU -> Linear block?",
-        ["There are three weight matrices instead of two: one branch is gated, element-wise, by the SiLU of another. The hidden width is usually shrunk (about 2/3 of 4*d) to keep the parameter count similar",
-         "It removes the hidden layer entirely",
-         "It uses softmax instead of an activation",
-         "It needs no weight matrices, only activations"], 0,
+        ["Three weight matrices instead of two, with one branch gating another",
+         "Three weight matrices instead of two, with a SiLU after each of them",
+         "Two weight matrices as before, with softmax in the place of GELU",
+         "One weight matrix instead of two, with the input gating itself"], 0,
         "Count the Linear layers in the formula.",
         "W1 and W3 both project up and W2 projects down. The gate (SiLU(W1 x)) decides element by element how much of W3 x gets through. To match the 2-matrix FFN's budget, the hidden size drops from 4d to about (8/3)d. That's why LLaMA-7B's hidden size is 11008, not 16384.",
         diagram="""
@@ -706,7 +1016,7 @@ QUESTIONS = [
         topic="gated-acts", level=3),
     mcq("A SwiGLU feed-forward block has d_model = 4096, hidden size 11008 and no biases (W1, W3: 4096 -> 11008, W2: 11008 -> 4096). How many parameters does it have?",
         ["135,266,304", "90,177,536", "134,217,728", "45,088,768"], 0,
-        "Three matrices of 4096 x 11008.",
+        "How many weight matrices are there, and how big is each?",
         "4096 * 11008 = 45,088,768 per matrix, times 3 = 135,266,304. 90,177,536 counts only two matrices. 134,217,728 is the classic 2-matrix FFN with hidden 16384 (4d). The two are almost the same size on purpose.",
         topic="gated-acts", level=4),
     out("import torch\nimport torch.nn.functional as F\nx = torch.linspace(-3, 3, 61)\nd = (F.gelu(x) - F.gelu(x, approximate='tanh')).abs().max().item()\nprint(d < 1e-3, d == 0)",
@@ -720,12 +1030,12 @@ QUESTIONS = [
        "GELU = x * Phi(x), and the standard normal CDF Phi(x) is close to sigmoid(1.702x) (max error about 0.02 on [-4, 4]). SiLU uses sigmoid(x). So GELU and SiLU are close relatives: both are smooth, slightly negative for small negative inputs, and close to ReLU for large |x|.",
        topic="activations", level=4),
     mcq("Sigmoid outputs are always positive. Why does that slow down learning of the NEXT layer's weights?",
-        ["dL/dw_i = delta * x_i. If every input x_i is positive, all the weight gradients of a neuron share the sign of delta, so they must all go up or all go down together, which gives zig-zag updates",
-         "Positive numbers use more memory",
-         "The next layer's weights become negative",
-         "Sigmoid outputs can't be multiplied by weights"], 0,
-        "Look at the sign of delta * x_i when every x_i > 0.",
-        "With all-positive inputs, a neuron's weight gradients are all positive or all negative on each step. Reaching a target where some weights must rise and others fall then needs a zig-zag path. Zero-centred activations (tanh) and input standardisation avoid this. It is one reason sigmoid disappeared from hidden layers.",
+        ["All of a neuron's weight gradients share one sign, so updates zig-zag",
+         "All of a neuron's weight gradients are zero, so updates never happen",
+         "All of a neuron's weights turn positive, so none can be reduced",
+         "All of a neuron's inputs grow with depth, so updates soon overflow"], 0,
+        "Look at dL/dw_i = delta * x_i for each input i.",
+        "dL/dw_i = delta * x_i, so with all-positive inputs a neuron's weight gradients all take the sign of delta on a given example. Reaching a target where some weights must rise and others fall then needs a zig-zag path. Zero-centred activations (tanh) and input standardisation avoid this. It is one reason sigmoid disappeared from hidden layers.",
         topic="activations", level=4),
     # ------------------------------------------------------- more: neuron etc.
     fill("In PyTorch, nn.LeakyReLU() with no arguments uses a negative_slope of ____.",
@@ -749,12 +1059,12 @@ QUESTIONS = [
         "XOR is not linearly separable, so the perceptron rule never converges: it keeps cycling. After 100 epochs this run gets only 2 of 4 right, no better than chance. More epochs don't help. The fix is a hidden layer, not a longer training run.",
         topic="neuron", level=4),
     mcq("How does a network with one hidden layer of two step-units solve XOR?",
-        ["One hidden unit computes OR, the other computes AND; the output fires when OR is on and AND is off. The hidden layer re-maps the 4 points so they become linearly separable",
-         "The hidden units memorise each of the 4 inputs",
-         "It uses a curved activation at the output only",
-         "It can't; XOR needs at least 4 hidden layers"], 0,
-        "XOR(a, b) = OR(a, b) AND NOT AND(a, b).",
-        "In the (OR, AND) space the points become (0,0) -> 0, (1,0) -> 1, (1,0) -> 1, (1,1) -> 0, which one line can split. That's the core idea of hidden layers: they learn a new representation in which the problem becomes linear.",
+        ["One unit computes OR, the other AND; the output fires for OR but not AND",
+         "One unit computes OR, the other AND; the output fires for AND but not OR",
+         "One unit copies a, the other copies b; the output fires if both are on",
+         "One unit computes NOT a, the other NOT b; the output fires if either is on"], 0,
+        "Which of the four points does a plain OR get wrong?",
+        "XOR(a, b) = OR(a, b) AND NOT AND(a, b). In the (OR, AND) space the points become (0,0) -> 0, (1,0) -> 1, (1,0) -> 1, (1,1) -> 0, which one line can split. That's the core idea of hidden layers: they learn a new representation in which the problem becomes linear.",
         topic="neuron", level=3),
     out("import torch\nz = torch.tensor([[1.0, 2.0, 3.0], [1.0, 1.0, 1.0]])\np = torch.softmax(z, dim=0)\nprint([round(v, 4) for v in p.sum(dim=1).tolist()])",
         ["[2.1119, 0.8881]", "[1.0, 1.0]", "[1.5, 1.5]", "[0.5, 0.5]"], 0,
@@ -777,11 +1087,11 @@ QUESTIONS = [
        "The linear layers collapse into one w . x + b, and a sigmoid on top is just logistic regression with a single straight boundary. Non-linearity must sit BETWEEN layers (in the hidden layers) for depth to help.",
        topic="nonlinearity", level=3),
     mcq("What do the decision boundaries of a ReLU MLP look like?",
-        ["Piecewise linear: many flat pieces joined at kinks, which can approximate any curve when there are enough pieces",
-         "Perfectly smooth circles",
-         "Always a single straight line",
-         "Random noise"], 0,
-        "ReLU itself is two straight pieces.",
+        ["Straight pieces joined at kinks",
+         "Smooth curves without any kinks",
+         "One single straight line or plane",
+         "Steps parallel to the input axes"], 0,
+        "What does a sum of several ReLU curves look like?",
         "Each ReLU unit splits input space with a hyperplane, and the network is linear inside each region. So a ReLU net is a continuous piecewise-linear function. More units and depth give more regions (exponentially more with depth), which is how a curved boundary gets approximated.",
         topic="nonlinearity", level=3),
     # ------------------------------------------- more: gradients, shapes, init
@@ -801,20 +1111,20 @@ QUESTIONS = [
         "Unit 0 is zero in all rows: dead. Unit 2 is zero for 2 of 3 examples but fires on one, so it still gets gradient. That's normal ReLU sparsity, not death. Measuring 'fraction of zeros' instead of 'all zero over the batch' overstates the problem.",
         topic="act-gradients", level=3),
     mcq("In a deep network, each layer's backward pass multiplies the gradient by a factor of about 1.5. What happens, and what are the standard fixes?",
-        ["The gradient explodes (1.5^50 is about 6e8). Fix with gradient clipping, a lower lr, better init and normalisation layers",
-         "The gradient vanishes; fix by using sigmoid",
-         "Nothing; factors above 1 make training faster",
-         "The loss becomes exactly zero"], 0,
+        ["The gradient explodes; clip it, lower the lr, or add normalisation",
+         "The gradient explodes; raise the lr, or remove the normalisation",
+         "The gradient vanishes; raise the lr, or swap sigmoid for ReLU",
+         "The gradient vanishes; add residual connections or better init"], 0,
         "A repeated product of numbers above 1...",
-        "Repeated multiplication is unstable both ways: factors < 1 vanish and factors > 1 explode. Exploding gradients show up as sudden loss spikes and NaN. Clipping caps the step; good init and LayerNorm/BatchNorm keep the per-layer factor near 1.",
+        "Repeated multiplication is unstable both ways: factors < 1 vanish and factors > 1 explode (1.5^50 is about 6e8). Exploding gradients show up as sudden loss spikes and NaN. Clipping and a lower lr limit the step; good init and LayerNorm/BatchNorm keep the per-layer factor near 1.",
         topic="act-gradients", level=3),
     mcq("Why do residual connections (y = x + f(x)) make very deep networks trainable?",
-        ["dy/dx = 1 + f'(x): the identity path carries the gradient straight back even when f'(x) is tiny, so it no longer has to pass through a long product of small factors",
-         "They remove the need for activation functions",
-         "They halve the number of parameters",
-         "They make the loss convex"], 0,
+        ["The identity path adds 1 to the derivative, so gradients reach early layers",
+         "The identity path skips the activations, so no unit's output is ever 0",
+         "The identity path halves the parameter count, so there is less to train",
+         "The identity path makes the loss convex, so any depth finds the minimum"], 0,
         "Differentiate x + f(x) with respect to x.",
-        "Without the skip, the gradient is a product of many per-layer factors, which can vanish. With skips, there is always a '+1' path, a gradient highway from the loss to every layer. That's why ResNets and every transformer block use residuals around both the attention and the MLP.",
+        "dy/dx = 1 + f'(x). Without the skip, the gradient is a product of many per-layer factors, which can vanish. With skips, there is always a '+1' path, a gradient highway from the loss to every layer, even when f'(x) is tiny. That's why ResNets and every standard transformer block use residuals around both the attention and the MLP.",
         diagram="""
  x ----------------(+)--> y
   \\               /
@@ -827,12 +1137,12 @@ QUESTIONS = [
         "A 1-D input of shape (3,) is treated as a single example and gives (2,). There is no implicit batch dimension added. Code that later indexes out[:, 0] will then break, so add .unsqueeze(0) when you predict one example with a model built for batches.",
         topic="layers-mlp", level=2),
     mcq("Your data batch is (32, 32): 32 examples with 32 features. By mistake you pass x.T to nn.Linear(32, 10). What happens?",
-        ["It runs without error and returns (32, 10) garbage: each 'example' is now one feature across the batch, so the model mixes examples together",
-         "RuntimeError: shape mismatch",
-         "PyTorch detects the transposition and fixes it",
-         "It returns (10, 32)"], 0,
+        ["It runs and returns (32, 10), but each row mixes up all the examples",
+         "It runs and returns (32, 10), because nn.Linear transposes x back",
+         "It runs and returns (10, 32), with one column for each example",
+         "It raises a RuntimeError, because the features are on the wrong axis"], 0,
         "Shape checks only compare sizes, and both sizes are 32.",
-        "With square shapes, the transposed tensor has a valid shape, so nothing complains. Loss may even go down a little. Defensive habits: avoid batch size == feature size in tests, assert shapes, and give dimensions names in comments. It's the ML version of swapping two same-typed function arguments.",
+        "With square shapes, the transposed tensor has a valid shape, so nothing complains: each 'example' is now one feature read across the whole batch. Loss may even go down a little. Defensive habits: avoid batch size == feature size in tests, assert shapes, and give dimensions names in comments. It's the ML version of swapping two same-typed function arguments.",
         analogy="Like calling transfer(to_account, from_account) when both are strings: the type checker is happy and the money goes the wrong way.",
         topic="layers-mlp", level=4),
     fill("nn.Linear(256, 64, bias=False) has ____ parameters.",
@@ -846,20 +1156,20 @@ QUESTIONS = [
         "Weights are tied: one 4x4 matrix (16) plus two separate biases (4 + 4) = 24. Without tying it would be 40. Tied input/output embeddings in language models save |vocab| * d_model parameters this way. Counting each module separately (summing per-layer counts) overstates the size.",
         topic="param-count", level=4),
     mcq("You train a 1B-parameter model in plain float32 with Adam. Roughly how much GPU memory do weights + gradients + optimizer state need, before activations?",
-        ["About 16 GB: 4 bytes each for weight, gradient, Adam's m and Adam's v",
-         "About 4 GB: just the weights",
-         "About 8 GB: weights and gradients",
-         "About 1 GB: one byte per parameter"], 0,
+        ["About 16 GB",
+         "About 12 GB",
+         "About 8 GB",
+         "About 4 GB"], 0,
         "Adam keeps two running averages per parameter.",
         "4 (weight) + 4 (grad) + 8 (m and v) = 16 bytes per parameter, so 16 GB for 1B parameters, and activations come on top. This arithmetic is why fine-tuning a 7B model doesn't fit on a 24 GB GPU without LoRA, 8-bit optimizers or sharding.",
         topic="param-count", level=4),
-    mcq("A binary classifier will see about 1% positives. Karpathy-style advice is to initialise the output layer's bias to log(p / (1 - p)) with p = 0.01. Why, and what is the value?",
-        ["About -4.6. The initial prediction then matches the base rate, so the first steps aren't spent just learning 'say no', and the initial loss is far lower",
-         "About +4.6, so the model starts predicting positives",
-         "0, because bias should always start at zero",
-         "About -0.01, the base rate itself"], 0,
-        "sigmoid(b) should equal 0.01.",
-        "log(0.01 / 0.99) = -4.595, and sigmoid(-4.595) = 0.01. With b = 0 the model starts at p = 0.5 and the first hundreds of steps go into pulling down the bias, often with a 'hockey-stick' loss curve. Matching the prior removes that. The same idea works for regression: set the output bias to the target mean.",
+    mcq("A binary classifier will see about 1% positives. A common tip is to initialise the output layer's bias to log(p / (1 - p)) with p = 0.01. Why, and what is the value?",
+        ["About -4.6, so the first predictions match the 1% base rate",
+         "About -2.0, so the first predictions match the 1% base rate",
+         "About +4.6, so the first predictions favour the rare class",
+         "About -0.01, so the first predictions are close to neutral"], 0,
+        "What should the sigmoid of the bias equal? Use the natural log.",
+        "log(0.01 / 0.99) = -4.595, and sigmoid(-4.595) = 0.01 (-2.0 comes from using log10). With b = 0 the model starts at p = 0.5, the initial loss is far higher, and the first steps go into just learning 'say no', often with a 'hockey-stick' loss curve. Matching the prior removes that. The same idea works for regression: set the output bias to the target mean.",
         topic="output-layer", level=4),
     out("import torch\nimport torch.nn as nn\ntorch.manual_seed(0)\nw = torch.empty(500, 1000)\nnn.init.kaiming_normal_(w, nonlinearity='relu')\nprint(round(w.std().item(), 3))",
         ["0.045", "0.032", "0.002", "1.0"], 0,
@@ -882,11 +1192,11 @@ QUESTIONS = [
          "Var(w) = 2 / fan_in. The factor 2 makes up for ReLU zeroing about half its inputs, which halves the second moment. Xavier's 1 / fan_in-style scale (2 / (fan_in + fan_out)) is for symmetric activations like tanh.",
          topic="init", level=3),
     mcq("GPT-2 scales the initial weights of each residual block's output projection by 1/sqrt(N), where N is the number of residual layers. Why?",
-        ["Every block ADDS its output to the residual stream, so with N blocks the stream's variance grows roughly with N; the scaling keeps the sum's variance about constant at init",
-         "It makes the model smaller on disk",
-         "It replaces the need for LayerNorm",
-         "It prevents the softmax from overflowing"], 0,
-        "Variances of independent added terms add up.",
+        ["Each block adds to the stream, so its variance would grow with N",
+         "Each block multiplies the stream, so its variance would shrink with N",
+         "Each block shares its weights, so N gradients would add up in one place",
+         "Each block normalises its output, so N of them would erase the signal"], 0,
+        "How does the spread of a sum depend on the number of terms?",
         "The residual stream is x + f1 + f2 + ... + fN. If each f has variance v, the total grows like N*v and activations blow up in deep stacks. Shrinking each block's output weights by 1/sqrt(N) cancels that. Same variance-preservation idea as Xavier/He, applied to depth instead of width.",
         topic="init", level=4),
 
@@ -897,11 +1207,11 @@ QUESTIONS = [
          "Logits are the unnormalised scores straight out of the last Linear layer: any real number, not summing to 1. Softmax (or sigmoid) turns them into probabilities. In PyTorch the model usually returns logits and the loss applies the softmax itself, so if you see a variable named 'logits' you know it is NOT probabilities yet. Feeding probabilities into CrossEntropyLoss is a classic silent bug.",
          topic="softmax", level=1),
     mcq("A layer is nn.Linear(3, 2). How many neurons does this layer contain?",
-        ["2: one per output, each looking at all 3 inputs",
-         "3: one per input",
-         "6: one per weight",
-         "5: inputs plus outputs"], 0,
-        "Each neuron produces exactly one output number.",
+        ["2",
+         "3",
+         "6",
+         "8"], 0,
+        "What does one neuron produce?",
         "A neuron = one weighted sum + bias = one output. nn.Linear(3, 2) gives 2 outputs, so it is 2 neurons, each with 3 weights and 1 bias (8 parameters in total). The 3 inputs are just the data coming in; they are not neurons of this layer. Counting weights (6) as neurons is the usual mix-up.",
         diagram="""inputs        neurons (this layer)
  x1 ---+----> [ n1: w11*x1+w12*x2+w13*x3+b1 ] -> y1
@@ -922,12 +1232,12 @@ QUESTIONS = [
        analogy="The architecture is your source code; the weights are the config values that a long-running job tunes. The job never rewrites the code.",
        topic="backprop-neuron", level=1),
     mcq("You build a spam classifier MLP: input -> hidden -> hidden -> one output. What is the standard choice of activations?",
-        ["ReLU (or GELU) in the hidden layers; sigmoid on the single output (or raw logit + BCEWithLogitsLoss)",
-         "Sigmoid in every layer, including the hidden ones",
-         "Softmax in the hidden layers and ReLU on the output",
-         "No activation in the hidden layers; sigmoid on the output is enough"], 0,
-        "Hidden layers want good gradients; the output wants a probability between 0 and 1.",
-        "Hidden layers use ReLU/GELU because they pass gradient 1 for positive inputs and train fast. The output must be a probability of 'spam', so it uses sigmoid (in PyTorch you usually return the raw logit and let BCEWithLogitsLoss apply it). Sigmoid everywhere trains slowly (vanishing gradients); no hidden activation collapses the whole net to logistic regression; ReLU on the output can't express 'probability'.",
+        ["ReLU in the hidden layers, sigmoid on the output",
+         "Sigmoid in the hidden layers, ReLU on the output",
+         "Softmax in the hidden layers, sigmoid on the output",
+         "No activation in the hidden layers, sigmoid on the output"], 0,
+        "What does a hidden layer need from its gradient, and the output from its range?",
+        "Hidden layers use ReLU/GELU because they pass a gradient of 1 (or close to it) for positive inputs and train fast. The output must be a probability of 'spam', so it uses sigmoid (in PyTorch you usually return the raw logit and let BCEWithLogitsLoss apply it). Sigmoid in hidden layers trains slowly (vanishing gradients); softmax there makes the units compete; no hidden activation collapses the whole net to logistic regression; ReLU on the output can't express a probability.",
         topic="activations", level=2),
     fill("nn.Linear(100, 10) has 100 x 10 = 1000 weights plus ____ biases.",
          "10",
@@ -951,11 +1261,11 @@ QUESTIONS = [
          "SiLU = swish (with beta = 1); PyTorch's docs say so directly. It is the gate inside SwiGLU ('Swish-Gated Linear Unit'), which LLaMA-style LLMs use in their MLP blocks. Knowing both names helps when a paper says swish and the code says nn.SiLU.",
          topic="gated-acts", level=2),
     mcq("Training with a very high learning rate, many hidden ReLU units suddenly output 0 for every example and never recover. What most likely happened?",
-        ["A huge update pushed their weights/bias so the pre-activation is negative for every input; ReLU's gradient there is 0, so nothing can pull them back",
-         "The learning rate made the ReLU outputs too large, so they overflowed to 0",
-         "ReLU units naturally switch off after a fixed number of epochs",
-         "The softmax at the output zeroed their gradients"], 0,
-        "What is ReLU's gradient for a negative input, and what does that mean for the next update?",
+        ["A huge update made their inputs negative for all data, where ReLU's slope is 0",
+         "A huge update made their outputs overflow, and the overflow was stored as 0",
+         "A huge update set their weights to exactly 0, where ReLU has no derivative",
+         "A huge update saturated the output softmax, which switches hidden units off"], 0,
+        "What would keep the next update from repairing the unit?",
         "That is dying ReLU. One big step (high lr, or a bad gradient spike) moves the bias strongly negative, so w . x + b < 0 for the whole dataset. The output is 0 and the local gradient is 0, so the weights get zero updates forever: a dead unit. Fixes: lower lr or warm-up, Leaky ReLU/GELU, sensible init. Seeing a sudden jump in 'fraction of zero activations' after an lr spike is the tell.",
         diagram="""ReLU and its gradient
  out |      /          grad |     ______ 1
@@ -965,19 +1275,19 @@ QUESTIONS = [
 dead unit: z < 0 for ALL inputs -> grad 0 -> no update""",
         topic="act-gradients", level=3),
     mcq("Softmax is standard on a classifier's output, but almost never used as the activation of a hidden layer. Why?",
-        ["It makes the units compete and sum to 1, so a hidden layer could not say 'several features are strongly present'; it also costs an exp per unit and squashes gradients",
-         "Softmax only works on vectors of length 10 or less",
-         "Softmax is linear, so it would collapse the hidden layers",
-         "Softmax cannot be differentiated, so backprop would stop there"], 0,
-        "What constraint does softmax put on its outputs, and is that what a feature detector wants?",
-        "A hidden layer is a set of feature detectors that should fire independently ('has wheels' AND 'has windows'). Softmax forces a fixed budget of 1 shared across all units, so one unit rising pushes the others down. At the output, that competition is exactly right for 'pick one class'. Softmax is differentiable and non-linear, so the other options are wrong; attention uses it inside transformers, but there it is choosing WHERE to look, which is again a 'shares of 1' job.",
+        ["Its outputs must sum to 1, so features can't all be strong at once",
+         "Its outputs are linear in the inputs, so stacked layers would collapse",
+         "Its outputs can't be differentiated, so backpropagation would stop there",
+         "Its outputs are rounded to 0 or 1, so the next layer loses the detail"], 0,
+        "What does a hidden layer want when a photo shows wheels AND windows?",
+        "A hidden layer is a set of feature detectors that should fire independently ('has wheels' AND 'has windows'). Softmax forces a fixed budget of 1 shared across all units, so one unit rising pushes the others down; it also costs an exp per unit and squashes gradients. At the output, that competition is exactly right for 'pick one class'. Softmax is differentiable and non-linear. Attention uses it inside transformers, but there it is choosing WHERE to look, which is again a 'shares of 1' job.",
         analogy="Softmax is a pie chart: great for 'what share does each class get', useless for 'how much of each ingredient is present'.",
         topic="softmax", level=3),
     mcq("Two layers with no activation: h = W1 x + b1, then y = W2 h + b2. Written as one layer y = W x + b, what is b?",
         ["W2 b1 + b2",
+         "W1 b2 + b1",
          "b1 + b2",
-         "b2 only; b1 disappears",
-         "W1 b2 + b1"], 0,
+         "b2"], 0,
         "Substitute h into the second line and expand.",
         "y = W2(W1 x + b1) + b2 = (W2 W1) x + (W2 b1 + b2). So the stack is exactly one Linear layer with W = W2 W1 and b = W2 b1 + b2. The first bias does not vanish, it gets transformed by W2. This is the algebra behind 'no activation means depth is useless': you paid for two layers of parameters and got the power of one.",
         diagram="""x -> [W1, b1] -> h -> [W2, b2] -> y
@@ -1006,11 +1316,11 @@ y |        ___
   |_/________ x""",
        topic="nonlinearity", level=4),
     mcq("nn.Linear(in, out) stores its weight with shape (out, in), not (in, out), and computes x @ W.T + b. Why is this layout sensible?",
-        ["Each row W[i] is one neuron's full weight vector, matching the math y = W x + b; the .T in forward is a free view, not a copy",
-         "A (in, out) weight would not fit in GPU memory",
-         "x @ W.T is mathematically different from W x, and gives better accuracy",
-         "It is needed because PyTorch batches are stored column-major"], 0,
-        "What does one row of W correspond to?",
+        ["Row W[i] holds one neuron's weights, matching y = W x + b",
+         "Row W[i] holds one input's weights, matching y = x W + b",
+         "Row W[i] holds one example's weights, matching the batch",
+         "Column W[:, i] holds one neuron's weights, matching x @ W.T"], 0,
+        "In y = W x + b, which numbers of W go into y[i]?",
         "Row i of W holds the 'in' weights of output neuron i, so W[i] is a neuron and W @ x is the textbook formula. With a batch stored as rows (batch, in), the same thing is x @ W.T, and .T just swaps strides (no data moved). The practical consequence: when you load weights from another framework (TensorFlow/Keras stores (in, out)) you must transpose them, and if in == out a missing transpose fails silently.",
         topic="layers-mlp", level=4),
 ]

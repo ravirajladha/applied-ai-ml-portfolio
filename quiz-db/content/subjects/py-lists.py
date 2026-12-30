@@ -1,4 +1,4 @@
-from helpers import mcq, tf, out, fill
+from helpers import mcq, tf, out, fill, lesson
 
 SUBJECT = "py-lists"
 
@@ -16,6 +16,334 @@ TOPICS = [
     ("iter-tools", "Looping helpers: enumerate, zip, reversed"),
     ("ml-patterns", "Lists in ML code: batches, padding, metrics"),
 ]
+
+LESSONS = {
+    "indexing-slicing": lesson(
+        "A list keeps its items in order, and you pick them out by position. Indexing takes one item; "
+        "slicing takes a run of items as a new list.",
+        ["Positions start at 0, so the first item is `a[0]` and the last item of an n-item list is `a[n - 1]`.",
+         "Negative indexes count from the end: `a[-1]` is the last item and `a[-2]` is the one before it.",
+         "A slice `a[start:stop]` gives a new list from `start` up to but not including `stop`, so `a[1:3]` holds two "
+         "items. Leave out a side to mean \"from the beginning\" or \"to the end\".",
+         "A third number is the step: `a[::2]` takes every second item and `a[::-1]` is a reversed copy. "
+         "Slicing never changes the original list.",
+         "Assigning to a slice changes the list in place and can change its length: `a[1:2] = [7, 8, 9]` replaces "
+         "one item with three."],
+        example="""
+a = [10, 20, 30, 40, 50]
+print(a[0], a[-1])       # 10 50
+print(a[1:4])            # [20, 30, 40]
+print(a[:2], a[-2:])     # [10, 20] [40, 50]
+print(a[1::2])           # [20, 40]
+print(a[::-1])           # [50, 40, 30, 20, 10]
+print(a[7:], a[3:99])    # [] [40, 50]
+a[1:3] = [0]             # two items out, one in
+print(a)                 # [10, 0, 40, 50]
+""",
+        trap="`a[10]` on a short list raises `IndexError`, but the slice `a[10:]` quietly returns `[]`. "
+             "A slice that runs out of range never fails, it just gives fewer items."),
+    "methods": lesson(
+        "Lists grow, shrink and get searched through their methods. Most of them change the list in place, "
+        "and that decides how you call them.",
+        ["`a.append(x)` adds one item at the end, `len(a)` counts the items, and `x in a` tells you whether a value "
+         "is present.",
+         "`append` always adds exactly one item, even when that item is a list. `a.extend(other)` adds each item of "
+         "`other` separately.",
+         "`a.insert(i, x)` puts `x` before position `i`. `a.pop()` removes and returns the last item, and `a.pop(i)` "
+         "does the same for the item at index `i`.",
+         "`a.remove(x)` deletes only the first match and `a.index(x)` returns its position. Both raise `ValueError` "
+         "when `x` is absent, while `a.count(x)` simply returns 0.",
+         "Methods that change the list (`append`, `extend`, `insert`, `remove`, `sort`, `reverse`, `clear`) return "
+         "`None`. `pop` is the exception: it returns the item it removed."],
+        example="""
+a = [5, 3]
+a.append(5)
+a.extend([1, 2])
+print(a)                 # [5, 3, 5, 1, 2]
+a.remove(5)              # the first 5 only
+a.insert(1, 9)
+print(a)                 # [3, 9, 5, 1, 2]
+last = a.pop()
+print(last, a)           # 2 [3, 9, 5, 1]
+print(a.index(5), a.count(7), 9 in a)   # 2 0 True
+a.append([7, 8])         # one item: a list
+print(len(a), a[-1])     # 5 [7, 8]
+""",
+        trap="`a = a.append(5)` throws the list away: `append` returns `None`, so `a` is now `None`. "
+             "Call `a.append(5)` on its own line. Also, `a.extend(\"hi\")` adds `'h'` and `'i'`, "
+             "because a string is a sequence of characters."),
+    "copying": lesson(
+        "A list can have more than one name. Knowing when you hold a second name and when you hold a real copy "
+        "saves you from data that changes \"by itself\".",
+        ["`b = a` copies nothing: `a` and `b` are two names for one list (an alias), so a change made through either "
+         "name shows through both.",
+         "`a.copy()`, `a[:]` and `list(a)` each build a new outer list, so appending to the copy or replacing one of "
+         "its items leaves the original alone.",
+         "These are shallow copies: the new list holds the same item objects, so an inner list is still shared between "
+         "the original and the copy.",
+         "`copy.deepcopy(a)` copies the inner lists as well, which gives a fully independent structure.",
+         "`==` asks whether two lists have equal contents, and `is` asks whether they are the very same object. "
+         "A copy is `==` to the original but is not the same object."],
+        example="""
+import copy
+a = [1, [2, 3]]
+alias, shallow, deep = a, a.copy(), copy.deepcopy(a)
+a[0] = 99
+a[1].append(4)
+print(alias)     # [99, [2, 3, 4]]
+print(shallow)   # [1, [2, 3, 4]]
+print(deep)      # [1, [2, 3]]
+print(alias is a, shallow is a)       # True False
+print(a[:] == a, a[:] is a)           # True False
+""",
+        trap="`b = a[:]` looks like a full copy, but with nested lists `b[0].append(1)` also changes `a[0]`, "
+             "because both outer lists point to the same inner list. Use `copy.deepcopy` for nested data."),
+    "nested": lesson(
+        "A list of lists is the plain-Python way to hold a table or grid: each inner list is one row. "
+        "It is the step before a NumPy 2-D array.",
+        ["`m[r]` gives row `r`, and `m[r][c]` then picks column `c` from that row. Both indexes start at 0.",
+         "`len(m)` is the number of rows and `len(m[0])` is the number of columns in the first row.",
+         "`for row in m` walks the rows one by one, and `[row[0] for row in m]` collects the first column.",
+         "Build a grid with a comprehension such as `[[0] * 3 for _ in range(2)]`, which makes a separate row list "
+         "each time round.",
+         "`zip(*m)` swaps rows and columns: `list(zip(*m))` gives the columns as tuples."],
+        example="""
+m = [[1, 2, 3],
+     [4, 5, 6]]
+print(m[0][2], len(m), len(m[0]))   # 3 2 3
+print([row[0] for row in m])        # [1, 4]
+print(list(zip(*m)))     # [(1, 4), (2, 5), (3, 6)]
+good = [[0] * 2 for _ in range(2)]
+bad = [[0] * 2] * 2      # one row, listed twice
+good[0][0] = bad[0][0] = 7
+print(good)              # [[7, 0], [0, 0]]
+print(bad)               # [[7, 0], [7, 0]]
+""",
+        trap="`[[0] * 3] * 3` does not make three rows. It makes one row and three references to it, so "
+             "`grid[0][0] = 1` shows up in every row. Build the rows with a comprehension."),
+    "tuples": lesson(
+        "A tuple is a fixed group of values, like a (latitude, longitude) pair. It also powers one of Python's "
+        "handiest features: giving several names their values in one line.",
+        ["A tuple is written with commas, usually inside round brackets: `(3, 4)`. You index and slice it just like a "
+         "list.",
+         "A tuple is immutable, meaning it cannot be changed after it is made: `t[0] = 10` raises `TypeError`, and "
+         "there is no `append`.",
+         "Unpacking gives each item its own name: `x, y = (3, 4)`. The number of names must match the number of items, "
+         "or you get `ValueError`.",
+         "`a, b = b, a` swaps two values, and a starred name collects the leftover items as a list: "
+         "`first, *rest = [10, 20, 30]`.",
+         "A tuple of immutable items is hashable (it has a fixed hash value), so it can be a dict key or a set member. "
+         "A list cannot."],
+        example="""
+point = (28.61, 77.21)          # lat, lon of Delhi
+lat, lon = point
+print(lon)                      # 77.21
+lo, hi = 9, 2
+lo, hi = hi, lo                 # swap
+print(lo, hi)                   # 2 9
+head, *tail = ["a", "b", "c"]
+print(head, tail)               # a ['b', 'c']
+seats = {("S1", 42): "Asha"}    # tuple as a dict key
+print(seats[("S1", 42)])        # Asha
+print(len((5,)))                # 1
+""",
+        trap="`(5)` is just the int 5 in brackets, not a tuple. A one-item tuple needs a trailing comma: `(5,)`. "
+             "The comma makes the tuple, not the brackets."),
+    "stack-queue": lesson(
+        "Two everyday patterns: a stack hands back the newest item first (like undo), and a queue serves the "
+        "oldest first (like a ticket line). Python has a good tool for each.",
+        ["A stack is last in, first out. A plain list does it well: `append(x)` pushes on top and `pop()` takes the "
+         "top item off, both at the end of the list.",
+         "A queue is first in, first out: items leave in the order in which they arrived.",
+         "`a.pop(0)` can serve as a queue but is slow on a long list, because every remaining item has to shift one "
+         "place left each time.",
+         "`collections.deque` (a double-ended queue) adds and removes quickly at both ends, with `append`, "
+         "`appendleft`, `pop` and `popleft`.",
+         "`deque(maxlen=n)` keeps only the newest `n` items and drops the oldest automatically, which suits a sliding "
+         "window such as the last few loss values."],
+        example="""
+from collections import deque
+stack = ["open", "type"]
+stack.append("paste")
+print(stack.pop(), stack[-1])   # paste type
+q = deque(["asha", "kiran"])
+q.append("meena")               # joins at the back
+print(q.popleft(), list(q))     # asha ['kiran', 'meena']
+q.appendleft("vip")
+print(list(q))                  # ['vip', 'kiran', 'meena']
+last3 = deque(maxlen=3)
+last3.extend([0, 1, 2, 3, 4])   # only 3 fit
+print(list(last3))              # [2, 3, 4]
+""",
+        trap="Draining a long list with `tasks.pop(0)` in a loop takes time that grows with the square of its length, "
+             "since each call shifts all the remaining items. Use a `deque` and `popleft()`."),
+    "sorting": lesson(
+        "Sorting puts items in order: scores from high to low, names from A to Z, files by size. Python gives "
+        "you two ways to do it, and they differ in what they return.",
+        ["`sorted(a)` returns a new sorted list and leaves `a` unchanged, and it accepts any iterable. `a.sort()` "
+         "sorts the list itself in place.",
+         "Both sort from smallest to largest by default. Pass `reverse=True` for largest first.",
+         "`key=` takes a function that is called once per item, and the items are ordered by its results: "
+         "`sorted(words, key=len)` orders words by length.",
+         "The sort is stable: items with equal keys keep their original order. A key that returns a tuple, such as "
+         "`(-score, name)`, sorts by the first field and breaks ties with the second.",
+         "Strings compare character by character, so every uppercase letter sorts before lowercase and `\"10\"` sorts "
+         "before `\"9\"`. Comparing an `int` with a `str` raises `TypeError`."],
+        example="""
+nums = [40, 25, 90]
+print(sorted(nums), nums)     # [25, 40, 90] [40, 25, 90]
+nums.sort(reverse=True)
+print(nums)                   # [90, 40, 25]
+towns = ["pune", "goa", "agra", "delhi"]
+print(sorted(towns, key=len))
+# ['goa', 'pune', 'agra', 'delhi']
+print(sorted(["v9", "v10", "V2"]))   # ['V2', 'v10', 'v9']
+runs = [("gill", 60), ("rohit", 82), ("asha", 82)]
+print(sorted(runs, key=lambda r: (-r[1], r[0])))
+# [('asha', 82), ('rohit', 82), ('gill', 60)]
+""",
+        trap="`result = nums.sort()` leaves `result` as `None`, because `.sort()` sorts in place and returns nothing. "
+             "Write `nums.sort()` on its own line, or use `result = sorted(nums)`."),
+    "complexity": lesson(
+        "The same job can take a blink or a minute depending on which list operation you pick. Big-O notation "
+        "says how the work grows as the list grows to n items.",
+        ["O(1) means the time stays about the same however long the list is. O(n) means the time grows in step with "
+         "the number of items.",
+         "Reading or writing `a[i]`, `len(a)`, `a.append(x)` and `a.pop()` are O(1). For append this is an average "
+         "(amortised): an occasional append is slower while the list makes more room.",
+         "`x in a`, `a.index(x)`, `a.count(x)` and `a.remove(x)` are O(n), because Python checks the items one by one.",
+         "`a.insert(0, x)` and `a.pop(0)` are O(n), because every other item has to shift one place.",
+         "For many membership checks, convert once to a set, where `x in s` is O(1) on average. For work at the front, "
+         "use `collections.deque`."],
+        example="""
+Operation on a list of n items       Cost
+a[i]   len(a)                        O(1)
+a.append(x)   a.pop()                O(1)
+x in a   a.index(x)   a.remove(x)    O(n)
+a.insert(0, x)   a.pop(0)            O(n)
+
+1,000 lookups among 1,000,000 ids:
+  in a list: up to 1,000 x 1,000,000 comparisons
+  in a set:  about 1,000 hash lookups
+""",
+        lang="text",
+        trap="`if x in big_list` inside a loop looks harmless, but each check scans the list, so n checks on n items "
+             "cost O(n^2). Build `seen = set(big_list)` once and test against that."),
+    "mutable-defaults": lesson(
+        "A default argument value is created once and then reused. With a list as the default, that gives one "
+        "of Python's best-known surprises: a function that remembers earlier calls.",
+        ["A default value such as `bucket=[]` is evaluated once, when the `def` line runs, not each time the function "
+         "is called.",
+         "So every call that leaves the argument out gets the same list object, and anything appended in one call is "
+         "still there in the next.",
+         "Defaults that cannot be changed in place, such as `0`, `\"\"`, `None` or a tuple, are safe.",
+         "The standard fix is `def f(x, acc=None):` followed by `if acc is None: acc = []`, which makes a fresh list "
+         "on each call.",
+         "The stored defaults are visible in `f.__defaults__`, and that is where the growing list lives."],
+        example="""
+def log_bad(msg, seen=[]):
+    seen.append(msg)
+    return seen
+
+def log_ok(msg, seen=None):
+    if seen is None:
+        seen = []            # fresh list per call
+    seen.append(msg)
+    return seen
+
+print(log_bad("a"), log_ok("a"))   # ['a'] ['a']
+print(log_bad("b"), log_ok("b"))   # ['a', 'b'] ['b']
+""",
+        trap="`def add(item, bucket=[])` does not start with an empty list on each call. The one list made at `def` "
+             "time keeps growing, so a later call also returns the earlier calls' items. Default to `None` and "
+             "create the list inside the function."),
+    "internals": lesson(
+        "Seeing what a list really is in memory explains its speed and its copy behaviour: why indexing is "
+        "instant, why append is cheap, and why copies share items.",
+        ["A list does not hold its items directly. It holds references, which are pointers to objects stored "
+         "elsewhere in memory, in one continuous block (an array).",
+         "That is why one list can mix types, why `a[i]` is equally fast for any `i`, and why a shallow copy shares "
+         "the same item objects.",
+         "When the block is full, Python moves the references to a bigger block with spare slots, so most appends "
+         "just fill a free slot. This over-allocation makes append O(1) on average.",
+         "The list object stays the same while it grows: `id(a)` does not change, and every other name for the list "
+         "sees the new items.",
+         "`sys.getsizeof(a)` counts only the list's own block of references, not the objects they point to."],
+        example="""
+import sys
+a = []
+before = id(a)
+sizes = []
+for i in range(9):
+    a.append(i)
+    sizes.append(sys.getsizeof(a))
+print(id(a) == before)        # True: same list object
+print(len(set(sizes)))        # 3: size grows in jumps
+row = [0]
+pair = [row, row]             # two references, one object
+print(pair[0] is pair[1])     # True
+""",
+        trap="`sys.getsizeof(a)` is not the memory used by your data. For a list of long strings it reports only the "
+             "references, 8 bytes each on 64-bit Python, while the strings themselves take far more."),
+    "iter-tools": lesson(
+        "Python loops rarely need index arithmetic. A few built-in helpers give you positions, pairs, reverse "
+        "order and quick summaries in code that reads well.",
+        ["`enumerate(a)` gives `(index, item)` pairs, so `for i, x in enumerate(a)` replaces `range(len(a))`. "
+         "Add `start=1` to count from 1.",
+         "`zip(a, b)` pairs items by position as tuples: first with first, second with second. It stops at the shorter "
+         "input without any error.",
+         "`reversed(a)` walks a list from last to first without building a reversed copy. Like `zip` and `enumerate`, "
+         "it gives an iterator, which can be read only once.",
+         "`min(a)`, `max(a)` and `sum(a)` summarise a list of numbers. `min` and `max` raise `ValueError` on an empty "
+         "list unless you pass `default=`.",
+         "The loop variable is only a name for the current item: giving it a new value (`x = x * 10`) does not change "
+         "the list. Assign to `a[i]`, with `i` from `enumerate`, to change it."],
+        example="""
+names = ["asha", "kiran", "meena"]
+marks = [91, 78]
+for i, n in enumerate(names, start=1):
+    print(i, n)              # 1 asha / 2 kiran / 3 meena
+print(list(zip(names, marks)))
+# [('asha', 91), ('kiran', 78)]
+print(list(reversed(marks)))         # [78, 91]
+print(min(marks), sum(marks))        # 78 169
+print(max([], default=0))            # 0
+for m in marks:
+    m = m + 5                # new value for m only
+print(marks)                 # [91, 78]
+""",
+        trap="`zip(a, b)` with lists of different lengths drops the extra items silently, so a missing label goes "
+             "unnoticed. `zip(a, b, strict=True)` raises `ValueError` instead."),
+    "ml-patterns": lesson(
+        "Before data reaches NumPy or PyTorch it usually lives in plain lists: file paths, token ids, a loss "
+        "per epoch. A few list habits cover most of that code.",
+        ["Keep a metric history by starting with an empty list and calling `losses.append(value)` once per epoch. "
+         "`losses[-1]` is then the latest value.",
+         "Cut data into batches with slices: take `data[i:i + size]` for each `i` in `range(0, len(data), size)`. "
+         "The last batch may be smaller.",
+         "Lists are not vectors: `a + b` joins two lists and `a * 2` repeats one. Convert to a NumPy array for "
+         "element-wise maths.",
+         "`max(runs, key=...)` picks the best run from a list of results. Shuffle the data before a train/validation "
+         "split, so both parts are a fair mix and not just the order the file came in.",
+         "Rows of different lengths cannot become a NumPy array directly (`ValueError`), so pad each row to the same "
+         "length first."],
+        example="""
+ids = [11, 12, 13, 14, 15]
+batches = [ids[i:i + 2] for i in range(0, len(ids), 2)]
+print(batches)           # [[11, 12], [13, 14], [15]]
+print([1, 2] + [10, 20], [0] * 3)
+# [1, 2, 10, 20] [0, 0, 0]
+rows = [[5, 6, 7], [8]]
+width = max(len(r) for r in rows)
+padded = [r + [0] * (width - len(r)) for r in rows]
+print(padded)            # [[5, 6, 7], [8, 0, 0]]
+runs = [("lr=0.1", 0.81), ("lr=0.01", 0.93)]
+print(max(runs, key=lambda r: r[1])[0])   # lr=0.01
+""",
+        trap="`random.shuffle(X)` followed by `random.shuffle(y)` puts the two lists in different orders, so each "
+             "feature row gets the wrong label and nothing fails. Shuffle one list of `(x, y)` pairs, or shuffle "
+             "a list of indexes and use it for both."),
+}
 
 QUESTIONS = [
     # ---------------------------------------------------------------- level 1
@@ -93,7 +421,7 @@ QUESTIONS = [
         topic="nested", level=1),
     mcq("Which of these creates a tuple?",
         ["point = (3, 4)", "point = [3, 4]", "point = {3, 4}", "point = <3, 4>"], 0,
-        "Tuples use round brackets.",
+        "What does Python print for a function that returns two values?",
         "( ) makes a tuple, [ ] a list, { } a set. A tuple is a list you can't change.",
         topic="tuples", level=1),
     out('point = (3, 4)\npoint[0] = 10',
@@ -196,7 +524,10 @@ QUESTIONS = [
         "b is a separate list, so appending to b doesn't touch a.",
         topic="copying", level=2),
     mcq("Which of these does NOT make a new list (it only creates another name for `a`)?",
-        ["b = a", "b = a[:]", "b = list(a)", "b = a.copy()"], 0,
+        ["Assigning it: b = a",
+         "Slicing it: b = a[:]",
+         "Converting it: b = list(a)",
+         "Copying it: b = a.copy()"], 0,
         "Three of them build a fresh outer list.",
         "a[:], list(a) and a.copy() all build a new (shallow) copy. b = a just binds a second name to the same object.",
         topic="copying", level=2),
@@ -240,19 +571,22 @@ QUESTIONS = [
    front                  back
 """),
     mcq("You process a to-do queue by calling `tasks.pop(0)` on a Python list of 1 million items. What's the problem?",
-        ["Each pop(0) shifts every remaining item left, so it's O(n) per call",
-         "pop(0) raises an error on long lists",
-         "pop(0) removes the last item, not the first",
-         "Nothing; pop(0) is O(1) like pop()"], 0,
-        "What has to happen to the items after index 0?",
-        "A list is a contiguous array, so removing the front means moving all other items. Use collections.deque and popleft() for O(1).",
+        ["Each call shifts every remaining item left",
+         "Each call builds a new list without the item",
+         "Each call removes the last item, not the first",
+         "Each call searches the list for the value 0"], 0,
+        "Would tasks.pop(), at the other end, have the same problem?",
+        "A list is a contiguous array, so removing the front means moving all other items: O(n) per call. Use collections.deque and popleft() for O(1).",
         topic="stack-queue", level=2,
         diagram="""
  pop(0):  [ X | b | c | d | ... ]
                <-  <-  <-  every item moves one slot left
 """),
     mcq("What's the typical time complexity of `x in my_list` for a list of n items?",
-        ["O(n): it checks items one by one", "O(1): lists are hashed", "O(log n): lists are kept sorted", "O(n log n)"], 0,
+        ["O(n): it checks the items one by one",
+         "O(1): it looks up the item by its hash",
+         "O(log n): it halves the list each time",
+         "O(n log n): it sorts the list first"], 0,
         "Does a list know where a value is without looking?",
         "A list has no index by value, so `in` scans from the start. For many membership checks convert to a set (O(1) average).",
         topic="complexity", level=2,
@@ -393,15 +727,21 @@ QUESTIONS = [
         topic="sorting", level=3,
         analogy='Like asking whether a banana is bigger than the number 3: Python refuses to guess, where JS would quietly convert one of them.'),
     mcq("You need to check `user_id in seen` 100,000 times against 100,000 ids. Which is the right fix if `seen` is a list?",
-        ["Convert seen to a set once, then check membership", "Sort the list first", "Use seen.index(user_id) instead", "Use a tuple instead of a list"], 0,
-        "Which container has O(1) average lookup?",
+        ["Convert seen to a set once, then check membership",
+         "Sort seen once, then check membership with `in`",
+         "Call seen.index(user_id) and catch the ValueError",
+         "Convert seen to a tuple once, then check membership"], 0,
+        "What does a single check cost in each version?",
         "List membership is O(n), so 100k checks is ~10^10 steps. A set is hashed: O(1) average per check.",
         topic="complexity", level=3,
         analogy='A list is reading the whole guest list each time; a set is a bouncer who knows instantly whether a name is on it.'),
     mcq("Which operation on a list of n items is O(n), not O(1)?",
-        ["a.insert(0, x)", "a.append(x)", "a.pop()", "a[i] = x"], 0,
-        "Which one forces everything to shift?",
-        "Inserting at the front moves all n items one slot right. Append, pop from the end and index assignment don't move anything.",
+        ["a.insert(0, x)",
+         "a.append(x)",
+         "x = a[n // 2]",
+         "a.pop()"], 0,
+        "How many existing items have to move in each case?",
+        "Inserting at the front moves all n items one slot right. Append, pop from the end and access by index don't move anything.",
         topic="complexity", level=3),
     out('def add(item, bucket=None):\n    if bucket is None:\n        bucket = []\n    bucket.append(item)\n    return bucket\n\nadd(1)\nprint(add(2))',
         ["[2]", "[1, 2]", "None", "[None, 2]"], 0,
@@ -475,19 +815,19 @@ QUESTIONS = [
         "Two separately built lists are equal but different objects; a[:] always builds a new list, so it's never `is` a.",
         topic="copying", level=4),
     mcq("Why is `sum(list_of_lists, [])` a poor way to flatten 10,000 small lists?",
-        ["Each + builds a new, longer list, so total work is quadratic",
-         "sum() only works on numbers and raises TypeError",
-         "It flattens recursively and blows the stack",
-         "It silently drops empty lists"], 0,
+        ["Each step copies everything joined so far",
+         "Each step flattens one more level of nesting",
+         "Each step sorts the items joined so far",
+         "Each step checks the type of every old item"], 0,
         "What does `acc + next_list` cost when acc is already long?",
         "sum does acc = acc + item each step, copying everything so far every time: O(n^2). Use itertools.chain.from_iterable or a comprehension.",
         topic="complexity", level=4,
         analogy='Like photocopying the whole growing pile every time you add one more page.'),
     mcq("`bisect.insort(a, x)` finds the insert position in O(log n). What's the total cost of one insort on a list?",
-        ["O(n), because inserting into the array still shifts items",
-         "O(log n), because the search dominates",
-         "O(1) amortised, like append",
-         "O(n log n), because it re-sorts the list"], 0,
+        ["O(n), as the insert shifts items",
+         "O(log n), as the search dominates",
+         "O(1) amortised, as with append",
+         "O(n log n), as it sorts the list again"], 0,
         "Finding the spot and making room are two separate costs.",
         "The binary search is O(log n) but list.insert shifts the tail, which is O(n). For many sorted inserts consider a heap or a balanced structure.",
         topic="complexity", level=4,
@@ -531,21 +871,21 @@ QUESTIONS = [
        "The list object (header) stays put; only its internal pointer array is reallocated. So id() and every alias stay valid.",
        topic="internals", level=4),
     mcq("Why does CPython grow a list's capacity by a proportion of its size (about 1/8 extra plus a little) instead of a fixed +10 slots?",
-        ["Proportional growth makes the total copying cost per append O(1) amortised; fixed growth makes it O(n)",
-         "Fixed growth would waste more memory on small lists",
-         "The OS can only allocate memory in powers of two",
-         "So that id() stays stable"], 0,
+        ["It makes copying O(1) per append on average",
+         "It lets the list shrink later without a copy",
+         "It lets the OS give memory in powers of two",
+         "It keeps the unused slots below ten per list"], 0,
         "Count how many times you copy everything when growing to n items.",
-        "Growing by a constant means about n/10 resizes, each copying O(n) items: O(n^2) total. Geometric growth means O(log n) resizes whose copy costs sum to O(n).",
+        "Growing by a constant means about n/10 resizes, each copying O(n) items: O(n^2) total, or O(n) per append. Geometric growth means O(log n) resizes whose copy costs sum to O(n), so each append is O(1) amortised.",
         topic="internals", level=4,
         analogy="Same reason Java's ArrayList grows by 1.5x and C++ vector by ~2x."),
     mcq("Which is a fair reason to use a tuple instead of a list for a fixed record like (lat, lon)?",
-        ["It's immutable and hashable, so it can be a dict key or set member, and it's slightly smaller in memory",
-         "Tuple indexing is O(1) but list indexing is O(n)",
-         "Tuples are sorted automatically",
-         "Tuples can hold more items than lists"], 0,
+        ["It is hashable, so it can be a dict key or a set member",
+         "It is indexed in O(1), while a list is indexed in O(n)",
+         "It is kept in sorted order, so searching it is faster",
+         "It is unlimited in size, while a list has a maximum"], 0,
         "Think about what immutability allows.",
-        "Tuples can be hashed (if their items are), signal 'fixed shape', and skip the over-allocation lists need. Both index in O(1).",
+        "Tuples can be hashed (if their items are) because they are immutable. They also signal 'fixed shape' and take slightly less memory, as they skip the over-allocation lists need. Both index in O(1).",
         topic="tuples", level=4,
         analogy='A tuple is a sealed, labelled envelope; a list is a whiteboard anyone can edit.'),
     out('a, b, *c, d = range(4)\nprint(c)\nx, y = [1, 2, 3]',
@@ -661,11 +1001,11 @@ QUESTIONS = [
        "Iterators are single-use: after list(z) consumes it, a second list(z) is []. Wrap it in list() once if you need it more than once.",
        topic="iter-tools", level=3),
     mcq("You shuffle training data with `random.shuffle(X)` and then `random.shuffle(y)`. What's wrong?",
-        ["The two shuffles use different random orders, so examples no longer line up with their labels",
-         "random.shuffle returns a new list and leaves X unchanged",
-         "Nothing; shuffling both keeps them aligned",
-         "random.shuffle only works on NumPy arrays"], 0,
-        "Each call draws a fresh random order.",
+        ["Each shuffle uses its own random order, so the pairs break",
+         "Each shuffle returns a new list, so X and y don't change",
+         "Each shuffle sorts the list first, so the order isn't random",
+         "Each shuffle needs a NumPy array, so lists raise an error"], 0,
+        "After both calls, which label sits at the position of the old X[0]?",
         "The pairs (X[i], y[i]) are broken, so the model trains on random labels and accuracy drops to chance. Shuffle one list of indices and apply it to both, or shuffle zipped pairs.",
         topic="ml-patterns", level=3,
         analogy="Shuffling the question cards and, separately, the answer cards: every card is still there, but the answers no longer match."),
@@ -722,8 +1062,11 @@ QUESTIONS = [
  reset_b:  b, xs --> [1, 2] -> emptied in place -> []
 """),
     mcq("Which line gives fully independent rows of a 2-D list of numbers `grid`, without importing `copy`?",
-        ["new = [row[:] for row in grid]", "new = grid[:]", "new = list(grid)", "new = grid * 1"], 0,
-        "You need a new outer list AND a new list for each row.",
+        ["new = [row[:] for row in grid]",
+         "new = [row for row in grid]",
+         "new = list(grid)",
+         "new = grid.copy()"], 0,
+        "After new[0][0] = 9, what does grid[0][0] show?",
         "The comprehension copies every row. The other three copy only the outer list, so the rows are still shared. For deeper nesting use copy.deepcopy.",
         topic="copying", level=3),
     out('m = [[1, 2], [3, 4]]\nflat = [x for row in m for x in row]\nprint(flat)',
@@ -733,7 +1076,7 @@ QUESTIONS = [
         topic="nested", level=3),
     mcq("What is `m` after this code runs?",
         ["[[1, 2], [3, 4]]", "[[0, 0], [0, 0]]", "[[0, 0], [3, 4]]", "TypeError"], 0,
-        "Assigning to the loop variable doesn't touch the list.",
+        "What does the name row point to before and after the assignment?",
         "row = [0, 0] just rebinds the name row. To change rows in place write row[:] = [0, 0], or m[i] = [0, 0].",
         topic="nested", level=3,
         code='m = [[1, 2], [3, 4]]\nfor row in m:\n    row = [0, 0]'),
@@ -743,12 +1086,18 @@ QUESTIONS = [
         "x = 1, creates a one-item tuple. A stray trailing comma like `total = compute(),` is a classic bug: total becomes a tuple and later maths fails.",
         topic="tuples", level=3),
     mcq("You need a lightweight immutable record with named fields (`p.x`, `p.y`) that still unpacks and compares like a tuple. Which fits?",
-        ["collections.namedtuple (or typing.NamedTuple)", "A list", "A dict", "A set"], 0,
-        "It's a tuple subclass with field names.",
-        "namedtuple('P', 'x y') makes a class whose instances are tuples: p.x works, p[0] works, and P(1, 2) == (1, 2) is True. A dict is mutable and doesn't unpack by position.",
+        ["collections.namedtuple",
+         "dataclass(frozen=True)",
+         "types.SimpleNamespace",
+         "collections.OrderedDict"], 0,
+        "With which one can you write a, b = p and also test p == (1, 2)?",
+        "namedtuple('P', 'x y') makes a class whose instances are tuples: p.x works, p[0] works, and P(1, 2) == (1, 2) is True. typing.NamedTuple is the same with type hints. A frozen dataclass is immutable with named fields, but it isn't a tuple, so it neither unpacks nor equals one. SimpleNamespace and OrderedDict are mutable.",
         topic="tuples", level=3),
     mcq("What does `return mean, std` in a function actually return?",
-        ["One tuple (mean, std) that the caller can unpack", "Two separate return values", "A list [mean, std]", "Only mean; std is ignored"], 0,
+        ["One tuple, which the caller can unpack",
+         "Two separate values, with no container",
+         "One list, which the caller can change",
+         "One value, mean, because std is ignored"], 0,
         "Remember what the comma does.",
         "The comma builds a tuple, so the function returns one object. `m, s = stats(x)` unpacks it. That's how Python 'returns multiple values'.",
         topic="tuples", level=3),
@@ -783,12 +1132,12 @@ QUESTIONS = [
         "Case is ignored for comparison, and the stable sort keeps tied items in their original order: 'a' came before 'A', and 'b' before 'B'.",
         topic="sorting", level=3),
     mcq("Why can `for i in range(len(a)): total += sum(a[i:])` be very slow on a long list?",
-        ["Every slice a[i:] copies the rest of the list, so the loop does O(n^2) work",
-         "Slicing is O(1) but sum is O(n^2)",
-         "range(len(a)) builds a huge list in memory",
-         "Python caches every slice, so memory runs out"], 0,
+        ["Every pass copies and adds up the whole tail again",
+         "Every pass sorts the tail before adding it up",
+         "Every pass builds the full range(len(a)) again",
+         "Every pass keeps its slice until the loop ends"], 0,
         "Is a list slice a window or a new list?",
-        "List slices create new lists, costing O(k) for k items. Doing that n times is quadratic. Keep a running total, or use indexes instead of slicing in a loop.",
+        "List slices create new lists, costing O(k) for k items, and sum then walks those k items. Doing that n times is O(n^2). Keep a running total instead; replacing the slice with indexes saves the copying but still adds up every tail.",
         topic="complexity", level=3),
     tf("`len(a)` on a list is O(n) because Python counts the items each time you call it.", False,
        "The list keeps a number in its header.",
@@ -800,7 +1149,7 @@ QUESTIONS = [
          topic="complexity", level=3),
     mcq("You have a list of file paths with repeats and must drop duplicates but keep the first-seen order. Which is best?",
         ["list(dict.fromkeys(paths))", "list(set(paths))", "sorted(set(paths))", "A loop doing `if p not in out: out.append(p)`"], 0,
-        "Dicts remember insertion order, and keys are unique.",
+        "Which built-in type gives you unique keys, and in what order does it keep them?",
         "dict.fromkeys keeps the first occurrence of each key, in order, in O(n). set() loses the order, sorted() changes it, and the `not in out` loop is O(n^2).",
         topic="ml-patterns", level=3),
     mcq("Which default argument is safe to use as-is?",
@@ -819,12 +1168,12 @@ QUESTIONS = [
        "A slice copies the references into a new outer list. Every element object is shared, which is fine for immutable items and a trap for mutable ones.",
        topic="internals", level=3),
     mcq("Why is `sum(values)` over a Python list of 1 million floats much slower than `np.sum(arr)`?",
-        ["Each list item is a separate boxed object, so Python follows a pointer and checks the type for every element",
-         "sum() sorts the list first",
-         "Lists can't hold more than 65,536 floats efficiently",
-         "np.sum uses the GPU automatically"], 0,
+        ["Each item is a separate object that must be followed and checked",
+         "Each item is converted to a NumPy float before it is added",
+         "The list is sorted first, so that small floats are added first",
+         "The array is summed on the GPU, while the list stays on the CPU"], 0,
         "Recall what a list slot actually stores.",
-        "A list holds pointers to float objects scattered in memory, and the loop runs in the interpreter. NumPy stores raw doubles side by side and sums them in C.",
+        "A list holds pointers to boxed float objects scattered in memory, so sum() follows a pointer and checks a type for every element. NumPy stores raw doubles side by side and sums them in a tight C loop.",
         topic="internals", level=3),
 
     # ---------------------------------------------------------------- level 4
@@ -864,11 +1213,11 @@ QUESTIONS = [
         topic="nested", level=4,
         code='nums = [1, 2, 3]\nfor x in nums:\n    if x < 3:\n        nums.append(x + 10)'),
     mcq("In `[[0] * 3] * 3`, why is the inner `[0] * 3` harmless but the outer `* 3` a trap?",
-        ["Both repeat references; sharing the immutable int 0 is fine, sharing one mutable row list is not",
-         "The inner * copies values and the outer * copies references",
-         "Python special-cases numbers in *",
-         "The outer * is lazy and the inner * is eager"], 0,
-        "What happens when you 'change' a shared int vs a shared list?",
+        ["Sharing an immutable int is safe; sharing a mutable row is not",
+         "The inner * copies its values; the outer * copies references",
+         "The inner * runs at once; the outer * waits until it is used",
+         "The inner * makes three new ints; the outer * reuses one row"], 0,
+        "After grid[0][0] = 1, which object is different from before: the number 0 or the row?",
         "* never copies objects. grid[0][0] = 1 replaces the int in the row (ints can't change), but every outer slot points to that same row, so all rows show it.",
         topic="nested", level=4),
     out('(a, b), *rest = [(1, 2), 3, 4]\nprint(a, b, rest)',
@@ -878,8 +1227,8 @@ QUESTIONS = [
         topic="tuples", level=4),
     mcq("What is `x` after this code runs?",
         ["[1, 9]", "[9, 2]", "[9, 9]", "IndexError"], 0,
-        "The right side is built first; then targets are assigned LEFT to RIGHT.",
-        "i becomes 1 first, and only then is x[i] worked out as a target, so x[1] = 9. Unpacking into a name and an index that uses it is a subtle bug source.",
+        "Which value does i have by the time x[i] is worked out?",
+        "The right side is built first, then the targets are assigned from left to right. i becomes 1 first, and only then is x[i] worked out as a target, so x[1] = 9. Unpacking into a name and an index that uses it is a subtle bug source.",
         topic="tuples", level=4,
         code='x = [1, 2]\ni = 0\ni, x[i] = 1, 9',
         diagram="""
@@ -913,7 +1262,10 @@ QUESTIONS = [
         "This is the 'largest number' interview problem: order by concatenation, so 34, then 3, then 30. cmp_to_key adapts an old two-argument comparator to key=.",
         topic="sorting", level=4),
     mcq("What is the cost of `a.pop(i)` on a list of n items?",
-        ["O(n - i): only the items after i have to shift left", "O(1) for every i", "O(n) for every i, including the last", "O(log n)"], 0,
+        ["O(n - i): the items after i shift left",
+         "O(i): the items before i shift right",
+         "O(1): no other item has to be moved",
+         "O(n): the list is copied without item i"], 0,
         "What moves when you take an item out of the middle?",
         "Removing index i shifts the n - i - 1 items after it. So pop() at the end is O(1), pop(0) is O(n), and the middle is in between.",
         topic="complexity", level=4),
@@ -936,12 +1288,12 @@ QUESTIONS = [
         "An int and a float upcast to float64. An int and a str upcast to a Unicode string, so 1 becomes '1' and maths will fail later. Check dtype after converting a list.",
         topic="ml-patterns", level=4),
     mcq("A PyTorch training loop does `losses.append(loss)` every step, and GPU memory keeps growing. Why?",
-        ["Each loss tensor keeps its autograd graph alive; store loss.item() (a plain float) instead",
-         "Python lists can't be freed while a loop is running",
-         "append copies the whole model each time",
-         "GPU memory always grows during training; it's normal"], 0,
+        ["Each loss keeps its computation graph alive",
+         "Each append stores a copy of the model",
+         "Each loss is stored on both CPU and GPU",
+         "Each step makes a bigger loss tensor"], 0,
         "What else does a loss tensor hold on to?",
-        "A loss tensor references the computation graph that produced it, so keeping it keeps the activations too. loss.item() or loss.detach() drops the graph.",
+        "A loss tensor references the autograd graph that produced it, so keeping it keeps the activations too. Store loss.item() (a plain float) or loss.detach(), which drop the graph.",
         topic="ml-patterns", level=4),
     out('vals = [0.1] * 10\ntotal = 0.0\nfor v in vals:\n    total += v\nprint(total == 1.0, sum(vals) == 1.0)',
         ["False True", "True True", "False False", "True False"], 0,
@@ -963,7 +1315,7 @@ QUESTIONS = [
     mcq("`a` is a list of numbers. You want a separate list `b` you can change without touching `a`. Which line?",
         ["b = a.copy()", "b = a", "b == a", "b = a.append()"], 0,
         "One of these only gives the same list a second name.",
-        "a.copy() builds a new list with the same items. b = a is just another name for the same list, == compares, and append returns None.",
+        "a.copy() builds a new list with the same items. b = a is just another name for the same list, == only compares, and append adds an item to a itself: with no item it raises TypeError, and with one it returns None.",
         topic="copying", level=1,
         analogy="b = a is sharing a link to the same online doc; a.copy() is downloading your own copy."),
     fill("To add every item of `more` to the end of `a` in place, call `a.____(more)`.", "extend",
@@ -980,34 +1332,34 @@ QUESTIONS = [
  x in a:  [ ? ][ ? ][ ? ] ... [ ? ]  -> check one by one
 """),
     mcq("An editor's 'undo' history and a printer's job queue: which structure suits each?",
-        ["Undo: a stack (list append/pop); print jobs: a queue (deque append/popleft)",
-         "Both: a stack",
+        ["Undo: a stack; print jobs: a queue",
          "Undo: a queue; print jobs: a stack",
-         "Both: a sorted list"], 0,
-        "Undo takes back the LAST action; the printer serves the FIRST job sent.",
-        "Undo is last-in-first-out, a stack. A print queue is first-in-first-out, and deque gives O(1) at the front where list.pop(0) is O(n).",
+         "Undo: a stack; print jobs: a stack",
+         "Undo: a queue; print jobs: a queue"], 0,
+        "In each one, which item should come out next: the newest or the oldest?",
+        "Undo takes back the last action: last-in-first-out, a stack (list append/pop). A print queue serves the first job sent: first-in-first-out, a queue (deque append/popleft), and deque gives O(1) at the front where list.pop(0) is O(n).",
         topic="stack-queue", level=3,
         diagram="""
  stack (LIFO):  push -> [a, b, c] -> pop gives c
  queue (FIFO):  c -> [a, b, c] -> popleft gives a
 """),
     mcq("Why prefer `for i, x in enumerate(items):` over `for i in range(len(items)): x = items[i]`?",
-        ["It's clearer and works on any iterable, even generators and files that have no len()",
-         "range(len(...)) is wrong and skips the last item",
-         "enumerate is always ten times faster",
-         "enumerate makes a copy, so the list is protected"], 0,
-        "Not everything you can loop over can be indexed.",
-        "enumerate pairs a counter with whatever the loop yields, so it works on file lines, generators and DataLoaders. Indexing needs a sequence with len() and [].",
+        ["It also works on iterables that have no len()",
+         "It also visits the last item, which range() skips",
+         "It loops over a copy, so the list is protected",
+         "It runs the loop body in C, so it is much faster"], 0,
+        "Try both on the lines of an open file.",
+        "enumerate pairs a counter with whatever the loop yields, so it works on file lines, generators and DataLoaders. Indexing needs a sequence with len() and []. It is also clearer to read; any speed difference is small.",
         topic="iter-tools", level=3),
     tf("`sorted()` accepts any iterable (tuple, set, dict, generator) and always returns a new list.", True,
        "What type does sorted give back for a tuple input?",
        "sorted(iterable) collects the items into a new list and sorts it. sorted(d) sorts a dict's keys; sorted((3, 1)) gives [1, 3], not a tuple.",
        topic="sorting", level=3),
     mcq("Why is a list of 1 million dicts (one per training row) a poor format compared with a DataFrame or NumPy arrays?",
-        ["Each row is a separate object that repeats every key, and maths must loop in Python instead of running vectorised",
-         "Lists can't hold more than a million items",
-         "Dicts inside lists are read-only",
-         "It's the same; pandas converts it for free with no cost"], 0,
+        ["Every row repeats the keys, and maths runs in Python loops",
+         "Every row is read-only, and changing one copies the list",
+         "Every row must have the same keys, and gaps raise errors",
+         "Every row is sorted by key, and that slows down reading"], 0,
         "Picture the memory layout of each format.",
         "Row dicts store the column names a million times and scatter values across memory. Columnar arrays store each column once, side by side, so a mean is a single C loop.",
         topic="ml-patterns", level=3,
@@ -1017,34 +1369,34 @@ QUESTIONS = [
                  b: [2, 4, ...]                 one array each
 """),
     mcq("Why can `copy.deepcopy(trainer_state)` fail or be very slow when the object holds a lock, an open file or large GPU tensors?",
-        ["deepcopy recurses into every attribute: some objects can't be copied (TypeError) and big tensors get fully duplicated",
-         "deepcopy only copies the first level",
-         "deepcopy refuses objects bigger than 1 MB",
-         "Locks are copied, so both copies deadlock"], 0,
-        "deepcopy follows every reference it finds.",
-        "It copies the entire object graph. Locks and file handles can't be copied, and tensors are duplicated in full. Copy only the parts you need (e.g. a state_dict).",
+        ["It follows every reference and tries to copy each object",
+         "It copies only the first level and shares all the rest",
+         "It writes the object to disk and then reads it back in",
+         "It refuses any object that is larger than a fixed limit"], 0,
+        "How far down does 'deep' go?",
+        "It copies the entire object graph, following every attribute. Locks and file handles can't be copied (TypeError), and tensors are duplicated in full. Copy only the parts you need (e.g. a state_dict).",
         topic="copying", level=4),
     tf("`x in a` stops at the first match, so finding an item at index 0 costs the same however long the list is.", True,
        "Does `in` keep scanning after a hit?",
        "Membership is a linear scan that stops early: the best case is O(1) and the worst (missing item) is O(n). Big-O usually quotes the worst case.",
        topic="complexity", level=4),
     mcq("Inside a hot loop, why is `point = (1, 2, 3)` cheaper than `point = [1, 2, 3]`?",
-        ["A tuple of constants is built once at compile time and reused; the list is built fresh on every pass",
-         "Tuples are stored on the GPU",
-         "Lists are always copied twice",
-         "There's no difference; both are constants"], 0,
-        "Only one of them can safely be shared, because it never changes.",
+        ["The tuple is a stored constant; the list is rebuilt each time",
+         "The tuple holds raw values; the list holds pointers to objects",
+         "The tuple is freed at once; the list waits for the collector",
+         "The tuple skips the bounds check; the list checks each index"], 0,
+        "Which of the two could Python safely hand out again on the next pass?",
         "The compiler folds a constant tuple into a single stored object (one LOAD_CONST). A list is mutable, so a new one must be created every time the line runs.",
         topic="tuples", level=4),
 
     # ---- round 3: conceptual mcq/tf/fill
     mcq("What's the basic difference between a list and a tuple?",
-        ["A list can be changed after it's created; a tuple can't",
-         "A list holds numbers only; a tuple holds any type",
-         "A tuple is always sorted; a list isn't",
-         "A list can hold at most 100 items"], 0,
+        ["A list can be changed; a tuple can't",
+         "A tuple can be changed; a list can't",
+         "A list is kept sorted; a tuple isn't",
+         "A tuple holds any type; a list doesn't"], 0,
         "Try to picture appending to each one.",
-        "Lists are mutable (append, remove, item assignment), tuples are immutable. Both can hold any mix of types, neither is sorted for you, and neither has a small size limit. Use a tuple for a fixed record like (width, height), a list for a collection that grows.",
+        "Lists are mutable (append, remove, item assignment), tuples are immutable. Both can hold any mix of types, and neither is sorted for you. Use a tuple for a fixed record like (width, height), a list for a collection that grows.",
         analogy="A list is a shopping list you keep editing; a tuple is a printed receipt.",
         topic="tuples", level=1),
     tf("The first item of a list a is a[1].", False,
@@ -1065,8 +1417,10 @@ QUESTIONS = [
        "sorted() builds and returns a new list; nums keeps its order. nums.sort() is the one that rearranges the list itself (and returns None).",
        topic="sorting", level=1),
     mcq("A queue (like a ticket line) serves its items in which order?",
-        ["First in, first out: the oldest item leaves first", "Last in, first out: the newest item leaves first",
-         "Smallest item first", "A random item each time"], 0,
+        ["The oldest item leaves first",
+         "The newest item leaves first",
+         "The smallest item leaves first",
+         "A random item leaves first"], 0,
         "Think of the line at a ticket counter.",
         "A queue is FIFO: items leave in the order they arrived. A stack is LIFO (newest first) and a priority queue serves the smallest first. Job queues such as Celery or SQS behave like queues.",
         analogy="The line at a bank counter: whoever arrived first is served first.",
@@ -1100,17 +1454,20 @@ QUESTIONS = [
         code="a = [3, 1, 2]\nprint(sorted(a, reverse=True), a[::-1], list(reversed(a)))",
         topic="indexing-slicing", level=2),
     mcq("Why shuffle the data before `train, val = data[:800], data[800:]`?",
-        ["Files are often ordered (by class, date or source), so an unshuffled split gives a validation set from a different distribution",
-         "Slicing only works on shuffled lists",
-         "Shuffling makes training faster",
-         "Without it the two slices would share items"], 0,
+        ["The rows may be ordered, so the two parts would differ",
+         "The slices only work when the list is in random order",
+         "The two slices would share some rows without a shuffle",
+         "The slices would come out with the wrong sizes otherwise"], 0,
         "What if the CSV lists all cats first, then all dogs?",
         "A sorted file split by position can put whole classes or the latest months only in validation, and the score means nothing. Shuffle (with a fixed seed) first, or use a stratified/time-aware split. Slices never overlap either way.",
         topic="ml-patterns", level=2),
     mcq("You want the 5 longest documents in docs. Which line works?",
-        ["sorted(docs, key=len, reverse=True)[:5]", "sorted(docs)[:5]", "sorted(docs, key=len)[:5]", "docs.sort(key=len)[-5:]"], 0,
+        ["sorted(docs, key=len, reverse=True)[:5]",
+         "docs.sort(key=len, reverse=True)[:5]",
+         "sorted(docs, reverse=True)[:5]",
+         "sorted(docs, key=len)[:5]"], 0,
         "Decide what to compare, which direction, and whether the call returns a list.",
-        "key=len compares lengths and reverse=True puts the longest first. sorted(docs) sorts alphabetically, key=len without reverse gives the SHORTEST five, and docs.sort() returns None, so slicing it raises TypeError.",
+        "key=len compares lengths and reverse=True puts the longest first. Without key=len the sort is alphabetical, without reverse you get the SHORTEST five, and docs.sort() returns None, so slicing it raises TypeError.",
         topic="sorting", level=2),
     tf("a.copy(), a[:], list(a) and copy.copy(a) all make the same kind of copy: a new outer list that shares the same item objects.", True,
        "Are any of these deep copies?",
@@ -1118,22 +1475,22 @@ QUESTIONS = [
        analogy="Like JavaScript's [...arr], arr.slice() and Array.from(arr): different spellings, same shallow copy.",
        topic="copying", level=2),
     mcq("You build a 100,000-item list in reverse order. Which is faster, and why?",
-        ["Append everything, then call reverse() once: O(n) total. insert(0, x) shifts every item each time: O(n²)",
-         "insert(0, x), because it puts each item straight where it belongs",
-         "Both are the same, since lists are linked lists",
-         "insert(0, x), because reverse() copies the list"], 0,
+        ["Append all, then reverse() once; no item is shifted",
+         "insert(0, x) each time; each item lands in its place",
+         "insert(0, x) each time; reverse() would copy the list",
+         "Either one; lists are linked, so both ends are fast"], 0,
         "What happens to the existing items each time you insert at the front?",
-        "A list is a contiguous array, so inserting at index 0 moves all current items one slot right. Appending is amortised O(1) and reverse() swaps in place in one pass. If you really need both ends, use collections.deque.appendleft.",
+        "A list is a contiguous array, so inserting at index 0 moves all current items one slot right: O(n²) for the whole build. Appending is amortised O(1) and reverse() swaps in place in one pass, so that way is O(n) in total. If you really need both ends, use collections.deque.appendleft.",
         diagram="""
 insert(0, x):  [x| a  b  c  d ...]   every item shifts ->
 append(x):     [a  b  c  d ...|x]   nothing moves
 """,
         topic="complexity", level=2),
     mcq("This prints {'lr': 0.001, 'layers': [64, 32, 16]}: the lr change stayed in exp, but the layers change leaked into base. Why, and what's the fix?",
-        ["dict.copy() is shallow: exp got its own lr slot but shares the same layers list. Use copy.deepcopy(base) for nested configs",
-         "dict.copy() makes no copy at all; use dict(base) instead",
-         "append always writes to the original object; use + instead of append",
-         "Float values are copied but lists never can be"], 0,
+        ["copy() is shallow; use copy.deepcopy(base) instead",
+         "copy() makes no copy; use dict(base) instead",
+         "copy() only copies floats; use list(base) instead",
+         "append() edits the first list; use extend() instead"], 0,
         "Assigning a key and mutating a value inside it are different operations.",
         "Setting exp['lr'] rebinds a slot in the new dict. exp['layers'].append mutates the one list both dicts point to. Hyperparameter sweeps that start from a base config need deepcopy, or each experiment quietly edits the next one's settings. dict(base) is just as shallow.",
         code='base = {"lr": 1e-3, "layers": [64, 32]}\nexp = base.copy()\nexp["lr"] = 1e-4\nexp["layers"].append(16)\nprint(base)',
@@ -1146,31 +1503,31 @@ exp  -> {lr: 0.0001, layers: *}
 """,
         topic="copying", level=3),
     mcq("Some code deep-copies a config with json.loads(json.dumps(cfg)). What can go wrong?",
-        ["Tuples come back as lists, int keys come back as strings, and non-JSON values (sets, datetimes, NumPy arrays) raise TypeError",
-         "Nothing: it's identical to copy.deepcopy",
-         "It only copies the top level, like dict.copy()",
-         "It's always faster than deepcopy, so there are no downsides"], 0,
+        ["Tuples become lists, and int keys become strings",
+         "Lists become tuples, and string keys become ints",
+         "Only the top level is copied, as with dict.copy()",
+         "Floats are rounded, and long strings are cut short"], 0,
         "JSON only has a few types. What happens to the rest?",
-        "The round trip is a lossy serialise/deserialise: {'shape': (3, 4)} becomes {'shape': [3, 4]} and {1: 'a'} becomes {'1': 'a'}, which breaks code doing cfg[1]. copy.deepcopy keeps every type. Use the JSON trick only when the data is already plain JSON.",
+        "The round trip is lossy: {'shape': (3, 4)} becomes {'shape': [3, 4]} and {1: 'a'} becomes {'1': 'a'}, which breaks code doing cfg[1]. Values JSON doesn't know (sets, datetimes, NumPy arrays) raise TypeError. copy.deepcopy keeps every type. Use the JSON trick only when the data is already plain JSON.",
         topic="copying", level=3),
     fill("A dataclass field with a list default must be written tags: list = field(____=list), because `tags: list = []` raises ValueError.", "default_factory",
          "You pass a callable that makes a fresh default.",
          "default_factory=list calls list() for every new instance, so objects never share a list. dataclasses refuses a bare [] precisely to stop the mutable-default bug; plain functions and class attributes give no such warning.",
          topic="mutable-defaults", level=3),
     mcq("A function decorated with @functools.lru_cache raises TypeError: unhashable type: 'list' when called with a list of token ids. What's the fix?",
-        ["Pass a tuple instead, e.g. f(tuple(ids)): the cache key must be hashable",
-         "Increase maxsize so the list fits in the cache",
-         "Use copy.deepcopy(ids) before calling",
-         "Sort the list first so it can be hashed"], 0,
+        ["Pass tuple(ids), since the cache key must be hashable",
+         "Pass sorted(ids), since the key needs a fixed order",
+         "Pass deepcopy(ids), since the key must not be shared",
+         "Raise maxsize, since the key must fit into the cache"], 0,
         "lru_cache stores results in a dict keyed by the arguments.",
         "Dict keys must be hashable, and a list isn't because it can change after being used as a key. A tuple of ints is hashable, so convert at the call site (or inside a thin wrapper). Same rule as using a list as a dict key directly.",
         analogy="Like a cache keyed by a request's URL: the key must not change after you've stored the response under it.",
         topic="tuples", level=3),
     mcq("A DataLoader collate function receives batch = [(x0, y0), (x1, y1), ...]. What does `xs, ys = zip(*batch)` do?",
-        ["Unzips the pairs: xs gets all the inputs and ys all the labels, as two tuples in matching order",
-         "Zips the batch with itself, giving pairs of pairs",
-         "Flattens everything into one long list",
-         "Raises TypeError, because zip needs exactly two lists"], 0,
+        ["xs gets all the inputs and ys gets all the labels",
+         "xs gets the first pair and ys gets the second pair",
+         "xs gets all the labels and ys gets all the inputs",
+         "xs and ys each get one flat list of all the values"], 0,
         "*batch passes each pair as a separate argument to zip.",
         "zip((x0, y0), (x1, y1), ...) groups the first items together and the second items together, which is the transpose. Each comes back as a tuple, so wrap in list() or torch.stack as needed. It's the inverse of zip(xs, ys).",
         code="batch = [([1, 2], 0), ([3, 4], 1)]\nxs, ys = zip(*batch)\nprint(xs, ys)",
@@ -1184,10 +1541,10 @@ exp  -> {lr: 0.0001, layers: *}
        "Slicing clips silently and list * n with n <= 0 is [], so one expression pads AND truncates to length L. It's the core of what a tokenizer's padding='max_length', truncation=True does.",
        topic="ml-patterns", level=3),
     mcq("Match each job to the best container: (1) a BFS frontier, (2) one million float features used in dot products, (3) file paths you read by random index.",
-        ["(1) collections.deque, (2) NumPy array, (3) list",
-         "(1) list, (2) list, (3) deque",
+        ["(1) deque, (2) NumPy array, (3) list",
+         "(1) deque, (2) list, (3) NumPy array",
          "(1) NumPy array, (2) deque, (3) list",
-         "(1) deque, (2) list, (3) NumPy array"], 0,
+         "(1) list, (2) NumPy array, (3) deque"], 0,
         "Fast at both ends, fast at maths, fast at random access.",
         "BFS pops from the front: deque's popleft is O(1) where list.pop(0) is O(n). Dot products need contiguous raw floats and C loops: NumPy. Random indexing into Python objects is what a list is for, and deque indexing near the middle is O(n).",
         diagram="""
@@ -1198,12 +1555,12 @@ random a[i], append   -> list         O(1) index
 """,
         topic="stack-queue", level=3),
     mcq("You need the 10 highest-scoring items out of 10 million. Why prefer heapq.nlargest(10, items, key=score) over sorted(items, key=score, reverse=True)[:10]?",
-        ["nlargest keeps only a 10-item heap: about O(n log k) time and O(k) extra memory, while sorting is O(n log n) and builds a 10-million-item list",
-         "sorted can't take a key function",
-         "nlargest is O(1)",
-         "They give different answers for ties, and sorted is wrong"], 0,
+        ["It keeps a heap of 10 items and never sorts the rest",
+         "It sorts the items in place, so no new list is built",
+         "It stops as soon as it has found 10 high scores",
+         "It breaks ties by position, which sorted() does not do"], 0,
         "How much of the order do you actually need?",
-        "You only care about the top k, so a small heap of size k is enough: each item is compared against the current 10th best. For k close to n, plain sorting wins again. Same idea as a 'top-k' query in a database using an index instead of a full ORDER BY.",
+        "You only care about the top k, so a small heap of size k is enough: each item is compared against the current 10th best. That is about O(n log k) time and O(k) extra memory, while sorting is O(n log n) and builds a 10-million-item list. For k close to n, plain sorting wins again. Same idea as a 'top-k' query in a database using an index instead of a full ORDER BY.",
         diagram="""
 sorted:    n items -> full sort -> take 10   O(n log n)
 nlargest:  stream n items through a 10-slot heap
@@ -1219,10 +1576,10 @@ nlargest:  stream n items through a 10-slot heap
        "Equal keys never swap, so ties are broken by input order, deterministically. That matters for evaluation metrics like precision@k, where a random tie-break would make scores flicker between runs.",
        topic="sorting", level=3),
     mcq("records = [{}] * 3, then records[0]['id'] = 1. Why does every record now have an id, and what's the fix?",
-        ["* repeats the reference to ONE dict three times; build separate dicts with [{} for _ in range(3)]",
-         "Dicts are always shared between list slots",
-         "records[0] refers to the whole list",
-         "Assigning a key copies it to every dict of the same shape"], 0,
+        ["* repeats one dict; use [{} for _ in range(3)]",
+         "* repeats one dict; use [{}] + [{}] * 2 instead",
+         "Dicts in one list share keys; use three lists",
+         "Assignment writes to all; use records[0].update()"], 0,
         "How many dict objects did {} create?",
         "The {} literal runs once, and * copies the pointer, not the dict. Same trap as [[0] * 3] * 3 and [np.zeros(3)] * 4 with any mutable object. A comprehension evaluates {} once per item.",
         code='records = [{}] * 3\nrecords[0]["id"] = 1\nprint(records, records[0] is records[2])',
@@ -1232,29 +1589,29 @@ nlargest:  stream n items through a 10-slot heap
        "all asks 'is there no False item?' and any asks 'is there at least one True item?', so an empty list gives True and False. A check like `assert all(len(x) > 0 for x in batch)` therefore passes on an empty batch; check the batch isn't empty separately.",
        topic="iter-tools", level=3),
     mcq("Why can a list hold [1, 'two', 3.0] while a NumPy array needs one dtype (or falls back to dtype=object)?",
-        ["A list stores pointers to full Python objects that each carry their own type; an array stores raw fixed-size values that all share one dtype",
-         "Lists convert every item to str internally",
-         "NumPy arrays are immutable",
-         "Lists are implemented as hash tables"], 0,
+        ["A list stores pointers to objects; an array stores raw values",
+         "A list stores raw values; an array stores pointers to objects",
+         "A list stores raw values with type tags; an array drops the tags",
+         "A list stores pointers to objects; an array stores pointers to floats"], 0,
         "What sits in each slot of each container?",
-        "A list slot is just an 8-byte pointer, and the object at the other end says what it is. An array slot is the value itself, so every slot must have the same size and meaning. That trade (flexibility versus compact, C-speed maths) is why you convert to NumPy before number crunching.",
+        "A list slot is just an 8-byte pointer, and the object at the other end says what it is. An array slot is the value itself, so every slot must have the same size and meaning. That trade (flexibility versus compact, C-speed maths) is why you convert to NumPy before number crunching. With dtype=object the slots hold pointers again, and the speed is lost.",
         topic="internals", level=3),
     mcq("A helper is used in an evaluation script. This prints 0.5 [0.1, 0.5, 0.9]. What's the production bug?",
-        ["It sorts the caller's list in place, so preds no longer lines up with the ids or labels it was paired with; use sorted(xs) inside",
-         "The median is wrong for odd-length lists",
-         "list.sort returns None, so the function crashes",
-         "Sorting floats is unstable, so the result changes between runs"], 0,
+        ["It sorts the caller's list in place, so preds is reordered",
+         "It picks the wrong item when the list has an odd length",
+         "It uses the return value of xs.sort(), so it can crash",
+         "It sorts floats, so the result can change between the runs"], 0,
         "Look at preds after the call, not at the return value.",
-        "xs is the caller's list, and .sort() rearranges it. Any parallel list (ids, labels) is now misaligned, and metrics computed afterwards are silently wrong. sorted() makes a new list (O(n) extra memory), which is the price of not touching your caller's data. Same rule as not mutating props in a React component.",
+        "xs is the caller's list, and .sort() rearranges it. Any parallel list (ids, labels) is now misaligned, and metrics computed afterwards are silently wrong. Use sorted(xs) inside: it makes a new list (O(n) extra memory), which is the price of not touching your caller's data. Same rule as not mutating props in a React component.",
         code="def median(xs):\n    xs.sort()\n    return xs[len(xs) // 2]\n\npreds = [0.9, 0.1, 0.5]\nprint(median(preds), preds)",
         analogy="Like a read-only API endpoint that quietly reorders rows in the database.",
         topic="sorting", level=4),
     mcq("This prints dev before ops, and within each department the highest salary first. Why does sorting twice work, and why in this order?",
-        ["The sort is stable, so the last pass becomes the primary key and keeps the earlier order (salary desc) inside each tie",
-         "The second sort undoes the first, so order doesn't matter",
-         "Python merges the two keys into a tuple automatically",
-         "It only works because the list is short"], 0,
-        "Within one department, the second sort sees only ties.",
+        ["The sort is stable, so ties keep the order of the first pass",
+         "The second sort undoes the first, so only one of them matters",
+         "The two keys are merged, so Python compares them as a pair",
+         "The first sort marks its rows, so the second one skips them"], 0,
+        "Within one department, what does the second sort have to compare?",
         "Sort by the least important key first and the most important key last. Each stable pass preserves the previous order among equal keys. It's the trick for mixing directions when you can't negate a key (e.g. strings descending, numbers ascending).",
         code='rows = [("ops", 50), ("dev", 70), ("ops", 90), ("dev", 60)]\nrows.sort(key=lambda r: r[1], reverse=True)   # secondary key first\nrows.sort(key=lambda r: r[0])                 # primary key last\nprint(rows)',
         diagram="""
@@ -1269,12 +1626,12 @@ pass 2 (dept, stable): dev70 dev60 | ops90 ops50
        code='x = float("nan")\nprint([x] == [x], x == x, [float("nan")] == [float("nan")])',
        topic="internals", level=4),
     mcq("Roughly how much memory does a list of 1,000,000 distinct ints between 1e6 and 2e6 take, compared with np.arange(10**6, 2 * 10**6) as int64?",
-        ["About 36 MB (8 MB of pointers + about 28 MB of int objects) versus 8 MB",
-         "8 MB for both",
-         "About 4 MB versus 8 MB: the list packs ints tightly",
-         "About 1 MB versus 8 MB"], 0,
-        "Each item is a pointer AND a separate object.",
-        "Each slot is an 8-byte pointer to an int object of about 28 bytes (refcount, type, size, digits). Only -5..256 are cached singletons. NumPy stores the raw 8-byte values. Token-id lists for a large corpus are a common way to run out of RAM.",
+        ["About 36 MB versus 8 MB",
+         "About 28 MB versus 8 MB",
+         "About 16 MB versus 8 MB",
+         "About 8 MB for each one"], 0,
+        "Add up everything that one item needs in the list.",
+        "Each slot is an 8-byte pointer to an int object of about 28 bytes (refcount, type, size, digits): 8 MB of pointers plus about 28 MB of objects. Only -5..256 are cached singletons. NumPy stores the raw 8-byte values. Token-id lists for a large corpus are a common way to run out of RAM.",
         diagram="""
 list:   [ptr][ptr][ptr] ...  8 B each
           |    |    |
@@ -1283,12 +1640,12 @@ ndarray: [v][v][v][v] ...    8 B each, contiguous
 """,
         topic="internals", level=4),
     mcq("A low-latency service appends events to a large in-memory list. Most appends take nanoseconds, but now and then one takes milliseconds. Why, and is append still O(1)?",
-        ["A full list reallocates and copies its whole pointer array; that rare O(n) step averages out, so append is amortised O(1) but not O(1) worst case",
-         "The garbage collector deletes the list and rebuilds it",
-         "append is O(log n), so it slows down as the list grows",
-         "Python locks the list for every other thread on each append"], 0,
+        ["A full list copies its pointers; append is O(1) on average",
+         "A full list adds a new block; append is O(1) every time",
+         "The list is sorted now and then; append is O(n log n)",
+         "The list is getting longer; append is O(log n), not O(1)"], 0,
         "Amortised and worst-case are different promises.",
-        "Over-allocation means most appends fill a spare slot, and each resize copies everything (O(n)). The average stays O(1), but a tail-latency spike happens on each resize. If that matters, preallocate ([None] * n), use a deque (block-based, no full copy) or a bounded ring buffer.",
+        "Over-allocation means most appends fill a spare slot, but a full list may have to reallocate and copy its whole pointer array (O(n)). The average stays O(1), which is what amortised means, but the worst case is not O(1) and shows up as a tail-latency spike. If that matters, preallocate ([None] * n), use a deque (block-based, no full copy) or a bounded ring buffer.",
         analogy="Like a team that moves to a bigger office now and then: on average moving is cheap, but on moving day nothing else gets done.",
         topic="complexity", level=4),
     tf("Writing t[0].extend([2]) instead of t[0] += [2], where t = ([1],), changes the inner list without raising.", True,
@@ -1296,13 +1653,13 @@ ndarray: [v][v][v][v] ...    8 B each, contiguous
        "+= is mutate (list.__iadd__) plus assign back into t[0]; only the assignment into the tuple raises TypeError. Calling extend just mutates the list, which the tuple happily allows. Same lesson for any list stored inside a tuple or a frozen dataclass.",
        topic="methods", level=4),
     mcq("plugins.py holds REGISTRY = [...], and other modules did `from plugins import REGISTRY`. A reload function in plugins.py does `global REGISTRY; REGISTRY = load()`, but the other modules keep seeing the old plugins. Fix?",
-        ["Mutate the shared list instead of rebinding: REGISTRY[:] = load()",
-         "Use REGISTRY = load().copy()",
-         "Call del REGISTRY first, then assign",
-         "Import plugins again with importlib.reload in every module"], 0,
+        ["REGISTRY[:] = load()",
+         "REGISTRY = list(load())",
+         "REGISTRY = load().copy()",
+         "del REGISTRY; REGISTRY = load()"], 0,
         "`from x import y` copied a reference to the object, not to the name.",
         "Each importing module has its own name bound to the original list. Rebinding plugins.REGISTRY changes only that one name. Slice assignment replaces the contents of the one shared object, so every reference sees the new plugins. (Reading plugins.REGISTRY via the module each time also works.)",
-        code="registry = ['a', 'b']\nview = registry              # like `from plugins import registry`\nregistry = ['x']             # rebinding: view still sees the old list\nprint(view)\nregistry = view\nregistry[:] = ['x']          # in place: every reference sees it\nprint(view)",
+        code="registry = ['a', 'b']\nview = registry              # like `from plugins import registry`\nregistry = ['x']             # rebinding: view still sees the old list\nprint(view)",
         diagram="""
 rebinding:   plugins.REGISTRY --> [new]
              app.REGISTRY     --> [old]   stale
@@ -1311,28 +1668,28 @@ slice set:   plugins.REGISTRY --+
 """,
         topic="copying", level=4),
     mcq("A collate function does `xs, ys = zip(*batch)` and crashes with ValueError: not enough values to unpack (expected 2, got 0). What happened?",
-        ["The batch was empty: zip() with no arguments yields nothing, so there are 0 values to unpack into 2 names",
-         "One sample had three fields instead of two",
-         "zip requires strict=True for unpacking",
-         "The labels were floats, which zip can't handle"], 0,
-        "What is zip(*[])?",
+        ["The batch was empty, so zip() had nothing to yield",
+         "One sample had three fields, so zip() gave three",
+         "One sample had one field, so zip() gave only one",
+         "The samples were lists, which zip() can't unpack"], 0,
+        "Read the last number in the message.",
         "zip(*[]) is zip(), an empty iterator, so unpacking into xs, ys fails. A sample with an extra field wouldn't cause this error: zip truncates to the shortest sample, which hides that bug instead. Guard against empty batches, e.g. after filtering out bad samples, before collating.",
         topic="iter-tools", level=4),
     mcq("A PyTorch Dataset keeps 10 million samples as a Python list of dicts, and with num_workers=8 the RAM of every forked worker keeps growing until the machine swaps. Why?",
-        ["Reading Python objects updates their reference counts, which writes to their memory pages, so copy-on-write copies the pages into each worker",
-         "Each worker deep-copies the dataset on purpose at startup",
-         "Lists of dicts leak memory in Python",
-         "DataLoader caches every batch it has produced"], 0,
-        "With fork, pages are shared until someone writes to them. Does reading a Python object write anything?",
-        "Touching an object increments and decrements its refcount, so a 'read-only' dataset slowly gets copied into every worker (the Linux fork default). Store the data as NumPy arrays or tensors (a few big objects, no per-item refcounts) or in a memory-mapped file instead of millions of small Python objects.",
+        ["Reading an object changes its refcount, so pages get copied",
+         "Each worker makes a deep copy of the dataset at startup",
+         "The DataLoader caches every batch that it has produced",
+         "The workers can't free a dict until all the others finish"], 0,
+        "With fork, pages are shared until someone writes to them.",
+        "Touching an object increments and decrements its refcount, which is a write to its memory page, so copy-on-write slowly copies a 'read-only' dataset into every forked worker. Store the data as NumPy arrays or tensors (a few big objects, no per-item refcounts) or in a memory-mapped file instead of millions of small Python objects.",
         topic="ml-patterns", level=4),
     mcq("To drop k bad ids from a list of n ids, the code runs `for bad in bad_ids: ids.remove(bad)`. What does it cost, and what's better?",
-        ["O(n·k): each remove scans for the value and then shifts the tail. Build a set once and filter: [i for i in ids if i not in bad_set], O(n + k)",
-         "O(k), because remove jumps straight to the value",
-         "O(n log n), because remove keeps the list sorted",
-         "O(n), and nothing is faster"], 0,
-        "remove has two costs: finding the value and closing the gap.",
-        "Every remove is a linear search plus a shift, repeated k times. It also only deletes the FIRST match, so duplicates survive. One pass with a set lookup is linear and removes every occurrence. With n = k = 100,000 that's the difference between minutes and milliseconds.",
+        ["O(n·k); filter once with a set of the bad ids",
+         "O(n·k); sort the ids before calling remove",
+         "O(n); nothing beats a single pass over the ids",
+         "O(k); remove jumps straight to each bad value"], 0,
+        "What does a single remove have to do before and after it deletes the value?",
+        "Every remove is a linear search plus a shift, repeated k times. It also only deletes the FIRST match, so duplicates survive. One pass with a set lookup, [i for i in ids if i not in bad_set], is O(n + k) and removes every occurrence. With n = 100,000 and k = 50,000 that's many seconds against about ten milliseconds.",
         topic="complexity", level=4),
 
     # ---- round 3 pass 5: conceptual mcq/tf/fill
@@ -1343,10 +1700,12 @@ slice set:   plugins.REGISTRY --+
         "This off-by-one is the classic loop bug; a[-1] is the safe way to say 'the last item'.",
         topic="indexing-slicing", level=1),
     mcq("`labels = ['cat', 'dog', 'cat', 'cat']`. Which expression gives how many 'cat' labels there are?",
-        ["labels.count('cat')", "labels.index('cat')", "len('cat')", "labels.find('cat')"], 0,
+        ["labels.count('cat')",
+         "labels.index('cat')",
+         "len(labels)",
+         "labels.find('cat')"], 0,
         "One list method is named after exactly this job.",
-        "count(x) returns how many items equal x, here 3. index('cat') gives the position of the first match (0), len('cat') is the length of the string (3, "
-        "but by coincidence), and lists have no find() at all; that's a string method. Counting labels like this is a first check for class imbalance.",
+        "count(x) returns how many items equal x, here 3. index('cat') gives the position of the first match (0), len(labels) counts every label (4), and lists have no find() at all; that's a string method. Counting labels like this is a first check for class imbalance.",
         topic="methods", level=1),
     fill("To sort a list from largest to smallest in place, write `nums.sort(____=True)`.", "reverse",
          "The keyword argument means 'flip the order'.",
@@ -1365,13 +1724,12 @@ slice set:   plugins.REGISTRY --+
  grid[1] -> [  3  ,  4  ]     grid[1][1] == 4
 """),
     mcq("What does `zip(names, scores)` give you when you loop over it?",
-        ["Pairs: the 1st name with the 1st score, the 2nd with the 2nd, and so on",
-         "All the names first, then all the scores",
-         "Every name combined with every score",
-         "One list with names and scores added together"], 0,
-        "Think of a zipper joining two sides tooth by tooth.",
-        "zip walks both lists side by side and yields tuples (name, score). It stops at the shorter list. Every-with-every pairing is itertools.product, "
-        "and joining one list after another is names + scores.",
+        ["Pairs with the same position in both lists",
+         "All the names first, and then all the scores",
+         "Every name paired with every score in turn",
+         "One name or score at a time, taking turns"], 0,
+        "How many items come out if each list has 3?",
+        "zip walks both lists side by side and yields tuples (name, score): the 1st name with the 1st score, the 2nd with the 2nd, and so on. It stops at the shorter list. Every-with-every pairing is itertools.product, and joining one list after another is names + scores.",
         topic="iter-tools", level=1,
         analogy="Like a SQL join on row number: row 1 with row 1, row 2 with row 2."),
     tf("Slicing a list, as in `a[1:3]`, never changes the original list `a`.", True,
@@ -1400,13 +1758,12 @@ slice set:   plugins.REGISTRY --+
        "but insert, like slicing, forgives big indexes. It means a wrong index won't crash; it quietly puts the item at the end.",
        topic="methods", level=2),
     mcq("Checkpoints are named epoch_2.pt, epoch_10.pt and epoch_9.pt. `sorted(files)` puts epoch_10.pt first. What's the fix?",
-        ["Sort by the number: sorted(files, key=lambda s: int(s.split('_')[1].split('.')[0]))",
-         "Use sorted(files, reverse=True)",
-         "Use files.sort() instead of sorted(files)",
-         "Sort with key=len"], 0,
-        "Strings are compared character by character.",
-        "As strings, '1' < '2' < '9', so 'epoch_10' sorts before 'epoch_2'. Extract the number and sort on the int. key=len happens to work here, "
-        "but breaks once names differ in other ways (epoch_10 vs best_9). Zero-padding names when saving (epoch_002.pt) avoids the problem entirely.",
+        ["sorted(files, key=lambda s: int(s[6:-3]))",
+         "sorted(files, key=lambda s: str(s[6:-3]))",
+         "sorted(files, key=lambda s: s.lower())",
+         "sorted(files, reverse=True)"], 0,
+        "How do '10' and '9' compare as text?",
+        "Strings are compared character by character: '1' < '2' < '9', so 'epoch_10' sorts before 'epoch_2'. Cut out the number (s[6:-3] drops 'epoch_' and '.pt') and sort on the int. key=len would happen to work here, but breaks once names differ in other ways (epoch_10 vs best_9). Zero-padding names when saving (epoch_002.pt) avoids the problem entirely.",
         topic="sorting", level=2),
     fill("You unpack (image, label) pairs but only need the label. The conventional one-character name for the ignored value is: `for ____, label in dataset:`", "_",
          "It's a valid variable name that says 'I don't care about this'.",
@@ -1415,7 +1772,7 @@ slice set:   plugins.REGISTRY --+
          topic="tuples", level=2),
     mcq("Which deque method adds an item to the FRONT (the left end)?",
         ["appendleft", "insert(0)", "push", "prepend"], 0,
-        "deque names its left-end methods by adding 'left'.",
+        "At the right end, the method is append.",
         "d.appendleft(x) and d.popleft() work at the left end in O(1); append/pop work at the right. A deque does have insert(i, x), but it needs both "
         "arguments and is O(n). There's no push or prepend. On a list, insert(0, x) shifts every item, which is what deque avoids.",
         topic="stack-queue", level=2),
@@ -1452,29 +1809,28 @@ slice set:   plugins.REGISTRY --+
        "Use a deque for queues and sliding windows; if you need random access by index, use a list.",
        topic="stack-queue", level=3),
     mcq("You log the mean loss of each batch and the last batch is smaller. Why is `sum(batch_losses) / len(batch_losses)` slightly wrong as the epoch loss, and what's right?",
-        ["It gives the short last batch the same weight as full ones; weight by size: sum(l * n for l, n in zip(losses, sizes)) / sum(sizes)",
-         "sum() loses precision on floats, so use a loop",
-         "It double-counts the last batch",
-         "len() should be replaced by the number of epochs"], 0,
-        "Does a batch of 8 samples deserve the same vote as a batch of 64?",
-        "Each batch loss is already an average over its samples, so a plain mean of them over-weights the small final batch. A size-weighted mean gives the "
-        "true per-sample average, which is what a full-dataset evaluation reports. (sum() itself is accurate: since 3.12 it adds floats with compensation.)",
+        ["The short batch counts as much as a full one; weight by size",
+         "The short batch is counted twice; leave it out of the mean",
+         "The sum loses precision on floats; add them up in a loop",
+         "The count is wrong; divide by the number of epochs instead"], 0,
+        "Should 'mean loss' be an average over batches or over samples?",
+        "Each batch loss is already an average over its samples, so a plain mean of them over-weights the small final batch. A size-weighted mean, sum(l * n for l, n in zip(losses, sizes)) / sum(sizes), gives the true per-sample average, which is what a full-dataset evaluation reports. (sum() itself is accurate: since 3.12 it adds floats with compensation.)",
         topic="ml-patterns", level=3),
     mcq("Two runs tie on the best accuracy. Which does each line return?",
-        ["max returns the FIRST tied run; sorted(...)[-1] returns the LAST tied run",
-         "Both return the first tied run",
-         "Both return the last tied run",
-         "Both raise ValueError on a tie"], 0,
-        "max keeps the first winner it saw; a stable sort keeps ties in their original order.",
+        ["max gives the first tied run; sorted(...)[-1] the last",
+         "max gives the last tied run; sorted(...)[-1] the first",
+         "Both give the first tied run, as input order is kept",
+         "Both give the last tied run, as later items win ties"], 0,
+        "When does max replace its best so far? What does a stable sort do with ties?",
         "max only replaces its best on a strictly greater key, so it keeps the earliest of the tied runs. The stable sort keeps tied runs in input order, so the "
         "later one ends up last. Two 'equivalent' ways to pick the best model can choose different checkpoints. Break ties explicitly in the key.",
         code="runs = [('a', 0.9), ('b', 0.9), ('c', 0.5)]\nbest1 = max(runs, key=lambda r: r[1])\nbest2 = sorted(runs, key=lambda r: r[1])[-1]",
         topic="sorting", level=3),
     mcq("Why is `[f(x) for x in xs]` usually faster than a for loop that calls `out.append(f(x))`?",
-        ["The comprehension uses a dedicated LIST_APPEND bytecode, skipping the `out.append` attribute lookup and method call for every item",
-         "It knows the final length and allocates the whole list once up front",
-         "It runs the items in parallel threads",
-         "It skips calling f for values it has already seen"], 0,
+        ["It skips looking up and calling out.append for each item",
+         "It knows the final length and allocates the list up front",
+         "It runs the calls to f in several threads at the same time",
+         "It reuses the result of f for values that it has seen"], 0,
         "Run dis on both and compare what happens per item.",
         "The loop looks up `out.append` and makes a method call each time; the comprehension does one LIST_APPEND instruction. It does NOT pre-size: it can't "
         "know how many items a generator or an `if` filter will give, so it grows with the same over-allocation as append. The gain is modest, and it vanishes "
@@ -1486,10 +1842,10 @@ slice set:   plugins.REGISTRY --+
          "Wrap it in list() if you need a list. Avoid sum(lists, []): it copies the growing result every step and is quadratic.",
          topic="iter-tools", level=3),
     mcq("A linter flags `def load(path, opts={}):` even though load only reads opts today. What is the real risk?",
-        ["Any later mutation, by load itself or by a caller that load hands opts to, silently changes the default for every future call",
-         "Reading a dict default is slow",
-         "Dicts aren't allowed as default values",
-         "opts is rebuilt on every call, wasting memory"], 0,
+        ["Any later change to opts stays in the default for all calls",
+         "Any read of opts is slower than reading a normal argument",
+         "Any call without opts builds a new dict and wastes memory",
+         "Any key missing from opts is filled in from the last call"], 0,
         "Where does that one dict live, and who else can reach it?",
         "The single dict lives in load.__defaults__. A refactor that adds `opts.setdefault('lr', 0.1)`, or a `return opts` to a caller that adds a key, "
         "changes it for every later call, and the bug shows up far from its cause. Use `opts=None` and create the dict inside, or an immutable default such as a tuple.",
@@ -1506,13 +1862,12 @@ slice set:   plugins.REGISTRY --+
             b -----> [x, y]      still a different list
 """),
     mcq("A loop builds a result with `t += (x,)` on a tuple, 100,000 times. What does that cost?",
-        ["O(n²) overall: each += builds a brand-new tuple and copies every item so far",
-         "O(n), the same as list.append",
-         "O(n log n)",
-         "Nothing: it raises TypeError, because tuples are immutable"], 0,
+        ["O(n²): each += copies all the items so far",
+         "O(n): each += adds one item in place",
+         "O(n log n): each += doubles the free space",
+         "None: += on a tuple raises a TypeError"], 0,
         "A tuple can't grow in place, so what does += have to do?",
-        "For a tuple, t += (x,) means t = t + (x,): a new tuple one item longer, with all the old items copied in. 1 + 2 + ... + n copies is quadratic. "
-        "Collect items in a list and call tuple(items) once at the end. The TypeError option is tempting, but += on a tuple works; it just rebinds the name.",
+        "For a tuple, t += (x,) means t = t + (x,): a new tuple one item longer, with all the old items copied in. 1 + 2 + ... + n copies is quadratic. Collect items in a list and call tuple(items) once at the end. Tuples are immutable, so a TypeError is tempting, but += works here: it just rebinds the name.",
         topic="tuples", level=3,
         analogy="Like building a Java String with += in a loop: each step copies everything so far, which is why StringBuilder exists."),
     tf("After appending 1,000,000 items to a list and then popping all but 10, CPython keeps the whole million-slot buffer allocated until the list is freed.", False,
@@ -1527,10 +1882,10 @@ slice set:   plugins.REGISTRY --+
        "was put into the list meanwhile and raises ValueError if so. Never mutate a list from its own key or comparison function.",
        topic="sorting", level=4),
     mcq("When is `array.array('d', ...)` a better choice than a list of floats, and when is NumPy better still?",
-        ["array packs raw 8-byte doubles (about 4x less memory than a list of distinct floats), good for compact storage and binary I/O; NumPy adds fast vectorised math",
-         "array is always faster than NumPy for math because it's in the standard library",
-         "array can hold mixed types, so it's more flexible than a list",
-         "array and list use the same memory; array only adds type checks"], 0,
+        ["array stores compact raw doubles; NumPy adds fast maths",
+         "array does faster maths; NumPy adds more data types",
+         "array holds mixed types; NumPy adds a fixed shape",
+         "array only adds type checks; NumPy saves the memory"], 0,
         "A list holds pointers. What does each pointer point to?",
         "A list stores an 8-byte pointer per item, each to a separate 24-byte float object: about 32 bytes per value measured, versus 8 for array.array. "
         "But arithmetic on an array still pulls out one Python float at a time, so loops are no faster than with a list. NumPy runs the math in C over the buffer. "
@@ -1543,31 +1898,27 @@ slice set:   plugins.REGISTRY --+
  numpy: same raw buffer + C loops for the math
 """),
     mcq("A loader thread produces batches and the training thread consumes them. Why use `queue.Queue(maxsize=8)` rather than a bare deque?",
-        ["Queue.get() blocks until a batch arrives and put() blocks when 8 are waiting, giving back-pressure; a deque needs polling and can grow without limit",
-         "deque can't be used from two threads at all",
-         "Queue is faster per operation than deque",
-         "deque can't hold tensors"], 0,
+        ["get() waits for a batch, and put() waits when it is full",
+         "get() returns None when empty, and put() drops old batches",
+         "get() and put() are faster than a deque's own methods",
+         "get() and put() are thread-safe, but append() is not"], 0,
         "What should each thread do when the other one is slower?",
-        "deque.append and popleft are thread-safe but never wait: the consumer has to spin or sleep when it's empty, and a fast producer can fill RAM. "
-        "Queue wraps a deque with a lock and conditions: blocking get with a timeout, a bounded put, task_done/join. deque(maxlen=8) is no substitute: "
-        "it silently drops the oldest batch.",
+        "deque.append and popleft are thread-safe but never wait: the consumer has to spin or sleep when it's empty, and a fast producer can fill RAM. Queue wraps a deque with a lock and conditions: a blocking get, a bounded put that gives back-pressure (here at 8 batches), task_done/join. deque(maxlen=8) is no substitute: it silently drops the oldest batch.",
         topic="stack-queue", level=4,
         analogy="Like a bounded message queue between two services: consumers wait instead of polling, and a full queue pushes back on the producer."),
     mcq("Collecting per-step outputs with `arr = np.append(arr, out)` inside the training loop gets slower and slower. Why, and what's the standard fix?",
-        ["np.append copies the whole array on every call (O(n²) overall); append to a Python list (amortised O(1)) and np.concatenate or np.stack once at the end",
-         "np.append sorts the array each time",
-         "NumPy arrays have a size limit, after which np.append slows down",
-         "Each np.append moves the array to the GPU and back"], 0,
-        "Can a NumPy array grow in place?",
-        "A NumPy array has a fixed-size buffer, so np.append allocates a new one and copies everything into it. A list only stores pointers and over-allocates, "
-        "so appends are cheap, and one final concatenate does a single copy. In a 5,000-step test the list version was about 6x faster, and the gap grows with n. "
-        "If the final size is known, preallocate np.empty(n) and fill by index.",
+        ["np.append copies the array each time; use a list, then stack",
+         "np.append sorts the array each time; use np.concatenate",
+         "np.append moves the array to the GPU; call .cpu() first",
+         "np.append slows down past a size limit; use several arrays"], 0,
+        "What does NumPy have to do when a full array needs one more item?",
+        "A NumPy array has a fixed-size buffer, so np.append allocates a new one and copies everything into it: O(n²) over the loop. A list only stores pointers and over-allocates, so appends are amortised O(1), and one final np.concatenate or np.stack does a single copy. The gap grows with the number of steps and the size of each output. If the final size is known, preallocate np.empty(n) and fill by index.",
         topic="ml-patterns", level=4),
     mcq("A sliding-window loop runs `for i in range(n - k + 1): w = a[i:i + k]` over a Python list. What does it cost, and how is a NumPy slice different?",
-        ["O(n·k): every list slice allocates a new list and copies k pointers; a NumPy basic slice is an O(1) view of the same buffer",
-         "O(n): list slices are views too",
-         "O(n log k)",
-         "O(k): only the first slice copies, the rest are cached"], 0,
+        ["O(n·k), as each slice copies k pointers; NumPy makes a view",
+         "O(n·k), as each slice copies k pointers; NumPy does the same",
+         "O(n), as each slice is a view; NumPy copies k raw values",
+         "O(k), as only the first slice copies; NumPy copies each one"], 0,
         "Does a list slice share memory with the original?",
         "A list slice is always a new list: k pointers copied and k refcounts bumped, so n windows cost O(n·k). For a rolling mean keep a running sum or a "
         "deque(maxlen=k). In NumPy, a[i:i + k] is a view, and np.lib.stride_tricks.sliding_window_view gives every window without copying; just remember "

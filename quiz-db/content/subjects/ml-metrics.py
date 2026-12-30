@@ -1,4 +1,4 @@
-from helpers import mcq, tf, out, fill
+from helpers import mcq, tf, out, fill, lesson
 
 SUBJECT = "ml-metrics"
 
@@ -17,6 +17,355 @@ TOPICS = [
     ("llm-eval", "LLM evaluation metrics"),
     ("balanced-metrics", "Balanced accuracy, MCC and Cohen's kappa"),
 ]
+
+LESSONS = {
+    "confusion-matrix": lesson(
+        "A confusion matrix counts every prediction by what was true and what the model said. "
+        "Almost every classification metric is built from its cells, so reading it correctly comes first.",
+        ["A yes/no classifier has four outcomes: true positive (said yes, was yes), false positive (said yes, "
+         "was no), false negative (said no, was yes) and true negative (said no, was no).",
+         "The second word is what the model said; the first word says whether it was right. A false positive "
+         "is a false alarm, a false negative is a miss.",
+         "In scikit-learn's `confusion_matrix(y_true, y_pred)` each row is an actual class and each column is "
+         "a predicted class, so the correct predictions sit on the diagonal.",
+         "Labels are put in sorted order, so for 0/1 labels `.ravel()` gives `tn, fp, fn, tp`, and string "
+         "labels go alphabetically (`'ham'` before `'spam'`).",
+         "With 3 classes the matrix is 3x3: row i, column j counts items of class i that were predicted as "
+         "class j."],
+        example="""
+from sklearn.metrics import confusion_matrix
+y_true = [1, 1, 1, 0, 0, 0, 0]
+y_pred = [1, 0, 0, 1, 0, 0, 0]
+cm = confusion_matrix(y_true, y_pred)
+print(cm)              # [[3 1]
+                       #  [2 1]]
+tn, fp, fn, tp = cm.ravel()
+print(tn, fp, fn, tp)  # 3 1 2 1
+""",
+        trap="Reading the rows as predictions. In scikit-learn rows are the actual classes, so the bottom-left "
+             "cell of a 0/1 matrix is the misses (FN), not the false alarms."),
+    "core-rates": lesson(
+        "Accuracy, precision, recall and specificity are four different questions asked of the same confusion "
+        "matrix. Knowing which one answers your question stops a useless model from looking good.",
+        ["Accuracy is the share of all predictions that are correct: (TP + TN) / total.",
+         "Precision asks how many of the items flagged positive really are positive: TP / (TP + FP). It drops "
+         "when there are many false alarms.",
+         "Recall, called sensitivity in medicine, asks how many of the real positives were found: "
+         "TP / (TP + FN). It drops when there are many misses.",
+         "Specificity is recall for the negative class: TN / (TN + FP), the share of real negatives that were "
+         "correctly left alone.",
+         "Flagging everything as positive gives recall 1.0 with poor precision, so recall never means much "
+         "without precision beside it."],
+        example="""
+100 UPI payments, 10 are fraud. The model flags 8.
+TP = 6   FP = 2   FN = 4   TN = 88
+
+accuracy    = (6 + 88) / 100 = 0.94
+precision   = 6 / (6 + 2)    = 0.75
+recall      = 6 / (6 + 4)    = 0.60
+specificity = 88 / (88 + 2)  = 0.98
+
+Flag nothing at all: accuracy is still 0.90, recall 0.
+""",
+        lang="text",
+        trap="Trusting high accuracy on imbalanced data. If 98% of rows are negative, a model that always says "
+             "negative scores 98% and finds nothing. If it flags nothing, precision is 0/0 and scikit-learn "
+             "returns its `zero_division` value."),
+    "f-scores": lesson(
+        "F1 squeezes precision and recall into one number that is high only when both are high. Use it when "
+        "you need a single score and neither kind of error can be ignored.",
+        ["F1 is the harmonic mean of precision and recall: 2 * P * R / (P + R).",
+         "A harmonic mean stays close to the smaller value, so a model with great precision and terrible "
+         "recall still gets a low F1. A plain average would hide the bad one.",
+         "In counts, F1 = 2TP / (2TP + FP + FN). True negatives do not appear, so F1 ignores how well the "
+         "negatives are handled.",
+         "F-beta adds a weight: beta above 1 (such as F2) leans towards recall, beta below 1 (such as F0.5) "
+         "leans towards precision, and beta = 1 is F1."],
+        example="""
+p, r = 0.9, 0.2
+print(round((p + r) / 2, 2))        # 0.55 plain average
+f1 = 2 * p * r / (p + r)
+print(round(f1, 2))                 # 0.33 near the weak one
+
+def fbeta(b):
+    return (1 + b * b) * p * r / (b * b * p + r)
+
+print(round(fbeta(2), 2))           # 0.24 recall more
+print(round(fbeta(0.5), 2))         # 0.53 precision more
+""",
+        trap="Averaging precision and recall the ordinary way. Precision 0.9 with recall 0.2 averages to a "
+             "comfortable 0.55, while F1 is 0.33 and shows that most positives are being missed."),
+    "thresholds": lesson(
+        "A classifier usually gives a score or probability, and a cut-off turns it into yes or no. Moving "
+        "that cut-off is the cheapest way to trade false alarms against misses.",
+        ["The threshold is the score at or above which a row is called positive. For a two-class model, "
+         "scikit-learn's `.predict()` picks the more likely class, which acts like a cut-off of 0.5.",
+         "Raising the threshold flags fewer rows: recall can only stay the same or fall, and precision "
+         "usually rises.",
+         "Lowering the threshold flags more rows: recall rises and false alarms grow. This suits screening, "
+         "where a miss costs far more than an extra check.",
+         "The threshold is a setting you choose, like a hyperparameter: pick it on validation data and report "
+         "the result on test data.",
+         "Recall moves in one direction with the threshold, but precision does not have to: it can dip when "
+         "a higher cut-off drops a true positive."],
+        example="""
+import numpy as np
+from sklearn.metrics import precision_score, recall_score
+y = np.array([1, 1, 0, 1, 0, 1, 0, 0])
+p = np.array([.95, .8, .7, .6, .45, .4, .2, .1])
+for t in (0.3, 0.5, 0.75):
+    pred = (p >= t).astype(int)
+    print(t, round(precision_score(y, pred), 2),
+          round(recall_score(y, pred), 2))
+# 0.3 0.67 1.0
+# 0.5 0.75 0.75
+# 0.75 1.0 0.5
+""",
+        trap="Choosing the threshold that looks best on the test set. The test rows have then helped tune the "
+             "model, so the reported score is inflated. Tune on validation data."),
+    "roc-auc": lesson(
+        "ROC AUC is one number for how well a model ranks positives above negatives, before any threshold is "
+        "chosen. It lets you compare models without first agreeing on a cut-off.",
+        ["The ROC curve plots the true positive rate (recall) against the false positive rate (the share of "
+         "negatives wrongly flagged) as the threshold moves from high to low.",
+         "AUC is the area under that curve. It equals the chance that a randomly picked positive gets a "
+         "higher score than a randomly picked negative.",
+         "AUC 1.0 means every positive is scored above every negative, 0.5 is no better than random scores, "
+         "and well below 0.5 means the ranking is upside down.",
+         "Only the order of the scores matters, so multiplying or squashing them does not change AUC. For the "
+         "same reason AUC cannot tell you whether the probabilities are trustworthy.",
+         "Give `roc_auc_score` scores such as `predict_proba(X)[:, 1]` or `decision_function(X)`, not the 0/1 "
+         "labels from `predict()`."],
+        example="""
+from sklearn.metrics import roc_auc_score
+y = [0, 0, 0, 1, 1]
+s = [0.2, 0.6, 0.3, 0.5, 0.9]
+# 2 positives x 3 negatives = 6 pairs, positive wins 5
+print(round(roc_auc_score(y, s), 3))     # 0.833
+big = [x * 100 for x in s]               # same order
+print(round(roc_auc_score(y, big), 3))   # 0.833
+flip = [1 - x for x in s]                # reversed order
+print(round(roc_auc_score(y, flip), 3))  # 0.167
+""",
+        trap="Reading an AUC far below 0.5 as a useless model. It means the signal is real but inverted, "
+             "often because the labels or the score column are swapped. Flipping the scores gives 1 minus "
+             "that AUC."),
+    "pr-curve": lesson(
+        "When positives are rare, as in fraud or defect detection, the precision-recall curve shows how many "
+        "false alarms you pay for each catch. A ROC curve can look fine while that cost is huge.",
+        ["A PR curve plots precision against recall, one point for each threshold. Each point is a setting "
+         "you could actually run the model at.",
+         "A model that scores at random has precision equal to the positive rate (prevalence) at every "
+         "recall. With 1% positives the baseline is 0.01, not 0.5.",
+         "To meet a rule such as 'precision at least 0.9', keep only the points that satisfy it and take the "
+         "one with the highest recall.",
+         "Average precision (AP) sums the curve up in one number: the mean of the precision measured at the "
+         "rank of each real positive.",
+         "Under heavy imbalance the false positive rate stays tiny because it divides by a huge number of "
+         "negatives, so ROC AUC barely moves while precision exposes the false alarms."],
+        example="""
+from sklearn.metrics import average_precision_score
+y = [1, 0, 1, 0, 0, 0, 0, 0, 0, 0]    # 20% positives
+s = [.9, .8, .7, .6, .5, .4, .3, .2, .1, .05]
+# positives sit at rank 1 and rank 3
+# precision there: 1/1 and 2/3, mean = 0.833
+print(round(average_precision_score(y, s), 3))  # 0.833
+print(sum(y) / len(y))   # 0.2, the random baseline
+""",
+        trap="Judging an AP or PR AUC against 0.5. The random baseline is the positive rate, so 0.30 is strong "
+             "when 1% of rows are positive and poor when 40% are. For the same reason PR scores from "
+             "datasets with different positive rates cannot be compared."),
+    "probabilistic": lesson(
+        "Some uses need the probability itself, not just the label: a fraud score that sets a credit limit, a "
+        "rain forecast. Log loss and calibration tell you whether those probabilities can be trusted.",
+        ["Log loss (cross-entropy) is the average of -ln(probability the model gave to the true class). Lower "
+         "is better and 0 is perfect.",
+         "The penalty grows very fast as the model becomes confident and wrong: giving the true class 0.6 "
+         "costs 0.51, giving it 0.01 costs 4.61.",
+         "Accuracy only checks which side of the cut-off a probability falls on, so two models with the same "
+         "accuracy can have very different log loss.",
+         "A model is calibrated when its probabilities match reality: of all the rows it scores near 0.8, "
+         "about 80% turn out positive.",
+         "The Brier score, the mean squared gap between probability and outcome, is a gentler check that "
+         "stays between 0 and 1."],
+        example="""
+import math
+from sklearn.metrics import log_loss
+for q in (0.9, 0.6, 0.01):   # probability of the true class
+    print(q, round(-math.log(q), 3))
+# 0.9 0.105
+# 0.6 0.511
+# 0.01 4.605
+y = [1, 0, 1]
+p = [0.9, 0.4, 0.01]         # predicted P(class 1)
+print(round(log_loss(y, p), 3))   # 1.74
+""",
+        trap="Assuming a high AUC means good probabilities. AUC only checks the order of the scores, so a "
+             "model can rank well and still say 0.9 where the true rate is 0.6. Check calibration separately."),
+    "multiclass": lesson(
+        "With three or more classes you get a precision, recall and F1 for each class. How you combine them "
+        "decides whether a failed rare class shows up in the final number or disappears.",
+        ["Macro averaging computes the metric for each class and takes the plain mean, so every class has an "
+         "equal vote however rare it is.",
+         "Weighted averaging also averages per-class scores but weights each by its number of true rows, so "
+         "big classes dominate and a failed rare class can hide.",
+         "Micro averaging pools the TP, FP and FN counts of all classes first. When each row has exactly one "
+         "label, micro F1 equals accuracy.",
+         "In scikit-learn, `average=None` returns one score per class, which is the first thing to look at "
+         "when a class is doing badly.",
+         "The default is `average='binary'`, so calling `f1_score` on multiclass labels without `average=` "
+         "raises a `ValueError`."],
+        example="""
+from sklearn.metrics import f1_score
+y_true = [0, 0, 0, 0, 0, 0, 1, 1, 2, 2]
+y_pred = [0, 0, 0, 0, 0, 0, 1, 0, 0, 0]
+per = f1_score(y_true, y_pred, average=None)
+print(per.round(2))              # [0.8  0.67 0.  ]
+for a in ('macro', 'weighted', 'micro'):
+    print(a, round(f1_score(y_true, y_pred, average=a), 2))
+# macro 0.49
+# weighted 0.61
+# micro 0.7
+""",
+        trap="Reporting only weighted or micro F1 on imbalanced classes. Above, class 2 is never found, yet "
+             "micro F1 is 0.7. Macro F1 and the per-class scores are what reveal it."),
+    "regression": lesson(
+        "When the model predicts a number, such as a price in rupees or a delivery time, you measure how far "
+        "off it is. Each regression metric treats big misses differently.",
+        ["MAE (mean absolute error) is the average size of the miss, in the target's own units: an MAE of "
+         "20,000 on house prices means predictions are off by 20,000 on average.",
+         "MSE averages the squared errors, so its units are squared. RMSE is its square root, which brings "
+         "it back to the target's units.",
+         "Squaring makes big misses count much more, so one outlier pulls MSE and RMSE up far more than MAE.",
+         "R² compares the model with always predicting the mean: 1 is perfect, 0 is no better than the mean, "
+         "and it goes negative when the model is worse than the mean.",
+         "R² is the share of the target's variance that is explained. It is not the share of predictions "
+         "that land within some percentage of the truth."],
+        example="""
+import numpy as np
+from sklearn.metrics import r2_score
+y = np.array([10.0, 12.0, 14.0, 16.0])
+p = np.array([11.0, 11.0, 15.0, 24.0])   # last is far off
+e = y - p                                # [-1, 1, -1, -8]
+print(np.abs(e).mean())                  # 2.75  MAE
+rmse = np.sqrt((e ** 2).mean())
+print(round(rmse, 2))                    # 4.09  RMSE
+print(round(r2_score(y, p), 2))          # -2.35
+print(r2_score(y, [13.0] * 4))           # 0.0  the mean
+""",
+        trap="Believing R² cannot go below 0. It is 1 minus (model's squared error / squared error of "
+             "predicting the mean), so a model worse than the mean gets a negative R², as in the example."),
+    "ranking": lesson(
+        "Search, recommendations and RAG retrievers return an ordered list, not a yes/no answer. Ranking "
+        "metrics ask whether the useful items are in the list and how near the top they sit.",
+        ["Precision@k is the share of the top k results that are relevant: 2 relevant chunks in the top 5 "
+         "gives precision@5 = 0.4.",
+         "Recall@k is the share of all relevant items that appear in the top k, so its denominator is the "
+         "number of relevant items, not k.",
+         "The reciprocal rank of a query is 1 divided by the position of the first relevant result: first "
+         "place gives 1, third place gives 1/3.",
+         "MRR (mean reciprocal rank) averages the reciprocal rank over all queries. A query with no relevant "
+         "result counts as 0.",
+         "nDCG goes further: it accepts graded relevance (very useful, somewhat useful) and discounts items "
+         "by position with a log2 factor."],
+        example="""
+relevant = {'d2', 'd5', 'd8', 'd4'}
+got = ['d7', 'd2', 'd5', 'd9', 'd1']
+k = 3
+hits = sum(d in relevant for d in got[:k])
+print(round(hits / k, 2))               # 0.67 precision@3
+print(hits / len(relevant))             # 0.5  recall@3
+rank = got.index('d2') + 1              # first hit, rank 2
+print(1 / rank)                         # 0.5  recip. rank
+# three queries: first hit at rank 2, rank 1, never found
+print(round((1 / 2 + 1 / 1 + 0) / 3, 2))  # 0.5  MRR
+""",
+        trap="Leaving failed queries out of MRR. A query whose results contain nothing relevant must count as "
+             "0. Dropping it averages only the successes and makes the retriever look better than it is."),
+    "choosing": lesson(
+        "No metric is best everywhere. You pick one by asking which mistake costs more, and you trust a "
+        "score only after comparing it with a model that learns nothing.",
+        ["Start from the cost of each error. If a miss is expensive (fraud, disease), push recall. If a false "
+         "alarm is expensive (a client's email sent to spam), push precision.",
+         "A majority-class baseline always predicts the most common class. Its accuracy equals that class's "
+         "share of the data, and a real model must clearly beat it.",
+         "`DummyClassifier(strategy='most_frequent')` and `DummyRegressor(strategy='mean')` give these "
+         "baselines in one line. The mean baseline scores R² = 0 on the data it was fitted on.",
+         "A score measured on a few hundred rows is noisy: the standard error of an accuracy p on n rows is "
+         "about sqrt(p * (1 - p) / n), roughly 3 points for 0.8 on 200 rows.",
+         "An overall score can hide a group the model fails on, so check the metric on slices such as "
+         "language, region or device."],
+        example="""
+from sklearn.dummy import DummyClassifier
+from sklearn.metrics import recall_score
+X = [[i] for i in range(20)]
+y = [0] * 19 + [1]                 # 5% positives
+d = DummyClassifier(strategy='most_frequent').fit(X, y)
+print(d.score(X, y))               # 0.95 accuracy
+print(recall_score(y, d.predict(X)))   # 0.0
+# a real model at 0.95 accuracy has learned nothing extra
+""",
+        trap="Celebrating a small gain on a small test set. On 200 rows, moving from 80% to 82% accuracy is "
+             "4 more correct rows, which is inside the noise. Compare the models on the same rows with a "
+             "paired test before choosing."),
+    "llm-eval": lesson(
+        "An LLM's answer is free text, so there is no single cell to count. Each text metric checks one "
+        "narrow thing, and knowing what it cannot see keeps you from trusting the wrong score.",
+        ["Exact match (EM) gives 1 when the answer is the same string as the reference and 0 otherwise. It "
+         "is usually computed after normalising case, punctuation and extra spaces.",
+         "BLEU and ROUGE count n-grams (runs of n words) shared with a reference text. They measure word "
+         "overlap, not meaning.",
+         "BLEU is precision-oriented (how much of the output appears in the reference) and came from machine "
+         "translation. ROUGE is recall-oriented (how much of the reference is covered) and came from "
+         "summarisation.",
+         "A correct answer in different words scores low on overlap metrics, and a fluent wrong answer that "
+         "reuses the reference's words can score high.",
+         "For RAG, judge two things separately: faithfulness (is the answer supported by the retrieved "
+         "text?) and relevance (does it answer the question?)."],
+        example="""
+def norm(s):
+    return s.lower().strip(' .').split()
+
+ref = 'The match was called off due to rain.'
+a1 = 'the match was called off due to rain'
+a2 = 'Rain stopped play.'           # same meaning
+print(a1 == ref)                    # False strict match
+print(norm(a1) == norm(ref))        # True  normalised
+r = set(norm(ref))
+print(len(r & set(norm(a2))) / len(r))  # 0.125 overlap
+""",
+        trap="Treating a low BLEU or ROUGE score as a wrong answer. A correct paraphrase shares few words "
+             "with the reference and scores low, as `a2` does above. Check meaning with task checks or a "
+             "judge model that has been validated against people."),
+    "balanced-metrics": lesson(
+        "On imbalanced data plain accuracy rewards a model for ignoring the rare class. Balanced accuracy, "
+        "MCC and Cohen's kappa are single numbers that such a lazy model cannot win.",
+        ["Balanced accuracy is the mean of the recall of each class. For two classes that is "
+         "(sensitivity + specificity) / 2.",
+         "A model that always predicts the majority class has recall 1 on that class and 0 on the other, so "
+         "its balanced accuracy is 0.5 whatever its accuracy.",
+         "MCC (Matthews correlation coefficient) uses all four cells of the confusion matrix and runs from "
+         "-1 to 1. It is 0 for random or constant predictions and 1 for perfect ones.",
+         "Unlike F1, MCC gives the same value whichever class you call positive.",
+         "Cohen's kappa measures agreement between two raters, such as a judge model and a human, after "
+         "removing the agreement expected by chance: 0 is chance level, 1 is full agreement."],
+        example="""
+from sklearn.metrics import (accuracy_score,
+    balanced_accuracy_score, matthews_corrcoef)
+y_true = [0] * 90 + [1] * 10
+lazy = [0] * 100                  # always says 0
+real = [0] * 86 + [1] * 4 + [1] * 6 + [0] * 4
+for p in (lazy, real):
+    print(accuracy_score(y_true, p),
+          round(balanced_accuracy_score(y_true, p), 2),
+          round(matthews_corrcoef(y_true, p), 2))
+# 0.9 0.5 0.0
+# 0.92 0.78 0.56
+""",
+        trap="Taking high raw agreement as proof that two raters agree. If 94% of answers are 'good', two "
+             "raters who mostly say 'good' agree about 90% of the time by chance alone. Kappa removes that "
+             "chance agreement."),
+}
 
 CM = """
                  predicted 0   predicted 1
@@ -62,14 +411,19 @@ QUESTIONS = [
 
     # ------------------------------------------------------------------ core-rates
     mcq("Accuracy is:",
-        ["(TP + TN) / all predictions", "TP / (TP + FP)", "TP / (TP + FN)", "TN / (TN + FP)"], 0,
-        "The share of ALL predictions that were right.",
+        ["(TP + TN) / all predictions",
+         "TP / all predicted positives",
+         "TP / all actual positives",
+         "TN / all actual negatives"], 0,
+        "It treats both kinds of right answer the same.",
         "Accuracy counts every correct answer (both kinds) over the total. The others are precision, recall and specificity.",
         topic="core-rates", level=1),
     mcq("Specificity measures:",
-        ["Of all actual negatives, how many the model correctly called negative", "Of all predicted positives, how many were right",
-         "Of all actual positives, how many were found", "How confident the model is"], 0,
-        "It is recall, but for the negative class.",
+        ["Of all actual negatives, the share called negative",
+         "Of all actual positives, the share called positive",
+         "Of all predicted negatives, the share that is negative",
+         "Of all predicted positives, the share that is positive"], 0,
+        "For a medical test, does it look at the sick people or the healthy ones?",
         "Specificity = TN / (TN + FP). A test with high specificity rarely raises a false alarm on healthy people.",
         topic="core-rates", level=1),
     fill("In medicine, recall is usually called ____.", "sensitivity",
@@ -102,10 +456,12 @@ QUESTIONS = [
         "Recall of class 0 is specificity: actual 0s at 0, 1, 3; correctly predicted 0 at 0 and 3 -> 2/3 = 0.67. sklearn has no specificity_score; this is the usual trick.",
         topic="core-rates", level=3),
     mcq("A model reports 98% accuracy on a dataset where 98% of rows are class 0. What is the most likely story?",
-        ["It may be predicting class 0 for everything; check recall on class 1", "It is an excellent model",
-         "It is overfitting, so retrain with more epochs", "Accuracy above 95% is always trustworthy"], 0,
+        ["It predicts class 0 for nearly every row",
+         "It has learned both classes equally well",
+         "It has overfitted and needs fewer epochs",
+         "It has seen test rows and needs a new split"], 0,
         "Compare it with the dumbest possible model.",
-        "A constant 'always 0' model also scores 98%. Accuracy only means something next to the majority-class baseline; recall on the rare class tells you if it learned anything.",
+        "A constant 'always 0' model also scores 98%. Accuracy only means something next to the majority-class baseline; check recall on class 1 to see whether the model learned anything.",
         topic="core-rates", level=2),
     mcq("Which pair of metrics does NOT change if you add 1,000,000 extra easy true negatives to the test set?",
         ["Precision and recall", "Accuracy and specificity", "Accuracy and recall", "Specificity and false positive rate"], 0,
@@ -115,8 +471,10 @@ QUESTIONS = [
 
     # ------------------------------------------------------------------ f-scores
     mcq("Why use the F1 score instead of just averaging precision and recall?",
-        ["It is only high when BOTH are high; one bad value drags it down", "It is always higher than both",
-         "It also counts true negatives", "It is easier to compute"], 0,
+        ["It is high only when both of them are high",
+         "It is high when at least one of them is high",
+         "It counts true negatives, which the average ignores",
+         "It counts large classes more, which is fairer"], 0,
         "Think of a model with precision 1.0 and recall 0.0.",
         "F1 is the harmonic mean. P = 1.0, R = 0.0 gives a normal average of 0.5 but F1 = 0, which is the honest verdict.",
         topic="f-scores", level=1),
@@ -127,7 +485,7 @@ QUESTIONS = [
         topic="f-scores", level=2),
     mcq("In F-beta, what does choosing beta = 2 do?",
         ["Weights recall more than precision", "Weights precision more than recall", "Doubles the F1 score", "Uses squared errors"], 0,
-        "beta > 1 leans toward the metric about missed positives.",
+        "Beta says how many times as important one of the two metrics is.",
         "F-beta treats recall as beta times as important as precision. F2 suits screening (misses are costly); F0.5 suits cases where false alarms are costly.",
         topic="f-scores", level=2),
     out("from sklearn.metrics import fbeta_score, f1_score\ny_true = [1, 1, 1, 1, 0, 0]\ny_pred = [1, 0, 0, 0, 0, 0]\nprint(round(f1_score(y_true, y_pred), 2), round(fbeta_score(y_true, y_pred, beta=2), 2), round(fbeta_score(y_true, y_pred, beta=0.5), 2))",
@@ -157,15 +515,20 @@ QUESTIONS = [
 
     # ------------------------------------------------------------------ thresholds
     mcq("A logistic regression outputs a probability of 0.62 for 'spam'. With sklearn's default .predict(), what label does it give?",
-        ["spam (1), because the cut-off is 0.5", "not spam (0), because the cut-off is 0.7",
-         "It returns 0.62, not a label", "It depends on the random seed"], 0,
+        ["Spam (1), because the cut-off is 0.5",
+         "Not spam (0), because the cut-off is 0.7",
+         "Neither: it returns the probability 0.62",
+         "Either one: it draws spam with chance 0.62"], 0,
         "The default threshold for a binary probabilistic classifier.",
         "predict() for logistic regression labels a row positive when its probability is above 0.5 (decision value above 0). 0.62 > 0.5, so spam.",
         topic="thresholds", level=1),
     mcq("You raise the decision threshold from 0.5 to 0.9. What usually happens?",
-        ["Precision goes up, recall goes down", "Precision goes down, recall goes up", "Both go up", "Nothing changes; the model is the same"], 0,
-        "Fewer rows will be called positive, but those that are will be confident ones.",
-        "A stricter threshold flags fewer items: fewer false alarms (precision up) but more missed positives (recall down). That is the precision-recall trade-off.",
+        ["Precision goes up, recall goes down",
+         "Precision goes down, recall goes up",
+         "Both precision and recall go up",
+         "Both precision and recall go down"], 0,
+        "Which rows would still be flagged, and which would now slip through?",
+        "A stricter threshold flags fewer items: usually fewer false alarms per flag (precision up) but more missed positives (recall down). That is the precision-recall trade-off.",
         diagram="""
  threshold:   0.1 ......... 0.5 ......... 0.9
  flagged:     many                          few
@@ -187,10 +550,11 @@ QUESTIONS = [
        "Precision is not monotonic. Dropping a high-scored TP while keeping FPs can lower it. That is why a PR curve zig-zags.",
        topic="thresholds", level=3),
     mcq("You pick the threshold that maximises F1 on the TEST set and report that F1. What is wrong?",
-        ["The threshold is a tuned hyperparameter; tuning it on the test set leaks and inflates the score",
-         "Nothing; thresholds are not part of the model", "F1 cannot be used to choose thresholds",
-         "You should pick the threshold on the training set instead"], 0,
-        "The test set is the final exam; you can't study from it.",
+        ["The threshold was tuned on the test set, so F1 is inflated",
+         "The threshold was tuned on the test set, so F1 is too low",
+         "The threshold should come from the training set instead",
+         "The threshold can't be chosen with F1, only with accuracy"], 0,
+        "What did the test set help to decide?",
         "Choose the threshold on a validation set (or with cross-validation), then report on an untouched test set. Training-set thresholds are biased too, because training scores are over-confident.",
         analogy="Like tuning your code until a specific hidden test passes, then calling it 'tested'.",
         topic="thresholds", level=3),
@@ -200,17 +564,21 @@ QUESTIONS = [
         "The lowest positive score is 0.3, so the highest threshold with recall 1.0 is 0.3; it flags 0.3, 0.4, 0.6, 0.8 -> 3 TP, 1 FP -> precision 0.75.",
         topic="thresholds", level=3),
     mcq("sklearn's SVC(probability=True).predict(X) and (predict_proba(X)[:, 1] > 0.5) can disagree for some rows. Why?",
-        ["predict uses the decision function sign; probabilities come from a separately fitted (Platt) calibration with internal CV",
-         "predict_proba is random each call", "predict uses a 0.6 threshold by default", "They never disagree; it is a bug"], 0,
-        "The probabilities are bolted on after the SVM is trained.",
-        "SVC fits a sigmoid on cross-validated decision values to produce probabilities. That mapping is not forced to cross 0.5 exactly where the decision value crosses 0, so labels can differ near the boundary.",
+        ["The probabilities come from a separate sigmoid fit",
+         "The probabilities come from a separate random forest",
+         "The labels come from a cut-off at 0.6 instead of 0.5",
+         "The labels come from a vote of several smaller SVMs"], 0,
+        "An SVM has no probabilities of its own. How does it get them?",
+        "predict uses the sign of the decision function. For the probabilities, SVC fits a sigmoid (Platt scaling) on cross-validated decision values. That mapping is not forced to cross 0.5 exactly where the decision value crosses 0, so labels can differ near the boundary.",
         topic="thresholds", level=4),
 
     # ------------------------------------------------------------------ roc-auc
     mcq("A model's ROC AUC is 0.5. What does that mean?",
-        ["It ranks positives above negatives no better than a coin flip", "It is right 50% of the time, which is fine",
-         "It is perfect", "It always predicts the positive class"], 0,
-        "AUC is about ranking, and 0.5 is the diagonal line.",
+        ["It ranks positives above negatives no better than chance",
+         "It ranks each positive below every one of the negatives",
+         "It labels half of the rows correctly at any threshold",
+         "It labels each row as positive, whatever its features are"], 0,
+        "What kind of scores would trace the diagonal of the ROC plot?",
         "AUC 0.5 = random ranking. 1.0 = every positive scored above every negative. Note it is not the same as 50% accuracy.",
         topic="roc-auc", level=1),
     tf("An ROC curve plots the true positive rate (recall) against the false positive rate as the threshold moves.", True,
@@ -232,9 +600,11 @@ QUESTIONS = [
         "Pairs: (0.35 vs 0.1) yes, (0.35 vs 0.4) no, (0.8 vs 0.1) yes, (0.8 vs 0.4) yes -> 3 of 4 = 0.75.",
         topic="roc-auc", level=2),
     mcq("What is the cleanest plain-English meaning of ROC AUC?",
-        ["The probability that a random positive gets a higher score than a random negative", "The accuracy at threshold 0.5",
-         "The share of predictions that are positive", "The average predicted probability"], 0,
-        "It is a pairwise ranking statistic.",
+        ["The chance that a random positive outscores a random negative",
+         "The chance that a random row gets the right label at 0.5",
+         "The chance that a row flagged as positive really is positive",
+         "The chance that a random positive gets a score above 0.5"], 0,
+        "It stays the same if you divide all the scores by 10.",
         "AUC equals the chance that the model ranks a randomly chosen positive above a randomly chosen negative (ties count half).",
         topic="roc-auc", level=2),
     out("from sklearn.metrics import roc_auc_score\ny = [0, 0, 1, 1]\ns = [0.9, 0.8, 0.2, 0.1]\nprint(roc_auc_score(y, s), roc_auc_score(y, [1 - v for v in s]))",
@@ -258,24 +628,30 @@ QUESTIONS = [
         "Pairs (pos vs neg): 0.5 vs 0.5 tie = 0.5, 0.5 vs 0.2 = 1, 0.9 vs 0.5 = 1, 0.9 vs 0.2 = 1 -> 3.5 / 4 = 0.875.",
         topic="roc-auc", level=4),
     mcq("Model A has ROC AUC 0.95. Which statement is safe?",
-        ["It ranks well, but its probabilities may still be badly calibrated and its precision at your threshold may be poor",
-         "Its predicted probabilities are accurate to within 5%", "Its accuracy is 95%", "It will have high precision on any dataset"], 0,
-        "AUC is a ranking metric, not a probability or threshold metric.",
-        "AUC is unchanged by rescaling scores, so it cannot vouch for calibration. It also averages over all thresholds, including ones you will never use.",
+        ["Its ranking is good; its probabilities may be far off",
+         "Its ranking may be poor; its probabilities are good",
+         "Its ranking is good; its accuracy is about 95%",
+         "Its ranking may be poor; its accuracy is about 95%"], 0,
+        "What happens to AUC if you divide every score by 10?",
+        "AUC 0.95 means a random positive outscores a random negative 95% of the time, which is not 95% accuracy. AUC is unchanged by any rescaling that keeps the order of the scores, so it cannot vouch for calibration. It also averages over all thresholds, including ones you will never use, so accuracy or precision at your threshold may still be poor.",
         topic="roc-auc", level=4),
 
     # ------------------------------------------------------------------ pr-curve
     mcq("On a PR curve (precision vs recall), what does a random classifier score?",
-        ["A flat line at precision = the share of positives in the data", "A diagonal line, like ROC",
-         "Precision 0.5 everywhere", "Precision 0 everywhere"], 0,
+        ["A flat line at the share of positives in the data",
+         "A flat line at precision 0.5, whatever the data is",
+         "A diagonal line from (0, 0) up to (1, 1), as in ROC",
+         "A falling line from precision 1 down to precision 0"], 0,
         "If you flag at random, how often is a flagged item really positive?",
         "Random flagging has precision equal to prevalence. With 1% positives the random baseline AP is about 0.01, not 0.5, so a PR-AUC of 0.3 can be a big win.",
         topic="pr-curve", level=2),
     mcq("Fraud: 1,000 frauds and 1,000,000 normal transactions. The model catches 900 frauds and wrongly flags 9,000 normal ones. Which is true?",
-        ["FPR is under 1% so ROC looks great, but precision is only about 9%", "Both ROC and PR look great",
-         "Precision is 90%", "FPR is 9%"], 0,
-        "FPR divides by ALL negatives; precision divides by what you flagged.",
-        "TPR = 0.9, FPR = 9,000 / 1,000,000 = 0.009 -> a near-perfect ROC point. Precision = 900 / 9,900 = 0.09: 10 of every 11 alerts are false. This is why PR beats ROC under heavy imbalance.",
+        ["FPR is about 0.9%, and precision is about 9%",
+         "FPR is about 9%, and precision is about 0.9%",
+         "FPR is about 0.9%, and precision is about 90%",
+         "FPR is about 10%, and precision is about 90%"], 0,
+        "Which total does each metric divide by?",
+        "FPR = 9,000 / 1,000,000 = 0.009 and TPR = 0.9: a near-perfect ROC point. Precision = 900 / 9,900 = 0.09: 10 of every 11 alerts are false. (900 / 1,000 = 90% is recall.) This is why PR beats ROC under heavy imbalance.",
         diagram="""
                pred fraud   pred normal
  actual fraud      900          100
@@ -295,16 +671,21 @@ QUESTIONS = [
        "AP = sum (R_n - R_{n-1}) * P_n. Linear interpolation between PR points overstates the area, so auc(recall, precision) is usually a bit higher than AP.",
        topic="pr-curve", level=4),
     mcq("Two models on a dataset with 0.5% positives: ROC AUC 0.97 vs 0.98, PR AUC 0.20 vs 0.45. What should you conclude?",
-        ["The second is much better where it matters (the top of the ranking); ROC hides it", "They are basically the same",
-         "The first is better because its PR AUC is more honest", "ROC AUC above 0.95 means precision is fine for both"], 0,
-        "ROC differences get squashed when negatives dominate.",
+        ["The second is much better at the top of the ranking",
+         "The second is only slightly better, as ROC AUC shows",
+         "The first is better, as its two scores differ more",
+         "The two are equal, as both ROC AUCs are above 0.95"], 0,
+        "With 0.5% positives, how many false alarms is an FPR of 1%?",
         "With huge numbers of negatives, small FPR changes are many false alarms. PR AUC exposes that: the second model's alerts are far more often real.",
         topic="pr-curve", level=4),
 
     # ------------------------------------------------------------------ probabilistic
     mcq("Log loss (cross-entropy) mostly punishes which kind of prediction?",
-        ["Confidently wrong ones, like P(spam) = 0.99 for a real email", "Slow predictions", "Predictions near 0.5", "Correct predictions"], 0,
-        "-log(p) blows up as p gets close to 0.",
+        ["Confident wrong ones, like 0.99 spam for a real email",
+         "Unsure ones, like 0.50 spam for a real email",
+         "Confident right ones, like 0.01 spam for a real email",
+         "Slightly wrong ones, like 0.55 spam for a real email"], 0,
+        "Compare -log(p) for p = 0.5 and p = 0.01.",
         "Log loss = -mean(log p_true_class). Being 99% sure of the wrong answer costs a lot; being unsure costs a moderate amount.",
         topic="probabilistic", level=1),
     out("from sklearn.metrics import log_loss\nprint(round(log_loss([1, 0], [0.9, 0.2]), 3))",
@@ -322,8 +703,10 @@ QUESTIONS = [
         "Being 99% sure of the wrong class costs 4.61; a shrug (0.5) costs only 0.69. One confident mistake can outweigh dozens of good predictions.",
         topic="probabilistic", level=3),
     mcq("A model is 'well calibrated' when:",
-        ["Among all rows it gives about 0.8, roughly 80% are actually positive", "Its accuracy is above 80%",
-         "Its AUC is high", "Its probabilities are always 0 or 1"], 0,
+        ["Of the rows it scores near 0.8, about 80% are positive",
+         "Of the rows it labels positive, about 80% are positive",
+         "Of the positive rows, about 80% get a score above 0.5",
+         "Of all the rows it scores, about 80% get the right label"], 0,
         "Do the probabilities mean what they say?",
         "Calibration is about honesty of the numbers. Check it with a reliability diagram (calibration_curve): predicted probability vs observed frequency.",
         diagram="""
@@ -335,15 +718,19 @@ QUESTIONS = [
 """,
         topic="probabilistic", level=3),
     mcq("You trained with class_weight='balanced' (or undersampled the majority class). What happens to predict_proba?",
-        ["The probabilities are shifted upward for the rare class and no longer match real-world rates; recalibrate if you need true probabilities",
-         "Nothing; weighting only changes training speed", "They become perfectly calibrated", "predict_proba stops working"], 0,
+        ["It gives the rare class probabilities that are too high",
+         "It gives the rare class probabilities that are too low",
+         "It gives the same probabilities, but training is faster",
+         "It gives better calibrated probabilities for both classes"], 0,
         "You changed the class balance the model saw.",
-        "Reweighting is like training on a world where the rare class is common, so scores are inflated. Ranking (AUC) can be fine, but use CalibratedClassifierCV or a prior correction before quoting probabilities.",
+        "Reweighting is like training on a world where the rare class is common, so its scores are inflated and no longer match real-world rates. Ranking (AUC) can be fine, but use CalibratedClassifierCV or a prior correction before quoting probabilities.",
         topic="probabilistic", level=4),
     mcq("Platt (sigmoid) scaling vs isotonic regression for calibration: which is the right trade-off?",
-        ["Isotonic is more flexible but needs more data and can overfit; sigmoid is safer with few calibration rows",
-         "Sigmoid is always better", "Isotonic changes the model's ranking a lot, sigmoid doesn't", "They are the same method"], 0,
-        "One is a 2-parameter curve, the other is a free-form step function.",
+        ["Isotonic is more flexible; sigmoid is safer on few rows",
+         "Sigmoid is more flexible; isotonic is safer on few rows",
+         "Isotonic fits a straight line; sigmoid fits a step function",
+         "Sigmoid needs true labels; isotonic needs only the scores"], 0,
+        "How many numbers does each method have to learn?",
         "Sigmoid fits just slope and offset, so it is stable on small data. Isotonic fits any monotonic step function: better with thousands of rows, overfits with hundreds.",
         topic="probabilistic", level=4),
     out("from sklearn.metrics import brier_score_loss\nprint(round(brier_score_loss([1, 0, 1], [0.8, 0.3, 0.6]), 3))",
@@ -354,9 +741,11 @@ QUESTIONS = [
 
     # ------------------------------------------------------------------ multiclass
     mcq("Macro-averaged F1 for a 3-class problem means:",
-        ["Compute F1 for each class, then take the plain average", "Pool all TP/FP/FN across classes, then compute one F1",
-         "Weight each class's F1 by how many rows it has", "Use only the largest class"], 0,
-        "Macro = every class gets one equal vote.",
+        ["Compute F1 per class, then take the plain average",
+         "Compute F1 per class, then weight by class size",
+         "Pool TP, FP and FN over classes, then compute F1",
+         "Compute F1 per class, then keep the lowest one"], 0,
+        "How much should a class with only 10 rows count?",
         "Macro treats a 10-row class the same as a 10,000-row class. Micro pools counts; weighted averages per-class F1 by support.",
         topic="multiclass", level=2),
     out("from sklearn.metrics import f1_score, accuracy_score\ny_true = [0, 1, 2, 2, 1, 0]\ny_pred = [0, 2, 2, 2, 1, 1]\nprint(round(f1_score(y_true, y_pred, average='micro'), 3), round(accuracy_score(y_true, y_pred), 3))",
@@ -382,8 +771,11 @@ QUESTIONS = [
         "With 3 classes and the default average='binary', sklearn raises ValueError asking you to choose an average (micro, macro, weighted, or None).",
         topic="multiclass", level=3),
     mcq("A support-ticket classifier has 20 categories; 3 rare ones are legal complaints you must never miss. Which headline number fits best?",
-        ["Macro F1 (and per-class recall for the 3 rare ones)", "Micro F1", "Accuracy", "Weighted F1"], 0,
-        "Which average gives a rare class a full vote?",
+        ["Macro F1, plus recall on each rare category",
+         "Micro F1, plus recall over all the tickets",
+         "Weighted F1, plus the F1 of the largest category",
+         "Accuracy, plus the share of tickets per category"], 0,
+        "How much does a category with 10 tickets count in each average?",
         "Micro, weighted and accuracy are dominated by big classes. Macro gives each category equal weight, and per-class recall for the critical ones makes the requirement explicit.",
         topic="multiclass", level=4),
     fill("To get one F1 per class (no averaging) from sklearn, pass average=____.", "None",
@@ -393,10 +785,12 @@ QUESTIONS = [
 
     # ------------------------------------------------------------------ regression
     mcq("A house-price model has MAE = 20,000. In plain words:",
-        ["On average, its predictions are off by about 20,000 (in either direction)", "It is wrong on 20,000 houses",
-         "Its squared error is 20,000", "It explains 20% of the variance"], 0,
+        ["Its predictions are off by 20,000 on average",
+         "Its predictions are 20,000 too high on average",
+         "Its predictions are off by 20,000 at the most",
+         "Its predictions are wrong for 20,000 houses"], 0,
         "MAE = Mean Absolute Error, in the same units as the target.",
-        "MAE averages |actual - predicted|. It is easy to explain to a business person: 'typically off by 20k'.",
+        "MAE averages |actual - predicted|, so misses in both directions count and nothing is said about the direction or the largest miss. It is easy to explain to a business person: 'typically off by 20k'.",
         topic="regression", level=1),
     tf("RMSE is in the same units as the target (e.g. rupees), but MSE is in squared units.", True,
        "The 'R' undoes the square.",
@@ -409,7 +803,7 @@ QUESTIONS = [
         topic="regression", level=2),
     mcq("Errors of [1, 1, 1, 1, 10]. Which metric is pulled up the most by the single big miss?",
         ["MSE / RMSE", "MAE", "Median absolute error", "They are all affected equally"], 0,
-        "Squaring 10 gives 100.",
+        "Compute each metric with and without the 10.",
         "MSE squares errors, so one large error dominates (MSE = 20.8 vs MAE = 2.8). Use MAE when outliers shouldn't dominate, RMSE when big misses are truly worse.",
         topic="regression", level=2),
     out("from sklearn.metrics import r2_score\ny = [2, 4, 6, 8]\nprint(r2_score(y, [5, 5, 5, 5]), r2_score(y, [2, 4, 6, 8]))",
@@ -480,10 +874,12 @@ QUESTIONS = [
 """,
         topic="ranking", level=3),
     mcq("Why does nDCG suit search better than precision@k?",
-        ["It uses graded relevance and rewards putting the most relevant items near the top (log discount)", "It ignores order",
-         "It is always higher", "It only needs the first relevant hit"], 0,
-        "DCG = sum of relevance / log2(rank + 1).",
-        "Precision@k treats all hits equally and ignores order inside the top k. nDCG discounts lower ranks and divides by the ideal ordering's DCG so scores lie in 0..1.",
+        ["It uses graded relevance and rewards a better order",
+         "It uses yes/no relevance and ignores the order",
+         "It uses only the rank of the first relevant result",
+         "It uses only the share of relevant items retrieved"], 0,
+        "What would swapping results 1 and 5 do to each metric?",
+        "Precision@k treats all hits equally and ignores order inside the top k. nDCG gives highly relevant items more gain, discounts lower ranks (by log2(rank + 1)) and divides by the ideal ordering's DCG so scores lie in 0..1.",
         diagram="""
  rank:      1     2      3      4
  discount: 1/1  1/1.58  1/2   1/2.32   (1 / log2(rank+1))
@@ -497,9 +893,11 @@ QUESTIONS = [
         "DCG = 3/1 + 2/1.585 + 0/2 + 1/2.322 = 4.693. Ideal order 3, 2, 1, 0 gives 4.762. nDCG = 0.985: a small swap low in the list costs little.",
         topic="ranking", level=4),
     mcq("You evaluate a RAG retriever with recall@10 but your labels only mark ONE known relevant chunk per question, while many other chunks also contain the answer. What goes wrong?",
-        ["Recall and precision are underestimated: unlabeled relevant chunks count as misses", "Nothing; recall@10 is label-free",
-         "Recall is overestimated", "MRR would have the same problem only at k=1"], 0,
-        "Recall needs to know ALL relevant items.",
+        ["Good retrievals count as misses, so scores are too low",
+         "Bad retrievals count as hits, so scores are too high",
+         "Unlabelled chunks are skipped, so scores don't change",
+         "Unlabelled chunks are ranked last, so only MRR changes"], 0,
+        "How does the metric count a relevant chunk that nobody labelled?",
         "Incomplete relevance labels make good retrievals look like failures. Fixes: label more, pool and judge the top results, or use an LLM/human relevance judge on retrieved chunks.",
         topic="ranking", level=4),
     fill("The retrieval metric that averages 1/rank of the first relevant result over all queries is called ____.", "MRR",
@@ -509,14 +907,19 @@ QUESTIONS = [
 
     # ------------------------------------------------------------------ choosing
     mcq("Card fraud: a missed fraud costs about 500 dollars; a false alarm (a quick SMS check) costs about 1 dollar. Which metric should you push up?",
-        ["Recall on fraud, accepting more false alarms", "Precision on fraud", "Accuracy", "Specificity"], 0,
+        ["Recall on the fraud class",
+         "Precision on the fraud class",
+         "Recall on the normal class",
+         "Accuracy on all transactions"], 0,
         "Which mistake is 500x more expensive?",
-        "Missing fraud (FN) is the expensive error, so you favour recall and tolerate cheap false positives.",
+        "Missing fraud (FN) is the expensive error, so you favour recall on fraud and tolerate more of the cheap false positives. Recall on the normal class (specificity) and precision would reward fewer false alarms instead.",
         topic="choosing", level=1),
     mcq("What is a 'majority-class baseline'?",
-        ["A dumb model that always predicts the most common class; your model must beat it", "The best model on the leaderboard",
-         "A model trained only on the majority class", "The accuracy on the training set"], 0,
-        "The simplest possible guesser.",
+        ["A model that predicts the most common class for each row",
+         "A model that is trained on rows of the most common class",
+         "A model that most of the teams on a leaderboard have used",
+         "A model that predicts each class equally often, at random"], 0,
+        "What is the best you can do without looking at the features?",
         "If 90% of emails are not spam, 'always not spam' scores 90% accuracy. Any real model must clearly beat that number.",
         analogy="Like checking your new caching layer is actually faster than no cache at all.",
         topic="choosing", level=1),
@@ -531,9 +934,12 @@ QUESTIONS = [
         "The mean of y is 25, predicted for any input. .score() for regressors is R², and predicting the mean scores exactly 0.0.",
         topic="choosing", level=2),
     mcq("A spam filter for a company's inbox: users are furious when a real client email lands in spam, but they tolerate some spam. Which metric matters most?",
-        ["Precision on the spam class", "Recall on the spam class", "Accuracy", "Recall on the ham class only"], 0,
-        "The painful error is flagging a real email as spam: a false positive.",
-        "High precision for 'spam' means when it says spam, it is spam. You accept lower recall (some spam gets through).",
+        ["Precision on the spam class",
+         "Recall on the spam class",
+         "Precision on the ham class",
+         "Accuracy on all the emails"], 0,
+        "Which cell of the confusion matrix is the lost client email in?",
+        "The painful error is a real email flagged as spam: a false positive. High precision for 'spam' means when it says spam, it is spam. You accept lower recall (some spam gets through), which is what lowers precision on ham.",
         topic="choosing", level=2),
     out("c_fp, c_fn = 1, 10\nt = c_fp / (c_fp + c_fn)\nprint(round(t, 3))",
         ["0.091", "0.5", "0.909", "0.1"], 0,
@@ -546,14 +952,18 @@ QUESTIONS = [
 """,
         topic="choosing", level=3),
     mcq("Your offline metric went up (F1 0.81 -> 0.84) but the business KPI (fraud losses) did not improve. What is the most likely issue?",
-        ["The metric doesn't match the business cost (e.g. F1 weighs errors equally, or the gain is at thresholds you don't use)",
-         "F1 is always wrong", "The test set was too large", "You need a deeper model"], 0,
-        "Is F1 the same thing as dollars?",
-        "Choose the metric from the cost of each error and the operating point (e.g. recall at a fixed alert budget). A generic score can improve without moving the needle.",
+        ["F1 doesn't reflect what each error costs the business",
+         "F1 has to pass 0.90 before a business KPI can move",
+         "F1 ignores precision, so false alarms went up unseen",
+         "F1 is mostly true negatives, which cost nothing"], 0,
+        "What does F1 charge for a missed fraud, and for a false alarm?",
+        "F1 combines precision and recall but knows nothing about amounts, and the gain may be at a threshold you don't use. Choose the metric from the cost of each error and the operating point (e.g. recall at a fixed alert budget). A generic score can improve without moving the needle.",
         topic="choosing", level=3),
     mcq("5-fold CV scores: 0.82, 0.91, 0.78, 0.88, 0.85. What should you report?",
-        ["The mean with its spread (about 0.85 +/- 0.05), not just the best fold", "0.91, the best fold",
-         "0.78, to be safe", "Only the last fold"], 0,
+        ["The mean and the spread, about 0.85 +/- 0.05",
+         "The best fold, 0.91, as the model's potential",
+         "The worst fold, 0.78, as the safe estimate",
+         "The last fold, 0.85, as the final model's score"], 0,
         "One fold is one sample from a noisy process.",
         "Report mean and standard deviation across folds. If two models' means differ by less than the spread, you can't call a winner yet.",
         topic="choosing", level=3),
@@ -563,9 +973,11 @@ QUESTIONS = [
         "SE = sqrt(0.85 * 0.15 / 200) = 0.025, so the 95% interval is about 0.85 +/- 0.049. A rival at 0.87 on the same 200 rows is well inside the noise.",
         topic="choosing", level=4),
     mcq("Models A and B are scored on the SAME 500 test rows. Which test checks whether their accuracies really differ?",
-        ["McNemar's test on the rows where they disagree (or a paired bootstrap)", "An unpaired t-test on the two accuracies",
-         "Compare the two numbers; bigger wins", "A chi-square test on the class balance"], 0,
-        "The two scores are paired, not independent.",
+        ["McNemar's test on the rows where they disagree",
+         "An unpaired t-test on the two accuracy values",
+         "A chi-square test on the test set's class balance",
+         "A correlation test on the two models' scores"], 0,
+        "Which rows tell you anything about a difference between A and B?",
         "Rows where both are right or both wrong carry no information. McNemar's looks only at the disagreements (A right/B wrong vs A wrong/B right). A paired bootstrap over rows is the general-purpose alternative.",
         topic="choosing", level=4),
     tf("If you try 50 model variants and keep the best one by test-set score, that best score is an unbiased estimate of how it will do in production.", False,
@@ -575,10 +987,12 @@ QUESTIONS = [
 
     # ------------------------------------------------------------------ llm-eval
     mcq("Exact match (EM) for a QA system means:",
-        ["The predicted answer string equals the reference answer (after light normalisation)", "The answer has the same meaning",
-         "The answer shares at least one word with the reference", "A human approved it"], 0,
-        "Exact = character for character.",
-        "EM is strict: 'Paris' vs 'Paris, France' scores 0 even though both are right. Good for short factual answers, harsh for free text.",
+        ["The answer is the same string as the reference",
+         "The answer has the same meaning as the reference",
+         "The answer shares a key word with the reference",
+         "The answer contains the reference somewhere in it"], 0,
+        "Would 'Paris, France' match the reference 'Paris'?",
+        "Strings are compared after light normalisation (case, punctuation). EM is strict: 'Paris, France' vs 'Paris' scores 0 even though both are right. Good for short factual answers, harsh for free text.",
         topic="llm-eval", level=1),
     out("def norm(s):\n    return ' '.join(s.lower().strip().rstrip('.').split())\npreds = ['Paris.', 'the moon', 'Delhi ']\nrefs = ['paris', 'The Moon', 'New Delhi']\nem = sum(norm(p) == norm(r) for p, r in zip(preds, refs)) / len(refs)\nprint(round(em, 2))",
         ["0.67", "0.33", "1.0", "0.0"], 0,
@@ -586,33 +1000,41 @@ QUESTIONS = [
         "'paris' == 'paris' and 'the moon' == 'the moon' match; 'delhi' != 'new delhi'. EM = 2/3 = 0.67.",
         topic="llm-eval", level=3),
     mcq("What is the main weakness of BLEU and ROUGE for judging LLM answers?",
-        ["They count word/n-gram overlap, so a correct paraphrase scores low and a fluent wrong answer with the right words scores high",
-         "They are too slow to compute", "They only work for English", "They need a GPU"], 0,
-        "What do they actually compare?",
-        "Both measure surface overlap with a reference. 'The car is fast' vs 'The automobile is quick' shares few n-grams but means the same; 'The car is not fast' shares many and means the opposite.",
+        ["They compare word overlap, not meaning",
+         "They compare meaning, not exact wording",
+         "They compare answer length, not content",
+         "They compare grammar, not factual content"], 0,
+        "What would they give a correct answer that uses other words?",
+        "Both measure surface n-gram overlap with a reference, so a correct paraphrase can score low and a wrong answer with the right words can score high. 'The car is fast' vs 'The automobile is quick' shares few n-grams but means the same; 'The car is not fast' shares many and means the opposite.",
         topic="llm-eval", level=2),
     tf("ROUGE is recall-oriented and was designed for evaluating summaries; BLEU is precision-oriented and was designed for machine translation.", True,
        "R in ROUGE stands for Recall-Oriented.",
        "ROUGE asks 'how much of the reference did the summary cover?'; BLEU asks 'how much of the output appears in the references?' (with a brevity penalty).",
        topic="llm-eval", level=2),
     mcq("You use a strong LLM as a judge to compare two answers A and B. Which bias is well documented, and what is the usual fix?",
-        ["Position and length bias; run both orders (A,B) and (B,A) and prefer concise rubrics", "No biases if the judge is large enough",
-         "It always prefers the shorter answer; add more tokens", "It only judges grammar"], 0,
-        "Does the order of answers in the prompt matter?",
-        "Judges tend to favour the first (or second) slot, longer answers, and outputs from their own model family. Swap positions, score against a rubric, and check agreement with human labels.",
+        ["Position bias: judge both orders, (A, B) and (B, A)",
+         "Brevity bias: ask both models for longer answers",
+         "Grammar bias: correct both answers before judging",
+         "Novelty bias: show the judge the older model first"], 0,
+        "What could change the verdict while both answers stay the same?",
+        "Judges tend to favour the first (or second) slot, longer rather than shorter answers, and outputs from their own model family. Swap positions, score against a rubric that rewards concise answers, and check agreement with human labels.",
         topic="llm-eval", level=3),
     mcq("Before trusting an LLM-as-judge score to gate releases, what should you do first?",
-        ["Measure its agreement with human labels on a sample (e.g. accuracy or Cohen's kappa) and re-check when prompts change",
-         "Nothing; LLMs are objective", "Increase the temperature for variety", "Use BLEU to validate the judge"], 0,
+        ["Measure how well it agrees with human labels",
+         "Measure how well it agrees with BLEU scores",
+         "Measure how often it repeats its own verdict",
+         "Measure how much it varies at high temperature"], 0,
         "Who evaluates the evaluator?",
-        "A judge is itself a model with errors. Treat it like any classifier: build a small human-labeled set, measure agreement, and keep it as a regression test.",
+        "A judge is itself a model with errors. Treat it like any classifier: build a small human-labelled set, measure agreement (e.g. accuracy or Cohen's kappa), and re-check when prompts change. Repeating its own verdict shows it is consistent, not that it is right.",
         analogy="Like checking that your test harness itself catches known-bad builds before trusting its green ticks.",
         topic="llm-eval", level=4),
     mcq("For a support chatbot, which evaluation set-up is the strongest?",
-        ["A fixed golden set of real questions scored with task-specific checks (facts present, correct tool call) plus a validated judge, tracked per release",
-         "BLEU against one reference answer per question", "Perplexity of the model on Wikipedia", "Asking the chatbot to rate itself"], 0,
+        ["A fixed set of real questions with task-specific checks",
+         "A fixed set of reference answers scored with BLEU",
+         "A new set of questions for each release, rated by the bot",
+         "A public text corpus scored with the model's perplexity"], 0,
         "Think 'regression test suite' for answers.",
-        "Task-specific checks plus a calibrated judge on a stable golden set give comparable numbers across releases. Perplexity and BLEU say little about whether users got correct help.",
+        "Task-specific checks (facts present, correct tool call) plus a judge validated against humans, run on a stable golden set, give comparable numbers across releases. Changing the questions each time breaks the comparison, and self-ratings, perplexity and BLEU say little about whether users got correct help.",
         topic="llm-eval", level=4),
 
     # ================================================================== additions
@@ -635,9 +1057,11 @@ QUESTIONS = [
 
     # ------------------------------------------------------------------ core-rates
     mcq("Your on-call alerting paged 50 times last month; 40 pages were real incidents. Which metric is 40 / 50 = 0.8?",
-        ["Precision: of everything flagged, how much was real", "Recall: of all real incidents, how many were caught",
-         "Accuracy", "Specificity"], 0,
-        "The denominator is 'pages sent', i.e. what the system flagged.",
+        ["Precision: the share of pages that were real incidents",
+         "Recall: the share of real incidents that were paged",
+         "Accuracy: the share of all decisions that were right",
+         "Specificity: the share of quiet periods with no page"], 0,
+        "What does the 50 count: pages, or incidents?",
         "Precision = TP / (TP + FP) = 40 / 50. To get recall you'd need the number of incidents that never paged anyone (FN). Low precision = alert fatigue; low recall = silent outages.",
         analogy="Precision: 'when my phone buzzes, is it real?' Recall: 'did every outage buzz my phone?'",
         topic="core-rates", level=1),
@@ -654,10 +1078,10 @@ QUESTIONS = [
         question="A screening test on 1 million people. It prints true positives, false positives and precision. What does it print?",
         topic="core-rates", level=3),
     mcq("A fraud model built in a region with 2% fraud is deployed to a region with 0.2% fraud. The fraud and normal transactions look the same as before. What happens to its metrics at the same threshold?",
-        ["Recall and FPR stay about the same, but precision drops sharply because there are far fewer frauds per flagged item",
-         "All metrics stay the same",
-         "Recall drops tenfold, precision stays the same",
-         "Precision rises because fraud is rarer"], 0,
+        ["Recall and FPR stay about the same, but precision drops",
+         "Precision and FPR stay about the same, but recall drops",
+         "Recall and precision stay about the same, but FPR drops",
+         "Recall and FPR stay about the same, but precision rises"], 0,
         "Which metrics are computed within one true class, and which mix the classes?",
         "Recall (within actual frauds) and FPR (within actual normals) don't care how many of each there are. Precision mixes the two: with 10x fewer frauds, the same FPR produces about 10x more false alarms per real fraud. Always re-check precision at the target population's prevalence.",
         analogy="Like moving an alert rule from a noisy service to a quiet one: it fires on the same share of bad events, but a larger share of its pages are now false alarms.",
@@ -677,18 +1101,21 @@ QUESTIONS = [
 """,
         topic="f-scores", level=4),
     mcq("For a well-calibrated classifier, a known result says the threshold that maximises F1 equals half the best achievable F1. If the best F1 is 0.6, which threshold should you expect to be near-optimal?",
-        ["About 0.3, well below the default 0.5", "0.5, the default", "0.6, the F1 itself", "0.8, to favour precision"], 0,
-        "Threshold* = F1* / 2.",
-        "Since F1 is always at most 1, the F1-optimal threshold is at most 0.5, and on hard problems it is much lower. Maximising F1 at the default 0.5 is rarely right; sweep thresholds on validation data instead.",
+        ["About 0.3",
+         "About 0.5",
+         "About 0.6",
+         "About 0.8"], 0,
+        "Put the numbers into the rule in the question.",
+        "Threshold* = F1* / 2 = 0.6 / 2 = 0.3. Since F1 is always at most 1, the F1-optimal threshold is at most 0.5, and on hard problems it is much lower. So the default 0.5 is rarely the best cut-off for F1; sweep thresholds on validation data instead.",
         topic="f-scores", level=4),
 
     # ------------------------------------------------------------------ thresholds
     mcq("A cancer-screening model at threshold 0.5 misses 15% of cancers. Doctors say a miss is far worse than an extra biopsy. What is the first thing to change?",
-        ["Lower the decision threshold to raise recall, then check the extra false positives are acceptable",
-         "Raise the threshold to 0.9",
-         "Report accuracy instead",
-         "Retrain with fewer positive examples"], 0,
-        "Which direction catches more positives?",
+        ["Lower the threshold, so that more cases are flagged",
+         "Raise the threshold, so that fewer cases are flagged",
+         "Keep the threshold, and report accuracy to the doctors",
+         "Keep the threshold, and retrain with fewer cancer cases"], 0,
+        "What happens today to a cancer case that is scored 0.4?",
         "Lowering the threshold flags more cases: recall up, precision down. Choose the new threshold on validation data so recall meets the clinical target (say 98%) and the biopsy load stays manageable.",
         analogy="Like setting a CPU alert at 70% instead of 95%: you'll catch every real problem, at the cost of more false pages.",
         topic="thresholds", level=2),
@@ -741,12 +1168,12 @@ QUESTIONS = [
         "Ranks of the positives: 5, 3.5 (tied with a negative) and 6, total 14.5. Subtract 6, divide by 3 x 3 pairs: 8.5 / 9 = 0.944, the same as sklearn. AUC IS the normalised Mann-Whitney U, which is why ties count half and it can be computed with one sort.",
         topic="roc-auc", level=4),
     mcq("Two fraud models have the same ROC AUC, but their ROC curves cross: A is higher at FPR below 1%, B is higher at FPR above 10%. You can only afford FPR around 0.5%. What should you do?",
-        ["Prefer A, and compare models on the region you'll operate in (e.g. partial AUC with roc_auc_score(max_fpr=0.01), or recall at 0.5% FPR)",
-         "They're equal: same AUC means same model",
-         "Prefer B because it wins on more of the curve",
-         "Average the two models' AUCs"], 0,
-        "AUC averages over all thresholds, including ones you'll never use.",
-        "Full AUC sums performance over all FPRs, so a win at high FPR can cancel a loss at low FPR. If your operating point is FPR 0.5%, only the left edge matters. Partial AUC (max_fpr) or 'recall at fixed FPR' match the business constraint.",
+        ["Prefer A: it is higher at the FPR you can afford",
+         "Prefer B: it is higher on more of the FPR range",
+         "Pick either: the same AUC means the same results",
+         "Pick neither: crossing curves can't be compared"], 0,
+        "Which part of the two curves will you use?",
+        "Full AUC sums performance over all FPRs, so a win at high FPR can cancel a loss at low FPR. If your operating point is FPR 0.5%, only the left edge matters. Partial AUC (roc_auc_score with max_fpr=0.01) or recall at 0.5% FPR match the business constraint.",
         diagram="""
  TPR |      B ___-----
      |   A_-''
@@ -760,9 +1187,9 @@ QUESTIONS = [
     # ------------------------------------------------------------------ pr-curve
     mcq("The product team needs precision of at least 0.9 on flagged items. From this validation table, what is the best recall you can promise?",
         ["0.55, at threshold 0.7", "0.70, at threshold 0.5", "0.30, at threshold 0.9", "0.88, at threshold 0.3"], 0,
-        "Keep only rows that meet the precision target, then take the highest recall.",
+        "Which rows of the table meet the target?",
         "Thresholds 0.9 and 0.7 both meet precision >= 0.9; 0.7 gives more recall (0.55). Pick the operating point from the constraint, on validation data, and confirm it on test.",
-        diagram="""
+        lang="text", code="""
  threshold  precision  recall
     0.9       0.95      0.30
     0.7       0.91      0.55
@@ -776,12 +1203,12 @@ QUESTIONS = [
         "Random scores give ROC AUC about 0.5 regardless of class balance, but average precision about equal to the positive rate (0.05 here). So 'AP = 0.25' on a 5%-positive problem is five times better than chance, not 'bad'.",
         topic="pr-curve", level=3),
     mcq("Dataset A has 20% positives and dataset B has 1% positives. Your model gets PR AUC 0.60 on A and 0.30 on B. Can you conclude the model is worse on B?",
-        ["No: PR AUC depends on prevalence (random = 0.20 vs 0.01), so compare each to its baseline or use the same population",
-         "Yes: 0.30 is half of 0.60",
-         "Yes: PR AUC is prevalence-free like ROC AUC",
-         "No, because PR AUC is always lower than ROC AUC"], 0,
+        ["No: the random baseline is 0.20 on A but 0.01 on B",
+         "No: a PR AUC is only valid with 50% positives",
+         "Yes: 0.30 is half of 0.60 on the same 0-1 scale",
+         "Yes: the share of positives doesn't affect PR AUC"], 0,
         "What does a random model score on each dataset?",
-        "Precision mixes classes, so the whole PR curve shifts with the positive rate. 0.30 is 30x the random baseline on B; 0.60 is 3x on A. Compare PR AUC only across models on the same data, or report lift over prevalence.",
+        "Precision mixes classes, so the whole PR curve shifts with the positive rate. 0.30 is 30x the random baseline on B; 0.60 is 3x on A. Compare PR AUC only on the same data or population, or report lift over prevalence.",
         topic="pr-curve", level=4),
 
     # ------------------------------------------------------------------ probabilistic
@@ -795,10 +1222,10 @@ QUESTIONS = [
        "A fitted sigmoid with positive slope is a strictly increasing function, so it keeps the ranking and AUC is unchanged. Calibration fixes what the numbers mean, not how well they rank. (Isotonic can create ties, which can shift AUC slightly.)",
        topic="probabilistic", level=3),
     mcq("Why is the Brier score sometimes preferred over log loss for reporting probability quality?",
-        ["It is bounded (0 to 1) and less dominated by a single confident mistake, while log loss can be huge from one row",
-         "It ignores the probabilities and uses labels",
-         "It is the same as accuracy",
-         "It only works for multiclass problems"], 0,
+        ["One confident mistake can't dominate the Brier score",
+         "One confident mistake costs more in the Brier score",
+         "The Brier score uses only the labels, so it is simpler",
+         "The Brier score ignores calibration, so it is steadier"], 0,
         "What is the worst possible penalty for one row in each?",
         "Brier is mean squared error on probabilities: the worst single-row cost is 1. Log loss for a confident wrong answer grows without limit (-ln 0.0001 = 9.2). Log loss is better for training; Brier is a steadier report number. Both reward calibration.",
         topic="probabilistic", level=3),
@@ -816,12 +1243,12 @@ QUESTIONS = [
         analogy="A weather forecaster is calibrated if it rains on about 90% of the days they say 90%.",
         topic="probabilistic", level=4),
     mcq("A neural classifier is over-confident. You apply temperature scaling: divide the logits by one learned T > 1 before softmax. What does it change?",
-        ["It softens the probabilities (better calibration) but never changes the predicted class, so accuracy is identical",
-         "It changes which class is predicted for most rows",
-         "It retrains the last layer",
-         "It increases accuracy by about T percent"], 0,
-        "Dividing all logits by the same positive number keeps their order.",
-        "argmax(z / T) = argmax(z), so predictions and accuracy are unchanged, but the softmax gets flatter and log loss / ECE usually improve. T is fitted on a validation set. The same knob is the 'temperature' in LLM sampling.",
+        ["The probabilities get softer; the predicted class stays",
+         "The probabilities get sharper; the predicted class stays",
+         "The predicted class changes; the probabilities stay",
+         "Both change, as the last layer's weights are retrained"], 0,
+        "What does dividing by the same T do to the largest logit?",
+        "argmax(z / T) = argmax(z), so predictions and accuracy are unchanged, but with T > 1 the softmax gets flatter and log loss / calibration error usually improve. Only T is fitted, on a validation set. The same knob is the 'temperature' in LLM sampling.",
         topic="probabilistic", level=4),
 
     # ------------------------------------------------------------------ multiclass
@@ -838,7 +1265,10 @@ QUESTIONS = [
 
     # ------------------------------------------------------------------ regression
     mcq("You built a model that predicts house prices in rupees. Which metric family fits?",
-        ["Regression metrics such as MAE or RMSE", "Accuracy", "Precision and recall", "ROC AUC"], 0,
+        ["MAE or RMSE",
+         "Recall or F1",
+         "ROC or PR AUC",
+         "Accuracy"], 0,
         "Is the output a category or a number?",
         "Accuracy, precision, recall and AUC are for classes. A price is a number, so you measure how far off it is: MAE ('off by 2 lakh on average') or RMSE (punishes big misses more).",
         topic="regression", level=1),
@@ -857,12 +1287,12 @@ QUESTIONS = [
         "Missing by 50 below costs ln(101/51)^2 / 2 = 0.233; by 50 above costs ln(151/101)^2 / 2 = 0.081. Log errors measure ratios, so under-predicting is punished more, and a 10% miss on a big house counts the same as on a small one. Plain MSE would score both cases the same (1250).",
         topic="regression", level=3),
     mcq("Model A has test R² 0.85 on Bangalore houses; model B has test R² 0.60 on a dataset mixing villas and studio flats. Which conclusion is safe?",
-        ["None about which model is better: R² depends on how spread out each target is, so compare models on the same test set (and look at MAE/RMSE)",
-         "A is better because its R² is higher",
-         "B is better because its data is harder",
-         "R² is unit-free, so it compares across datasets"], 0,
-        "The R² denominator is the target's own variance.",
-        "R² = 1 - SS_res / SS_tot. A dataset with a huge spread (villas + studios) makes SS_tot big, so the same RMSE gives a higher R²; a narrow one does the opposite. R² compares models on one dataset; it is not a universal quality score.",
+        ["Neither is shown to be better, as the test sets differ",
+         "Neither is shown to be better, as both R² are below 0.9",
+         "B is better, as mixed housing is harder to predict",
+         "A is better, as R² has no units and so compares anywhere"], 0,
+        "What does R² divide the squared error by?",
+        "R² = 1 - SS_res / SS_tot, and SS_tot depends on how spread out the target is. A dataset with a huge spread (villas + studios) makes SS_tot big, so the same RMSE gives a higher R²; a narrow one does the opposite. Compare models on the same test set, and look at MAE/RMSE too.",
         topic="regression", level=4),
     out("from sklearn.metrics import mean_pinball_loss\ny = [10, 10]\nlow = mean_pinball_loss(y, [8, 10], alpha=0.9)\nhigh = mean_pinball_loss(y, [12, 10], alpha=0.9)\nprint(round(low, 2), round(high, 2))",
         ["0.9 0.1", "0.1 0.9", "1.0 1.0", "1.8 0.2"], 0,
@@ -898,20 +1328,20 @@ QUESTIONS = [
 """,
         topic="ranking", level=3),
     mcq("When should you prefer MAP (mean average precision) over MRR for evaluating retrieval?",
-        ["When the user or the LLM needs MANY of the relevant documents, not just the first one, because AP rewards ranking all of them high",
-         "When only the first relevant result matters",
-         "When relevance labels are graded 0-3",
-         "MAP and MRR always give the same ranking of systems"], 0,
-        "MRR looks only at the first hit.",
-        "MRR stops at the first relevant item, fine for 'find the one answer' search. AP averages precision at every relevant item's rank, so a system that puts all 5 relevant chunks near the top beats one that gets 1 at the top and buries 4. For graded relevance, use nDCG.",
+        ["When the answer needs many of the relevant documents",
+         "When the answer needs just the first relevant document",
+         "When the relevance labels are graded from 0 to 3",
+         "When each query has exactly one relevant document"], 0,
+        "What does each metric do after the first relevant hit?",
+        "MRR stops at the first relevant item, fine for 'find the one answer' search. AP averages precision at every relevant item's rank, so a system that puts all 5 relevant chunks near the top beats one that gets 1 at the top and buries 4. With one relevant document per query the two are equal. For graded relevance, use nDCG.",
         topic="ranking", level=4),
     mcq("Your RAG prompt fits 5 chunks. Recall@20 is 0.95 but recall@5 is 0.60. What does that suggest?",
-        ["The retriever finds the right chunks but ranks them too low; add a reranker or tune retrieval so they reach the top 5",
-         "Retrieval is excellent; nothing to fix",
-         "Increase k to 20 in the metric so the number looks better",
-         "The embeddings must be retrained from scratch"], 0,
-        "Only the chunks that reach the prompt can help the answer.",
-        "The relevant chunks are in the candidate set, but 35% of the time below position 5. That's the classic case for a cross-encoder reranker over the top 20-50. Measure recall at the k you actually use in the prompt.",
+        ["The right chunks are found but ranked too low",
+         "The right chunks are missing from the vector index",
+         "The right chunks are ranked well but too long",
+         "The right chunks reach the prompt but get ignored"], 0,
+        "Where are the chunks that count at 20 but not at 5?",
+        "The relevant chunks are in the candidate set, but a large part of them sit below position 5. That's the classic case for a cross-encoder reranker over the top 20-50. Measure recall at the k you actually use in the prompt.",
         analogy="Like search results where the right answer is on page 2: technically found, practically missed.",
         topic="ranking", level=3),
 
@@ -928,12 +1358,12 @@ QUESTIONS = [
 """,
         topic="choosing", level=3),
     mcq("Overall recall of your loan-default model is 0.85, but for applicants under 25 (8% of rows) it is 0.40. Which practice would have caught this before launch?",
-        ["Slice-based evaluation: report metrics per important segment (age band, region, device), not only overall",
-         "Using a bigger test set",
-         "Reporting accuracy instead of recall",
-         "Averaging the metrics over 5 random seeds"], 0,
-        "A small segment barely moves the overall average.",
-        "Aggregate metrics are weighted by segment size, so an 8% slice can fail badly while the headline looks fine. Define the slices that matter (fairness, key customers, new markets) and gate releases on each.",
+        ["Reporting recall for each important group of applicants",
+         "Reporting recall on a test set that is ten times larger",
+         "Reporting accuracy next to recall for all the applicants",
+         "Reporting recall as an average over five random seeds"], 0,
+        "How far can an 8% group move the overall number?",
+        "This is slice-based evaluation. Aggregate metrics are weighted by segment size, so an 8% slice can fail badly while the headline looks fine. Define the slices that matter (age band, region, device, key customers) and gate releases on each.",
         analogy="Like a p50 latency dashboard that looks fine while the p99 for one region is on fire.",
         topic="choosing", level=3),
     out("import numpy as np\nrng = np.random.default_rng(2)\na = rng.random(200) < 0.85    # model A correct on each row?\nb = rng.random(200) < 0.87    # model B correct on each row?\ndiffs = []\nfor _ in range(2000):\n    i = rng.integers(0, 200, 200)  # resample the SAME rows for both\n    diffs.append(b[i].mean() - a[i].mean())\nlo, hi = np.percentile(diffs, [2.5, 97.5])\nprint(round(float(b.mean() - a.mean()), 3), bool(lo < 0 < hi))",
@@ -963,12 +1393,12 @@ QUESTIONS = [
         question="SQuAD-style token F1 for two QA answers. What does this print?",
         topic="llm-eval", level=3),
     mcq("A RAG answer is fluent and directly addresses the question, but one key claim appears nowhere in the retrieved chunks. Which evaluation dimension does it fail?",
-        ["Faithfulness (groundedness): every claim should be supported by the retrieved context",
+        ["Faithfulness",
          "Answer relevance",
          "Context recall",
-         "Fluency"], 0,
-        "Relevant to the question is not the same as supported by the sources.",
-        "RAG evals split the job: context precision/recall (did retrieval find the right chunks?), faithfulness (is every claim backed by them?) and answer relevance (does it address the question?). An unsupported claim is a hallucination even if it happens to be true.",
+         "Context precision"], 0,
+        "What would a fact-checker who has only the chunks object to?",
+        "RAG evals split the job: context precision/recall (did retrieval find the right chunks?), faithfulness or groundedness (is every claim backed by them?) and answer relevance (does it address the question?). A claim the context doesn't support is a hallucination here, even if it happens to be true.",
         topic="llm-eval", level=3),
     out("from math import comb\ndef pass_at_k(n, c, k):     # n samples, c of them pass the tests\n    return 1 - comb(n - c, k) / comb(n, k)\nprint(round(pass_at_k(10, 2, 1), 3), round(pass_at_k(10, 2, 5), 3))",
         ["0.2 0.778", "0.2 1.0", "0.2 0.672", "0.02 0.1"], 0,
@@ -978,22 +1408,22 @@ QUESTIONS = [
         analogy="Like a flaky test you may re-run k times: pass@k asks how likely at least one of k runs goes green.",
         topic="llm-eval", level=4),
     mcq("Model A reports perplexity 8.1 and model B reports 12.4 on the same text. They use different tokenizers. Can you say A is the better language model?",
-        ["No: perplexity is per token, and different tokenizers split the same text into different numbers of tokens; compare bits per byte/character or task metrics",
-         "Yes: lower perplexity is always better",
-         "Yes, as long as the text is identical",
-         "No, because perplexity only works for English"], 0,
+        ["No: perplexity is per token, and their tokens differ",
+         "No: perplexity can't be used to compare two models",
+         "Yes: perplexity was measured on the same text for both",
+         "Yes: perplexity is lower for A, so its loss is lower too"], 0,
         "What is perplexity averaged over?",
-        "Perplexity = exp(loss per token). A tokenizer with bigger tokens has fewer, harder predictions per sentence, so its perplexity is not on the same scale. Normalise by bytes or characters (bits per byte), or compare on downstream tasks.",
+        "Perplexity = exp(loss per token). Different tokenizers split the same text into different numbers of tokens. One with bigger tokens has fewer, harder predictions per sentence, so its perplexity is not on the same scale. Normalise by bytes or characters (bits per byte), or compare on downstream tasks.",
         analogy="Like comparing API latency 'per request' when one client batches 10 calls into one request.",
         topic="llm-eval", level=4),
 
     # ------------------------------------------------------------------ balanced-metrics
     mcq("What is balanced accuracy?",
-        ["The average of recall over the classes, so an always-majority model scores 0.5 on a binary task",
-         "Accuracy computed on a balanced resample of the test set by deleting rows",
-         "Accuracy multiplied by the class ratio",
-         "The harmonic mean of precision and recall"], 0,
-        "It gives each class's recall an equal vote.",
+        ["The average of the recall of each class",
+         "The average of precision and recall",
+         "The accuracy after deleting majority rows",
+         "The accuracy divided by the majority share"], 0,
+        "How could you stop the big class from drowning out the small one?",
         "Balanced accuracy = (sensitivity + specificity) / 2 for binary (mean per-class recall in general). On a 98/2 dataset, 'always negative' gets 98% accuracy but only 50% balanced accuracy, which is the honest 'no skill' score.",
         analogy="Like averaging uptime per region instead of per request: a dead small region can't hide behind a busy healthy one.",
         topic="balanced-metrics", level=2),
@@ -1008,12 +1438,12 @@ QUESTIONS = [
         "A constant prediction has no correlation with the truth, so MCC = 0.0 (sklearn returns 0 for this 0/0 case) even though accuracy is 0.9. MCC runs from -1 (always wrong) through 0 (no skill) to +1 (perfect).",
         topic="balanced-metrics", level=3),
     mcq("Why do many practitioners prefer the Matthews correlation coefficient (MCC) over F1 for imbalanced binary problems?",
-        ["MCC uses all four confusion-matrix cells and is high only when the model does well on both classes; F1 ignores true negatives",
-         "MCC is always higher than F1",
-         "MCC needs probabilities, which carry more information",
-         "MCC ignores the minority class"], 0,
-        "Which cell does F1 never look at?",
-        "MCC = (TP*TN - FP*FN) / sqrt((TP+FP)(TP+FN)(TN+FP)(TN+FN)). Because it uses every cell, a model can't score high by doing well on one class only. It is also unchanged if you swap which class is called positive, unlike F1.",
+        ["MCC uses all four cells; F1 ignores true negatives",
+         "MCC uses only the rare class; F1 uses both classes",
+         "MCC uses probabilities; F1 uses only hard labels",
+         "MCC uses three cells; F1 also uses true negatives"], 0,
+        "Write both formulas as counts. Which of TP, FP, FN and TN appear in each?",
+        "MCC = (TP*TN - FP*FN) / sqrt((TP+FP)(TP+FN)(TN+FP)(TN+FN)). Because it uses every cell, it is high only when the model does well on both classes. It is also unchanged if you swap which class is called positive, unlike F1.",
         diagram="""
           pred 0   pred 1
  true 0     TN       FP      F1 uses : TP, FP, FN
@@ -1037,11 +1467,11 @@ QUESTIONS = [
         question="Raw agreement and Cohen's kappa between a human rater and an LLM judge on 10 answers. What does this print?",
         topic="balanced-metrics", level=3),
     mcq("An LLM judge agrees with humans on 95% of answers, but Cohen's kappa is only about 0.35. Humans label 94% of answers 'good' and the judge labels 98% 'good'. What explains this?",
-        ["When one label dominates, chance agreement is already very high, so 95% raw agreement is only a little better than luck",
-         "Kappa is broken for binary labels",
-         "The judge is perfect; kappa should be ignored",
-         "Kappa is always about a third of raw agreement"], 0,
+        ["Chance agreement is already high when one label dominates",
+         "Chance agreement is close to zero when one label dominates",
+         "Kappa falls whenever the two raters use only two labels",
+         "Kappa counts the judge's errors on the 'good' answers twice"], 0,
         "If both raters said 'good' to everything, what would their raw agreement be?",
-        "Two raters who both mostly say 'good' agree by chance most of the time: 0.94 x 0.98 + 0.06 x 0.02 = 0.92. (0.95 - 0.92) / (1 - 0.92) is about 0.35. Kappa subtracts that, revealing the judge barely beats chance on the rare 'bad' answers, which are the ones you care about. Check per-class agreement (judge recall on 'bad').",
+        "Two raters who both mostly say 'good' agree by chance most of the time: 0.94 x 0.98 + 0.06 x 0.02 = 0.922. Kappa subtracts that: (0.95 - 0.922) / (1 - 0.922) comes to roughly the 0.35 reported. Here the judge catches only about 1.5 of the 6 'bad' answers in every 100, and those are the ones you care about. Check per-class agreement (judge recall on 'bad').",
         topic="balanced-metrics", level=4),
 ]
