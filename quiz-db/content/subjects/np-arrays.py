@@ -1722,18 +1722,18 @@ row 2 ----^
         "Column-major: walking down a column moves 8 bytes, moving to the next column skips 3 rows = 24 bytes. "
         "(32, 8) is the C-order layout of the same shape. Fortran order is what LAPACK and MATLAB use natively.",
         topic="memory-layout", level=3),
-    ask("Why does `np.zeros((10_000, 10_000))[:, 0].sum()` touch far more memory than the 10,000 numbers it adds?",
-        None,
-        ["Each number sits in its own 64-byte cache line, loaded whole",
-         "The slice copies the whole array before it picks the column",
-         "The column is converted to Python floats before the sum",
-         "The sum reads the whole base array, as a view has no data"], 0,
-        "What is the smallest amount the CPU fetches from RAM at a time?",
-        "A column of a C-ordered array has a stride of 80,000 bytes, so every element is in its own 64-byte cache line: "
-        "you pay for 8x the bytes you use and the prefetcher can't help. No copy happens; the slice is a view. "
-        "Like scanning one column of a row-store database table: every row page gets read anyway.",
-        analogy="Reading one field from every record in a row-oriented database: you fetch every page even though you need one value per row.",
-        topic="memory-layout", level=3),
+    mcq("`x` is a 1D float64 array far bigger than the CPU caches. `x[::8].sum()` adds only an eighth of the numbers that `x.sum()` adds, yet it takes much more than an eighth of the time. Why?",
+    ["It still loads every cache line, and uses one value from each",
+     "It copies the chosen values into a new array before the sum",
+     "It adds the values in a Python loop, as they aren't neighbours",
+     "It adds all the values, then removes those it did not need"], 0,
+    "How many bytes apart are two values it reads, and how much does the CPU load at a time?",
+    "The CPU loads memory in cache lines, usually 64 bytes, which hold 8 float64 values. A step of 8 lands once in every line, so the same amount of memory is read as for the full sum. The slice is a view and the loop runs in C; when loading is the slow part, skipping values inside a line saves little.",
+    diagram=""" cache lines:  [x.......][x.......][x.......]
+ x[::8] uses    ^         ^         ^
+ loaded: all of it        used: 1 value in 8""",
+    analogy="Reading one field from every record of a row-oriented table: each page is fetched for a single value.",
+    topic="memory-layout", level=3),
     ask("What strides does the reversed, stepped view have?", C("""
         import numpy as np
         a = np.arange(12).reshape(4, 3)
@@ -1928,15 +1928,17 @@ row 2 ----^
             bins 1, 3 stay 0 (minlength=4)
             """),
         topic="masks-fancy", level=4),
-    mcq("In a hand-written embedding layer, `grad_E[token_ids] += grad_out` is used to accumulate gradients for a batch "
-        "where some token ids repeat. What goes wrong?",
-        ["A repeated id keeps only one of its rows; np.add.at adds them all",
-         "A repeated id raises an IndexError; np.unique removes the repeats",
-         "A repeated id writes to a copy of grad_E; a slice avoids the copy",
-         "A repeated id adds its rows in random order; sorting ids fixes it"], 0,
-        "Expand += into a read, an add and a write. Follow one repeated id.",
-        "a[idx] += v is a[idx] = a[idx] + v: the reads happen first, then the writes, so duplicates overwrite each other and frequent tokens get too little gradient. No error is raised, so the model just trains worse. np.add.at(grad_E, token_ids, grad_out) is unbuffered and adds every occurrence, which is what frameworks do for embedding backward.",
-        topic="masks-fancy", level=4),
+    mcq("Each text chunk has a score and belongs to a document. You keep the best score per document with `best[doc_ids] = np.maximum(best[doc_ids], scores)`, and `doc_ids` contains repeats. Why can a document end up with less than its best score?",
+    ["Each chunk is compared with the old value, so a lower one can win",
+     "Each chunk is compared with a rounded value, so near ties are lost",
+     "np.maximum returns one overall maximum, so documents share a value",
+     "best[doc_ids] is a view, so it changes while the maximum is taken"], 0,
+    "Do all the reads for one document finish before its first write?",
+    "Fancy indexing reads all the old values first, and the writes come after. With old value 0 and chunks 0.9 and 0.4, both results are right against 0, but they go to the same place and one overwrites the other, so 0.4 can be what stays. np.maximum.at(best, doc_ids, scores) applies the chunks one by one, so repeats are handled.",
+    diagram=""" doc 0: chunks 0.9 and 0.4, old best 0
+ read   max(0, 0.9) = 0.9    max(0, 0.4) = 0.4
+ write  best[0] = 0.9, then best[0] = 0.4""",
+    topic="masks-fancy", level=4),
 
     # ------------------------------------------------------------------ round 2 depth: dtypes
     out(C("""

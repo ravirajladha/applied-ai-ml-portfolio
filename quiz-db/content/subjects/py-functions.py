@@ -1383,15 +1383,27 @@ QUESTIONS += [
  <lambda> has no importable name -> PicklingError
 """,
         topic="callbacks", level=4),
-    mcq("Why do you call `model(x)` instead of `model.forward(x)` on a PyTorch nn.Module?",
-        ["model(x) also runs hooks registered on the module",
-         "model(x) runs on the GPU, but forward(x) on the CPU",
-         "model(x) tracks gradients, but forward(x) doesn't",
-         "model(x) is allowed, but forward(x) raises an error"], 0,
-        "What can __call__ do before and after forward?",
-        "__call__ is a wrapper, like a decorator: it fires forward pre-hooks and hooks (used by profilers, feature extractors and some pruning tools), then calls forward.",
-        analogy="Like calling an Express route through the app (middleware runs) vs calling the handler function directly (middleware skipped).",
-        topic="callbacks", level=4),
+    mcq("Both hooks below are registered, then the model is called through `forward` directly. Which hooks run?",
+    ["Only the hook on model.layer",
+     "Only the hook on the model",
+     "Both hooks, the layer's first",
+     "Neither of the two hooks"], 0,
+    "For each module, ask how it was called: with round brackets, or through .forward?",
+    "Hooks are run by __call__, which wraps forward. model.forward(x) skips the model's own __call__, so its hook stays silent. Inside forward, self.layer(x) is a normal call, so the layer's hook does run. That is what makes this bug confusing: some of your callbacks work and others don't. Write model(x) and both run.",
+    code="""import torch
+import torch.nn as nn
+class Net(nn.Module):
+    def __init__(self):
+        super().__init__()
+        self.layer = nn.Linear(2, 2)
+    def forward(self, x):
+        return self.layer(x)
+model = Net()
+model.register_forward_hook(lambda *a: print("model"))
+model.layer.register_forward_hook(lambda *a: print("layer"))
+y = model.forward(torch.ones(1, 2))""",
+    analogy="Calling an Express handler directly skips the app's middleware, but any service it calls still runs its own.",
+    topic="callbacks", level=4),
     out('class Model:\n    size = 3\n    def get(self):\n        return size\n\nprint(Model().get())',
         ["NameError", "3", "AttributeError", "None"], 0,
         "Is a class body an 'enclosing' scope for its methods?",

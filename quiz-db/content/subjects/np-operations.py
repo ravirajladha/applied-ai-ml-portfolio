@@ -1245,14 +1245,16 @@ A @ B: (5, 2, 4)
         "np.vectorize guesses the output dtype from the FIRST call.",
         "The first element returns int 0, so the output array is int and 1.5 is truncated to 1. Pass otypes to fix it.",
         topic="vectorisation", level=4),
-    mcq("You vectorise k-NN with a full (n_test, n_train) distance matrix and it runs out of memory. What is the standard fix?",
-        ["Process the test points in chunks that fit in memory",
-         "Build the full matrix, then delete the far pairs from it",
-         "Go back to a plain Python double loop over the points",
-         "Wrap the distance function in np.vectorize to save memory"], 0,
-        "Vectorisation trades memory for speed.",
-        "Chunking keeps most of the vectorised speed while bounding the size of each distance matrix. Trimming the matrix afterwards is too late: the full one has to fit first. A double loop, or np.vectorize, which is one in disguise, could avoid the big intermediate arrays but gives up the speed. This is exactly what batch sizes are for in deep learning.",
-        topic="vectorisation", level=4),
+    mcq("X and Y each hold 10,000 float32 points with 128 features. The distance matrix takes only 400 MB, but `((X[:, None] - Y[None]) ** 2).sum(-1)` needs about 51 GB. Which rewrite avoids that, with no loop?",
+    ["Expand the square and get the cross term from `X @ Y.T`",
+     "Use `np.subtract.outer(X, Y)`, then square and sum the result",
+     "Use `np.einsum` to sum the squares of `X[:, None] - Y[None]`",
+     "Use `np.broadcast_to` on X and Y, then subtract the two views"], 0,
+    "Which array has 128 as its third axis, and does the answer need it?",
+    "The difference has shape (10000, 10000, 128): 12.8 billion floats. Since |x - y|^2 = |x|^2 + |y|^2 - 2 x.y, the cross term is one matrix product of shape (10000, 10000), and no 3D array is ever made. The other three still build every difference (subtract.outer builds even more). The price is some rounding error when points are very close together.",
+    diagram=""" X[:, None] - Y[None]   (10000, 10000, 128)   51 GB
+ X @ Y.T                (10000, 10000)       0.4 GB""",
+    topic="vectorisation", level=4),
     mcq("Which version computes the mean of every row of a (n, d) array most efficiently?",
         ["X.mean(axis=1)",
          "X.mean(axis=0)",
@@ -3001,23 +3003,17 @@ norm(axis=-1)  (5, 4)    D[i, j] = |A[i] - B[j]|
        "safe), while a nearly collinear matrix scaled by 1e6 can have det about 100 and condition number about "
        "2.5e11. Use np.linalg.cond or np.linalg.matrix_rank (based on singular values) to judge.",
        topic="linalg", level=4),
-    mcq("`a` is a C-ordered float64 array of shape (4000, 4000). Why is `a[:, 0].sum()` noticeably slower than "
-        "`a[0].sum()`, although both add 4000 numbers?",
-        ["Its values are 32,000 bytes apart, so each needs its own cache line",
-         "Its values are copied to a new array first, while a row is a view",
-         "Its values are added in a Python loop, as they aren't contiguous",
-         "Its values are added pairwise, while a row is added left to right"], 0,
-        "Look at a[:, 0].strides.",
-        "In C order a row is one contiguous block, so the CPU streams it through cache and SIMD. a[:, 0] is a "
-        "view with stride 32,000 bytes, so every element is a separate memory fetch. Lay data out so the hot "
-        "loop runs along the last axis, or make a contiguous copy if you reuse the column a lot.",
-        diagram=C("""
-            memory (C order):  row 0 ........ | row 1 ........ | ...
-            a[0]     -> reads 4000 neighbours   (stride 8 B)
-            a[:, 0]  -> one value per row       (stride 32000 B)
-                        ^              ^              ^
-            """),
-        topic="vectorisation", level=4),
+    mcq("`a` is a C-ordered float64 array of shape (4000, 4000). A hot loop reads the column `a[:, 0]` thousands of times and never changes it. Which change speeds up those reads?",
+    ["Make `c = np.ascontiguousarray(a[:, 0])` once and read `c`",
+     "Make `c = a[:, 0]` once, before the loop, and read `c`",
+     "Make `c = a.T[0]` once, so the column is a row, and read `c`",
+     "Make `c = a.astype(np.float64, copy=False)[:, 0]` and read `c`"], 0,
+    "For each option, ask whether the 4000 numbers have moved closer together in memory.",
+    "The column's values are 32,000 bytes apart, so each read touches 4000 separate cache lines. Only a real copy packs them side by side (stride 8). a[:, 0] and a.T[0] are views with the same 32,000-byte stride, and astype with copy=False returns the same array when the dtype already matches. One copy pays for itself when the column is read many times.",
+    diagram="""a[:, 0]   stride 32000   x ........ x ........ x
+a.T[0]    stride 32000   the same memory
+copy      stride 8       xxx""",
+    topic="vectorisation", level=4),
     tf("`x[x > 0][0] = 99` sets the first positive element of `x` to 99.", False,
        "Which half of that line is a read?",
        "x[x > 0] is a boolean-mask read, which returns a COPY; [0] = 99 then writes into that temporary, and x "

@@ -1085,14 +1085,14 @@ torch.save(model.state_dict(), ckpt_file)
         topic="loop-anatomy", level=4),
 
     # ---------------------------------------------------------------- optim-wd
-    mcq("What is the job of an optimizer such as torch.optim.SGD or torch.optim.Adam?",
-        ["To update the parameters using their gradients",
-         "To compute the gradients of the parameters",
-         "To measure the error of the predictions",
-         "To choose the number of layers and of hidden units"], 0,
-        "It's the object you call step() on.",
-        "Autograd computes gradients; the optimizer decides how to turn them into weight changes, with the learning rate setting the step size. SGD takes a plain step against the gradient; Adam adapts the step size per parameter.",
-        topic="optim-wd", level=1),
+    mcq("You swap torch.optim.SGD for torch.optim.Adam and change nothing else. Which part of a training step now works differently?",
+    ["How the gradients are turned into weight changes",
+     "How the gradients are computed from the loss",
+     "How the loss is computed from the predictions",
+     "How the predictions are computed from the inputs"], 0,
+    "Which line of the loop belongs to the object you swapped?",
+    "The model makes predictions, the loss scores them and autograd computes the gradients: none of that depends on the optimizer. The optimizer only decides how far to move each weight. SGD takes a plain step against the gradient; Adam adapts the step size for each parameter.",
+    topic="optim-wd", level=1),
     fill("Plain gradient descent updates a weight as: w_new = w - ____ * grad",
          "lr",
          "The step-size knob, two letters.",
@@ -1357,20 +1357,18 @@ torch.save(model.state_dict(), ckpt_file)
         "The scale adjusts itself. What does an overflow say about its current value?",
         "GradScaler starts with a large scale (65536). scaler.step() skips optimizer.step() when the gradients overflowed, scaler.update() halves the scale, and it slowly grows again after a run of clean steps. A few skipped steps early on are normal; skipping every step means a real NaN source in the model.",
         topic="precision-memory", level=4),
-    mcq("With AMP and GradScaler, you want clip_grad_norm_(params, 1.0). Where does it go?",
-        ["After scaler.unscale_(optimizer), before scaler.step(optimizer)",
-         "After scaler.step(optimizer), before scaler.update() is called",
-         "After scaler.scale(loss).backward(), before scaler.unscale_(optimizer)",
-         "After the forward pass, before scaler.scale(loss).backward()"], 0,
-        "What are the gradients multiplied by right after the scaled backward?",
-        "Order: scaler.scale(loss).backward(), scaler.unscale_(optimizer), clip_grad_norm_(...), scaler.step(optimizer), scaler.update(). After the scaled backward, every gradient is multiplied by the scale (e.g. 65536), so clipping to 1.0 then would shrink them to almost nothing. unscale_ divides them back to true values first; scaler.step knows they're already unscaled and won't do it twice.",
-        diagram="""
- scale(loss).backward()   grads x 65536
- unscale_(opt)            grads back to true size
- clip_grad_norm_(.., 1.0) clip the TRUE norm
- step(opt); update()
-""",
-        topic="grad-health", level=4),
+    mcq("With AMP you call scaler.scale(loss).backward(), then clip_grad_norm_(params, 1.0), then scaler.step(optimizer), and never unscale_. The scale is 65,536 and the true gradient norm is 0.5. What gradient norm does the optimizer use?",
+    ["About 1/65,536: clipped to 1.0, then divided by the scale",
+     "About 0.5: it is below 1.0, so clipping leaves it unchanged",
+     "About 1.0: clipped to 1.0, then used without any other change",
+     "About 32,768: clipping skips any gradient that is still scaled"], 0,
+    "Follow the norm through the three calls, one at a time.",
+    "The clip sees 0.5 x 65,536 = 32,768 and cuts it to 1.0. scaler.step then divides by the scale, as nobody has unscaled yet, so about 0.000015 is left. With plain SGD the model almost stops learning, and no error is raised. Call scaler.unscale_(optimizer) before clipping: the true norm of 0.5 then passes untouched.",
+    diagram=""" true norm             0.5
+ scaled backward   32768
+ clip to 1.0           1.0
+ step() unscales       0.000015   <- what SGD applies""",
+    topic="grad-health", level=4),
     out("import torch\nx = torch.tensor(0.0, requires_grad=True)\nh = x\nfor _ in range(10):\n    h = torch.sigmoid(h)\nh.backward()\nprint(f'{x.grad.item():.1e}')",
         ["3.9e-07", "2.5e-01", "1.0e+00", "0.0e+00"], 0,
         "Each sigmoid multiplies the gradient by its derivative, at most 0.25.",
